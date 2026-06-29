@@ -69,3 +69,28 @@ Geprüft werden:
 
 Diese Prüfung kombiniert die schnelle Qualitätsschranke mit dem echten
 End-to-End-Smoke-Test. Sie läuft bewusst nicht bei jedem Commit.
+
+## System-Doktor
+
+Der System-Doktor prüft die lokale Installation, ohne Dokumentinhalte,
+Umgebungsvariablen oder Zugangsdaten auszugeben.
+
+```bash
+./run_doctor.sh
+```
+
+Maschinenlesbare Ausgabe:
+
+```bash
+./run_doctor.sh --json
+```
+
+Strenger Modus, bei dem auch Warnungen einen Fehlercode auslösen:
+
+```bash
+./run_doctor.sh --strict
+```
+
+Geprüft werden Python, Kernmodule, optionale GUI-/Server-/OCR-Komponenten,
+externe OCR-/PDF-Werkzeuge, verwaltete Verzeichnisse, freier Speicher,
+SQLite-Integrität und der lokale Git-Hook.

@@ -7,6 +7,9 @@ echo "===== Schnelle Projektprüfung ====="
 ./check_project.sh
 
 echo
+echo "===== System-Doktor ====="
+./run_doctor.sh --quiet
+
 echo "===== End-to-End-Integrationstest ====="
 ./run_integration_tests.sh
 
