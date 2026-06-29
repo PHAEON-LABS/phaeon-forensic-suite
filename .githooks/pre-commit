@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+source .venv/bin/activate
+
+export FORENSIC_STARTUP_HOUSEKEEPING=0
+export PYTHONPATH="$ROOT"
+
+echo "Pre-Commit: Repository- und Datenschutzprüfung"
+python3 tools/repository_guard.py --tracked --staged
+
+echo "Pre-Commit: Python-Syntaxprüfung"
+python3 -m compileall \
+  -q \
+  -f \
+  forensic_suite \
+  tools \
+  tests \
+  forensic_suite_cli.py \
+  forensic_storage.py
+
+echo "Pre-Commit: Regressionstests"
+./run_tests.sh
+
+echo "Pre-Commit: alle Prüfungen erfolgreich."
