@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -73,7 +74,9 @@ class QuickPipelineIntegrationTests(unittest.TestCase):
             )
 
     def read_latest_result(self, database: Path) -> dict:
-        with sqlite3.connect(database) as connection:
+        with closing(
+            sqlite3.connect(database)
+        ) as connection:
             row = connection.execute(
                 """
                 SELECT result_json

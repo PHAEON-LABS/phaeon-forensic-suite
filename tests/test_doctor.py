@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+from contextlib import closing
 import json
 import sqlite3
 import tempfile
@@ -133,7 +135,9 @@ class DoctorTests(unittest.TestCase):
 
             database = projects / "jobs.sqlite3"
 
-            with sqlite3.connect(database) as connection:
+            with closing(
+                sqlite3.connect(database)
+            ) as connection:
                 connection.execute(
                     "CREATE TABLE test (id INTEGER PRIMARY KEY)"
                 )
@@ -168,6 +172,116 @@ class DoctorTests(unittest.TestCase):
             version = _tool_version("pdftoppm")
 
         self.assertEqual(version, "gefunden")
+
+    def test_no_plain_sqlite_context_manager_usage(self):
+        project_root = Path(__file__).resolve().parents[1]
+        offenders = []
+
+        class SQLiteContextVisitor(ast.NodeVisitor):
+            def __init__(self, relative_path):
+                self.relative_path = relative_path
+
+            def visit_With(self, node):
+                for item in node.items:
+                    expression = item.context_expr
+
+                    if not isinstance(expression, ast.Call):
+                        continue
+
+                    function = expression.func
+
+                    if not isinstance(function, ast.Attribute):
+                        continue
+
+                    if function.attr != "connect":
+                        continue
+
+                    owner = function.value
+
+                    if (
+                        isinstance(owner, ast.Name)
+                        and owner.id == "sqlite3"
+                    ):
+                        offenders.append(
+                            f"{self.relative_path}:{node.lineno}"
+                        )
+
+                self.generic_visit(node)
+
+        for relative_root in (
+            "forensic_suite",
+            "tests",
+            "integration_tests",
+        ):
+            root = project_root / relative_root
+
+            for candidate in root.rglob("*.py"):
+                relative = candidate.relative_to(
+                    project_root
+                ).as_posix()
+                source = candidate.read_text(
+                    encoding="utf-8"
+                )
+                tree = ast.parse(
+                    source,
+                    filename=relative,
+                )
+                SQLiteContextVisitor(
+                    relative
+                ).visit(tree)
+
+        self.assertEqual(
+            offenders,
+            [],
+            msg=(
+                "sqlite3.Connection als Kontextmanager "
+                "schließt die Verbindung nicht: "
+                + ", ".join(offenders)
+            ),
+        )
+
+    def test_sqlite_connection_is_closed(self):
+        class FakeCursor:
+            def __init__(self, value):
+                self.value = value
+
+            def fetchone(self):
+                return self.value
+
+        class FakeConnection:
+            def __init__(self):
+                self.closed = False
+
+            def execute(self, query):
+                if "integrity_check" in query:
+                    return FakeCursor(("ok",))
+                if "journal_mode" in query:
+                    return FakeCursor(("wal",))
+                raise AssertionError(query)
+
+            def close(self):
+                self.closed = True
+
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-doctor-"
+        ) as temporary:
+            base = Path(temporary)
+            projects = base / "projects"
+            projects.mkdir()
+
+            database = projects / "jobs.sqlite3"
+            database.write_bytes(b"placeholder")
+
+            connection = FakeConnection()
+
+            with patch(
+                "forensic_suite.core.doctor.sqlite3.connect",
+                return_value=connection,
+            ):
+                result = check_sqlite(base)
+
+            self.assertEqual(result.status, "ok")
+            self.assertTrue(connection.closed)
 
     def test_corrupt_sqlite_is_detected(self):
         with tempfile.TemporaryDirectory(

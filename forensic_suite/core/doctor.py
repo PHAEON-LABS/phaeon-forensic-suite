@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
@@ -311,10 +312,12 @@ def check_sqlite(base_dir: Path) -> DoctorCheck:
         )
 
     try:
-        with sqlite3.connect(
-            f"file:{database}?mode=ro",
-            uri=True,
-            timeout=5,
+        with closing(
+            sqlite3.connect(
+                f"file:{database}?mode=ro",
+                uri=True,
+                timeout=5,
+            )
         ) as connection:
             result = connection.execute(
                 "PRAGMA integrity_check"
