@@ -94,3 +94,29 @@ Strenger Modus, bei dem auch Warnungen einen Fehlercode auslösen:
 Geprüft werden Python, Kernmodule, optionale GUI-/Server-/OCR-Komponenten,
 externe OCR-/PDF-Werkzeuge, verwaltete Verzeichnisse, freier Speicher,
 SQLite-Integrität und der lokale Git-Hook.
+
+## Datensparsames Support-Bundle
+
+Das Support-Bundle enthält nur technische Diagnosedaten und niemals
+Dokumente, OCR-Inhalte, Datenbankinhalte, Einstellungen, Umgebungswerte
+oder rohe Log-Inhalte.
+
+```bash
+./run_support_bundle.sh
+```
+
+Ausgabe in ein bestimmtes Verzeichnis:
+
+```bash
+./run_support_bundle.sh --output-dir /tmp/forensic-support
+```
+
+Vorhandenes Bundle prüfen:
+
+```bash
+./run_support_bundle.sh --verify /pfad/zum/bundle.zip
+```
+
+Das Bundle enthält unter anderem den System-Doktor-Bericht,
+Paketversionen, Speicherstatistiken, Git-Status ohne Remote-Adressen
+und ein internes SHA-256-Manifest.
