@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import hmac
+import os
+from pathlib import Path
+from typing import Literal
+
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+)
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+)
+from pydantic import BaseModel
+
+from forensic_suite.config import (
+    APP_NAME,
+    REPORT_DIR,
+    VERSION,
+)
+from forensic_suite.core.analysis_settings import (
+    PRESET_LABELS,
+)
+from forensic_suite.core.resources import (
+    HardwareGovernor,
+)
+from forensic_suite.engines.loader import (
+    scan_inputs,
+)
+from forensic_suite.server.dashboard import (
+    DASHBOARD_HTML,
+)
+from forensic_suite.server.jobs import (
+    get_job,
+    list_jobs,
+)
+from forensic_suite.server.state import (
+    SERVER_STATE,
+)
+
+
+app = FastAPI(
+    title=f"{APP_NAME} Server",
+    version=VERSION,
+    description=(
+        "Lokale Schnittstelle für Dokumentanalyse, "
+        "Jobsteuerung und Reports."
+    ),
+)
+
+
+class StartRequest(BaseModel):
+    profile: Literal[
+        "auto",
+        "eco",
+        "balanced",
+        "performance",
+    ] = "auto"
+
+    preset: Literal[
+        "quick",
+        "standard",
+        "deep",
+        "expert",
+    ] = "standard"
+
+
+def require_auth(request: Request):
+    configured_token = os.getenv(
+        "FORENSIC_API_TOKEN",
+        "",
+    ).strip()
+
+    if not configured_token:
+        return True
+
+    provided = request.headers.get(
+        "Authorization",
+        "",
+    )
+
+    expected = (
+        f"Bearer {configured_token}"
+    )
+
+    if not hmac.compare_digest(
+        provided,
+        expected,
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Ungültiges oder fehlendes API-Token.",
+            headers={
+                "WWW-Authenticate": "Bearer"
+            },
+        )
+
+    return True
+
+
+@app.get(
+    "/",
+    response_class=HTMLResponse,
+)
+def dashboard():
+    return DASHBOARD_HTML
+
+
+@app.get("/api/health")
+def health():
+    """
+    Minimaler öffentlicher Container-Healthcheck.
+    Gibt keine Dokument- oder Jobdaten aus.
+    """
+    return {
+        "status": "ok",
+        "application": APP_NAME,
+        "version": VERSION,
+    }
+
+
+@app.get("/api/status")
+def status(
+    _=Depends(require_auth),
+):
+    return SERVER_STATE.status()
+
+
+@app.get("/api/hardware")
+def hardware(
+    _=Depends(require_auth),
+):
+    governor = HardwareGovernor()
+
+    return {
+        "description": governor.describe(),
+        "settings": (
+            governor.settings.to_dict()
+        ),
+        "snapshot": governor.snapshot(),
+    }
+
+
+@app.get("/api/inputs")
+def inputs(
+    _=Depends(require_auth),
+):
+    items = scan_inputs()
+
+    return {
+        "count": len(items),
+        "items": [
+            {
+                "ordinal": index,
+                "name": item.name,
+                "kind": item.kind,
+                "page": item.page,
+                "description": (
+                    item.description
+                ),
+                "source": item.path.name,
+            }
+            for index, item in enumerate(
+                items,
+                start=1,
+            )
+        ],
+    }
+
+
+@app.get("/api/jobs")
+def jobs(
+    limit: int = 25,
+    _=Depends(require_auth),
+):
+    safe_limit = max(
+        1,
+        min(int(limit), 100),
+    )
+
+    return {
+        "jobs": list_jobs(
+            limit=safe_limit
+        )
+    }
+
+
+@app.get("/api/jobs/{job_id}")
+def job_detail(
+    job_id: int,
+    _=Depends(require_auth),
+):
+    result = get_job(job_id)
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Job nicht gefunden.",
+        )
+
+    return result
+
+
+@app.post("/api/analysis/start")
+def start_analysis(
+    request: StartRequest,
+    _=Depends(require_auth),
+):
+    try:
+        return SERVER_STATE.start(
+            profile=request.profile,
+            preset=request.preset,
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+
+@app.post("/api/analysis/cancel")
+def cancel_analysis(
+    _=Depends(require_auth),
+):
+    cancelled = SERVER_STATE.cancel()
+
+    if not cancelled:
+        raise HTTPException(
+            status_code=409,
+            detail="Es läuft keine Serveranalyse.",
+        )
+
+    return SERVER_STATE.status()
+
+
+@app.get("/api/report")
+def report(
+    _=Depends(require_auth),
+):
+    report_path = (
+        REPORT_DIR / "report.html"
+    )
+
+    if not report_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Noch kein Report vorhanden.",
+        )
+
+    return FileResponse(
+        report_path,
+        media_type="text/html",
+        filename="forensic-suite-report.html",
+    )
+
+
+@app.get("/api/configuration")
+def configuration(
+    _=Depends(require_auth),
+):
+    return {
+        "profiles": [
+            "auto",
+            "eco",
+            "balanced",
+            "performance",
+        ],
+        "presets": PRESET_LABELS,
+        "token_required": bool(
+            os.getenv(
+                "FORENSIC_API_TOKEN",
+                "",
+            ).strip()
+        ),
+    }

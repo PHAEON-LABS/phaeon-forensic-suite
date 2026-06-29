@@ -1,0 +1,528 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from statistics import mean
+
+
+PRESETS = (
+    "quick",
+    "standard",
+    "deep",
+    "expert",
+)
+
+PROFILES = (
+    "auto",
+    "eco",
+    "balanced",
+    "performance",
+)
+
+
+def positive_int(value):
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Es wird eine ganze Zahl erwartet."
+        ) from exc
+
+    if number < 1:
+        raise argparse.ArgumentTypeError(
+            "Der Wert muss mindestens 1 sein."
+        )
+
+    return number
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="forensic-suite",
+        description=(
+            "Lokale Dokumentanalyse mit Filtern, OCR, "
+            "Checkpoints und HTML-Report."
+        ),
+    )
+
+    parser.add_argument(
+        "--version",
+        action="version",
+        version="Forensic Suite 2.8.0",
+    )
+
+    parser.add_argument(
+        "--preset",
+        choices=PRESETS,
+        default=None,
+        help=(
+            "Analysemodus nur für diesen Lauf. "
+            "Die gespeicherte GUI-Einstellung bleibt unverändert."
+        ),
+    )
+
+    parser.add_argument(
+        "--profile",
+        choices=PROFILES,
+        default=None,
+        help="Hardwareprofil für diesen Lauf.",
+    )
+
+    parser.add_argument(
+        "--input",
+        dest="input_selector",
+        default=None,
+        help=(
+            "Filtert nach Dateipfad, Dateiname, Seitenname "
+            "oder Item-Schlüssel."
+        ),
+    )
+
+    parser.add_argument(
+        "--limit",
+        dest="item_limit",
+        type=positive_int,
+        default=None,
+        help=(
+            "Verarbeitet höchstens diese Anzahl Seiten "
+            "nach Anwendung des Eingabefilters."
+        ),
+    )
+
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Zeigt nur die geplanten Seiten und startet "
+            "keine Analyse."
+        ),
+    )
+
+    parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help=(
+            "Misst Laufzeit, maximale RAM-Nutzung, "
+            "CPU-Last und Temperatur."
+        ),
+    )
+
+    parser.add_argument(
+        "--no-report",
+        action="store_true",
+        help="Erstellt nach der Analyse keinen HTML-Report.",
+    )
+
+    return parser
+
+
+class ResourceMonitor:
+    def __init__(self, interval=0.5):
+        self.interval = float(interval)
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.samples = []
+
+    def start(self):
+        self.thread = threading.Thread(
+            target=self._run,
+            name="cli-resource-monitor",
+            daemon=True,
+        )
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+
+        if self.thread is not None:
+            self.thread.join(timeout=3)
+
+    def _temperature(self, psutil_module):
+        try:
+            values = []
+
+            for entries in (
+                psutil_module
+                .sensors_temperatures(
+                    fahrenheit=False
+                )
+                .values()
+            ):
+                for entry in entries:
+                    if entry.current is not None:
+                        values.append(
+                            float(entry.current)
+                        )
+
+            return max(values) if values else None
+        except Exception:
+            return None
+
+    def _run(self):
+        try:
+            import psutil
+        except Exception:
+            return
+
+        process = psutil.Process(os.getpid())
+        process.cpu_percent(interval=None)
+        psutil.cpu_percent(interval=None)
+
+        while not self.stop_event.wait(self.interval):
+            try:
+                processes = [process]
+
+                try:
+                    processes.extend(
+                        process.children(
+                            recursive=True
+                        )
+                    )
+                except Exception:
+                    pass
+
+                rss = 0
+                process_cpu = 0.0
+
+                for current in processes:
+                    try:
+                        rss += (
+                            current
+                            .memory_info()
+                            .rss
+                        )
+                        process_cpu += (
+                            current
+                            .cpu_percent(
+                                interval=None
+                            )
+                        )
+                    except Exception:
+                        continue
+
+                self.samples.append(
+                    {
+                        "timestamp": time.time(),
+                        "rss_bytes": rss,
+                        "process_cpu_percent": process_cpu,
+                        "system_cpu_percent": (
+                            psutil.cpu_percent(
+                                interval=None
+                            )
+                        ),
+                        "temperature_c": (
+                            self._temperature(
+                                psutil
+                            )
+                        ),
+                    }
+                )
+            except Exception:
+                continue
+
+    def summary(self):
+        if not self.samples:
+            return {
+                "samples": 0,
+                "peak_rss_bytes": None,
+                "average_system_cpu_percent": None,
+                "peak_process_cpu_percent": None,
+                "maximum_temperature_c": None,
+            }
+
+        temperatures = [
+            sample["temperature_c"]
+            for sample in self.samples
+            if sample["temperature_c"] is not None
+        ]
+
+        return {
+            "samples": len(self.samples),
+            "peak_rss_bytes": max(
+                sample["rss_bytes"]
+                for sample in self.samples
+            ),
+            "average_system_cpu_percent": round(
+                mean(
+                    sample[
+                        "system_cpu_percent"
+                    ]
+                    for sample in self.samples
+                ),
+                2,
+            ),
+            "peak_process_cpu_percent": round(
+                max(
+                    sample[
+                        "process_cpu_percent"
+                    ]
+                    for sample in self.samples
+                ),
+                2,
+            ),
+            "maximum_temperature_c": (
+                round(max(temperatures), 2)
+                if temperatures
+                else None
+            ),
+        }
+
+
+def human_bytes(value):
+    if value is None:
+        return "nicht gemessen"
+
+    size = float(value)
+
+    for unit in (
+        "B",
+        "KiB",
+        "MiB",
+        "GiB",
+    ):
+        if size < 1024 or unit == "GiB":
+            return f"{size:.2f} {unit}"
+
+        size /= 1024
+
+    return f"{size:.2f} GiB"
+
+
+def print_plan(records, settings):
+    print(
+        f"Analysemodus: {settings.preset} "
+        f"({len(settings.enabled_filters)} Filter, "
+        f"{len(settings.ocr_filters)} OCR-Varianten)"
+    )
+    print(
+        f"Ausgewählte Seiten: {len(records)}"
+    )
+    print()
+
+    for index, record in enumerate(
+        records,
+        start=1,
+    ):
+        page = record.get("page_number")
+        page_text = (
+            f", Seite {page}"
+            if page is not None
+            else ""
+        )
+
+        print(
+            f"{index:3}. "
+            f"{record.get('item_name', 'ohne Namen')}"
+            f"{page_text}"
+        )
+        print(
+            f"     {record.get('source_path', '')}"
+        )
+
+
+def save_benchmark(
+    *,
+    elapsed_seconds,
+    monitor_summary,
+    result_count,
+    args,
+):
+    base_dir = Path(
+        os.environ.get(
+            "FORENSIC_BASE_DIR",
+            str(
+                Path.home()
+                / "forensik-redaction-v2"
+            ),
+        )
+    ).expanduser().resolve()
+
+    report_dir = base_dir / "reports"
+    report_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    timestamp = datetime.now().strftime(
+        "%Y%m%d-%H%M%S"
+    )
+
+    path = (
+        report_dir
+        / f"cli-benchmark-{timestamp}.json"
+    )
+
+    payload = {
+        "created_at": datetime.now().isoformat(
+            timespec="seconds"
+        ),
+        "elapsed_seconds": round(
+            elapsed_seconds,
+            3,
+        ),
+        "result_count": result_count,
+        "arguments": {
+            "preset": args.preset,
+            "profile": args.profile,
+            "input_selector": args.input_selector,
+            "item_limit": args.item_limit,
+        },
+        **monitor_summary,
+    }
+
+    path.write_text(
+        json.dumps(
+            payload,
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    return path, payload
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    from forensic_suite.core.analysis_settings import (
+        load_analysis_settings,
+    )
+    from forensic_suite.core.pipeline import (
+        analyze_all,
+        plan_analysis,
+    )
+
+    settings = load_analysis_settings(
+        preset_override=args.preset
+    )
+
+    if args.dry_run:
+        records = plan_analysis(
+            input_selector=(
+                args.input_selector
+            ),
+            item_limit=args.item_limit,
+        )
+
+        print_plan(
+            records,
+            settings,
+        )
+        return 0 if records else 2
+
+    monitor = (
+        ResourceMonitor()
+        if args.benchmark
+        else None
+    )
+
+    started = time.perf_counter()
+
+    if monitor is not None:
+        monitor.start()
+
+    try:
+        results = analyze_all(
+            progress=print,
+            profile=args.profile,
+            preset=args.preset,
+            input_selector=(
+                args.input_selector
+            ),
+            item_limit=args.item_limit,
+        )
+    except KeyboardInterrupt:
+        print(
+            "\nAnalyse durch Benutzer abgebrochen.",
+            file=sys.stderr,
+        )
+        return 130
+    finally:
+        if monitor is not None:
+            monitor.stop()
+
+    elapsed = time.perf_counter() - started
+
+    report = None
+
+    if not args.no_report:
+        from forensic_suite.reports.html_report import (
+            make_report,
+        )
+
+        report = make_report(results)
+
+    print()
+    print("FERTIG.")
+    print(
+        "Ergebnisse:",
+        len(results),
+    )
+    print(
+        "Laufzeit:",
+        f"{elapsed:.2f} Sekunden",
+    )
+
+    if report is not None:
+        print("Report:", report)
+
+    if monitor is not None:
+        benchmark_path, summary = save_benchmark(
+            elapsed_seconds=elapsed,
+            monitor_summary=(
+                monitor.summary()
+            ),
+            result_count=len(results),
+            args=args,
+        )
+
+        print()
+        print("BENCHMARK")
+        print(
+            "Maximaler RAM:",
+            human_bytes(
+                summary.get(
+                    "peak_rss_bytes"
+                )
+            ),
+        )
+        print(
+            "Durchschnittliche System-CPU:",
+            summary.get(
+                "average_system_cpu_percent"
+            ),
+            "%",
+        )
+        print(
+            "Maximale Prozess-CPU:",
+            summary.get(
+                "peak_process_cpu_percent"
+            ),
+            "%",
+        )
+        print(
+            "Maximale Temperatur:",
+            summary.get(
+                "maximum_temperature_c"
+            ),
+            "°C",
+        )
+        print(
+            "Benchmark-Datei:",
+            benchmark_path,
+        )
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,17 @@
+.venv
+.git
+__pycache__
+*.pyc
+*.pyo
+*.log
+backups
+dist
+input
+output
+reports
+logs
+projects
+data
+.env
+.env.nas
+install_v27_block*.sh

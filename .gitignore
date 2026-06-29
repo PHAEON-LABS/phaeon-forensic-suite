@@ -1,0 +1,47 @@
+# BEGIN FORENSIC SUITE LOCAL SAFETY
+# Python / virtuelle Umgebung
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Lokale Benutzerdaten und Analyseergebnisse
+input/
+output/
+reports/
+projects/
+logs/
+benchmarks/
+backups/
+releases/
+dist/
+build/
+.release-build-*/
+
+# Lokale Einstellungen und Datenbanken
+settings.json
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Temporäre und erzeugte Dateien
+*.tmp
+*.part
+*.partial
+*.incomplete
+*.processing
+*.lock
+*.tar.gz
+*.tgz
+
+# Editor / Betriebssystem
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# BEGINN UND ENDE NICHT MANUELL VERSCHIEBEN
+# END FORENSIC SUITE LOCAL SAFETY
