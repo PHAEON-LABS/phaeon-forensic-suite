@@ -120,3 +120,29 @@ Vorhandenes Bundle prüfen:
 Das Bundle enthält unter anderem den System-Doktor-Bericht,
 Paketversionen, Speicherstatistiken, Git-Status ohne Remote-Adressen
 und ein internes SHA-256-Manifest.
+
+## Mehrseiten-Ergebnisstruktur
+
+Die Mehrseiten-Ergebnisstruktur trennt:
+
+- dokumentweites Gesamturteil
+- seitenweise Befunde
+- seitenübergreifende Muster
+- fehlende oder fehlerhaft analysierte Seiten
+- kritische Seiten in priorisierter Reihenfolge
+
+Die Gesamtbewertung ist absichtlich kein Durchschnitt. Eine einzige
+bestätigte unsichere Seite kann das gesamte Dokument als unsicher
+einstufen.
+
+Das JSON-Schema liegt in:
+
+```text
+forensic_suite/core/document_results.py
+```
+
+Die Regressionstests liegen in:
+
+```text
+tests/test_document_results.py
+```
