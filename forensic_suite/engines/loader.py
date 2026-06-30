@@ -3,7 +3,9 @@ from pathlib import Path
 
 import cv2
 # FORENSIC OPENCV THREAD LIMIT
-from forensic_suite.core.runtime_tuning import configure_opencv as _configure_opencv
+from forensic_suite.core.runtime_tuning import (
+    configure_opencv as _configure_opencv,
+)
 _configure_opencv(cv2)
 del _configure_opencv
 import numpy as np
@@ -17,7 +19,14 @@ from forensic_suite.config import (
     SUPPORTED_PDFS,
 )
 
+
 register_heif_opener()
+
+
+MULTIPAGE_IMAGE_EXTENSIONS = {
+    ".tif",
+    ".tiff",
+}
 
 
 @dataclass(frozen=True)
@@ -29,8 +38,15 @@ class InputItem:
 
     @property
     def description(self) -> str:
-        if self.kind == "pdf":
-            return f"PDF – Seite {self.page}"
+        if self.page is not None:
+            label = (
+                "PDF"
+                if self.kind == "pdf"
+                else self.path.suffix.upper().lstrip(".")
+                or "Bild"
+            )
+            return f"{label} – Seite {self.page}"
+
         return self.path.suffix.upper().lstrip(".") or "Bild"
 
 
@@ -40,14 +56,51 @@ def pil_to_cv(image: Image.Image):
     return cv2.cvtColor(array, cv2.COLOR_RGB2BGR)
 
 
-def load_image(path: Path):
+def image_frame_count(path: Path) -> int:
+    """
+    Ermittelt die Anzahl der Frames eines unterstützten Mehrseitenbildes,
+    ohne alle Bilddaten gleichzeitig zu laden.
+    """
     with Image.open(path) as image:
+        count = int(getattr(image, "n_frames", 1))
+
+    if count < 1:
+        raise RuntimeError(
+            f"Keine Bildseiten in {path.name} gefunden."
+        )
+
+    return count
+
+
+def load_image(
+    path: Path,
+    page: int | None = None,
+):
+    """
+    Lädt ein Einzelbild oder genau eine 1-basierte Bildseite.
+    """
+    with Image.open(path) as image:
+        if page is not None:
+            if page < 1:
+                raise ValueError(
+                    "Bildseitennummer muss mindestens 1 sein."
+                )
+
+            try:
+                image.seek(page - 1)
+            except EOFError as exc:
+                raise RuntimeError(
+                    f"Bildseite {page} konnte aus "
+                    f"{path.name} nicht geladen werden."
+                ) from exc
+
         return pil_to_cv(image)
 
 
 def scan_inputs():
     """
-    Ermittelt Dateien und PDF-Seiten, ohne die großen Bilddaten zu laden.
+    Ermittelt Dateien, PDF-Seiten und TIFF-Seiten, ohne die großen
+    Bilddaten vollständig zu laden.
     """
     INPUT_DIR.mkdir(parents=True, exist_ok=True)
     items = []
@@ -60,6 +113,24 @@ def scan_inputs():
 
         try:
             if extension in SUPPORTED_IMAGES:
+                if extension in MULTIPAGE_IMAGE_EXTENSIONS:
+                    frame_count = image_frame_count(path)
+
+                    if frame_count > 1:
+                        for page in range(1, frame_count + 1):
+                            items.append(
+                                InputItem(
+                                    name=(
+                                        f"{path.stem}_page_{page}"
+                                    ),
+                                    path=path,
+                                    kind="image",
+                                    page=page,
+                                )
+                            )
+
+                        continue
+
                 items.append(
                     InputItem(
                         name=path.stem,
@@ -83,17 +154,25 @@ def scan_inputs():
                     )
 
         except Exception as exc:
-            print(f"[FEHLER] Indexierung von {path.name}: {exc}")
+            print(
+                f"[FEHLER] Indexierung von {path.name}: {exc}"
+            )
 
     return items
 
 
-def load_item(item: InputItem, dpi: int = 300):
+def load_item(
+    item: InputItem,
+    dpi: int = 300,
+):
     """
-    Lädt genau ein Bild oder genau eine PDF-Seite.
+    Lädt genau ein Bild, eine Bildseite oder eine PDF-Seite.
     """
     if item.kind == "image":
-        return load_image(item.path)
+        return load_image(
+            item.path,
+            page=item.page,
+        )
 
     if item.kind == "pdf" and item.page is not None:
         pages = convert_from_path(
@@ -111,7 +190,9 @@ def load_item(item: InputItem, dpi: int = 300):
 
         return pil_to_cv(pages[0])
 
-    raise ValueError(f"Unbekannter Eingabetyp: {item.kind}")
+    raise ValueError(
+        f"Unbekannter Eingabetyp: {item.kind}"
+    )
 
 
 def load_inputs(dpi: int = 300):
@@ -123,8 +204,15 @@ def load_inputs(dpi: int = 300):
 
     for item in scan_inputs():
         try:
-            loaded.append((item.name, load_item(item, dpi=dpi)))
+            loaded.append(
+                (
+                    item.name,
+                    load_item(item, dpi=dpi),
+                )
+            )
         except Exception as exc:
-            print(f"[FEHLER] Laden von {item.name}: {exc}")
+            print(
+                f"[FEHLER] Laden von {item.name}: {exc}"
+            )
 
     return loaded

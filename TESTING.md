@@ -146,3 +146,20 @@ Die Regressionstests liegen in:
 ```text
 tests/test_document_results.py
 ```
+
+## Mehrseitige TIFF-Dateien
+
+TIFF-Dateien mit mehreren Frames werden wie mehrseitige PDFs behandelt:
+
+- ein Job-Eintrag pro TIFF-Seite
+- 1-basierte Seitennummern
+- Namen nach dem Muster `datei_page_1`
+- getrennte Arbeitsverzeichnisse und Ergebnisse pro Seite
+- Einzelbild-TIFFs behalten ihr bisheriges Verhalten
+
+Abgedeckt durch:
+
+```text
+tests/test_loader.py
+integration_tests/test_multipage_tiff.py
+```
