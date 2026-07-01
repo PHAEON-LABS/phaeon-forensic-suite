@@ -192,3 +192,11 @@ Das Dokument-JSON enthält:
 Dunkle Regionen und vorhandene OCR-Ergebnisse werden zunächst nur als
 technische Hinweise übernommen. Sie allein führen bewusst noch nicht zu
 einem Urteil „unsichere Schwärzung“.
+
+## Neutraler Bewertungsumfang
+
+Die aktuelle Raster-, OCR- und Regionen-Analyse ist kein Nachweis einer
+sicher entfernten Schwärzung. Solange PDF-Textobjekte, Überlagerungen,
+Annotationen, Transparenzen und eingebettete Objekte nicht geprüft wurden,
+wird `assessment_scope_incomplete` gesetzt und das Urteil bleibt
+`inconclusive`.

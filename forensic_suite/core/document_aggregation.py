@@ -80,7 +80,34 @@ def _findings_from_result(
     if not result:
         return ()
 
-    findings: list[Finding] = []
+    findings: list[Finding] = [
+        Finding(
+            code="assessment_scope_incomplete",
+            title="Prüfumfang nicht vollständig",
+            message=(
+                "Die aktuelle Auswertung umfasst Rasterfilter, OCR "
+                "und die Erkennung dunkler Bereiche. Sie weist nicht "
+                "nach, dass eine Schwärzung sicher entfernt wurde."
+            ),
+            severity=FindingSeverity.INFO,
+            evidence=EvidenceLevel.INCONCLUSIVE,
+            source="analysis_scope",
+            metadata={
+                "completed_checks": [
+                    "raster_filters",
+                    "ocr_variants",
+                    "dark_region_detection",
+                ],
+                "missing_checks": [
+                    "pdf_text_object_analysis",
+                    "pdf_overlay_geometry",
+                    "pdf_annotations",
+                    "pdf_transparency",
+                    "embedded_object_analysis",
+                ],
+            },
+        )
+    ]
 
     regions = result.get("regions")
 

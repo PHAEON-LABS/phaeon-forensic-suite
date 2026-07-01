@@ -197,7 +197,14 @@ class DocumentAggregationTests(unittest.TestCase):
 
         self.assertEqual(
             page.verdict,
-            AnalysisVerdict.SECURE,
+            AnalysisVerdict.INCONCLUSIVE,
+        )
+        self.assertIn(
+            "assessment_scope_incomplete",
+            [
+                finding.code
+                for finding in page.findings
+            ],
         )
 
     def test_results_remain_list_compatible(self):
