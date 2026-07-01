@@ -8,6 +8,7 @@ from concurrent.futures import (
     wait,
 )
 from dataclasses import asdict
+from pathlib import Path
 
 import cv2
 # FORENSIC OPENCV THREAD LIMIT
@@ -31,6 +32,7 @@ from forensic_suite.core.document_aggregation import (
 from forensic_suite.core.streaming import process_item_streaming
 from forensic_suite.engines.exporter import export_filters
 from forensic_suite.engines.loader import load_item, scan_inputs
+from forensic_suite.engines.pdf_structure import analyze_pdf_structure
 from forensic_suite.utils.files import ensure_dir, reset_dir
 
 
@@ -264,6 +266,56 @@ def plan_analysis(
         item_limit=item_limit,
     )
 # END CLI RECORD SELECTION
+
+
+def collect_pdf_structure_results(
+    records,
+    *,
+    progress=None,
+):
+    results = {}
+    errors = {}
+
+    pdf_sources = {}
+
+    for record in records:
+        source_path = str(record.get("source_path") or "")
+        path = Path(source_path)
+
+        if path.suffix.lower() != ".pdf":
+            continue
+
+        canonical_path = str(
+            path.expanduser().resolve()
+        )
+        pdf_sources.setdefault(
+            canonical_path,
+            [],
+        ).append(source_path)
+
+    for canonical_path, source_paths in sorted(
+        pdf_sources.items()
+    ):
+        try:
+            result = analyze_pdf_structure(
+                Path(canonical_path)
+            )
+        except Exception as exc:
+            error_type = type(exc).__name__
+
+            for source_path in source_paths:
+                errors[source_path] = error_type
+
+            if progress:
+                progress(
+                    "PDF-Strukturinventur konnte nicht "
+                    f"abgeschlossen werden: {error_type}."
+                )
+        else:
+            for source_path in source_paths:
+                results[source_path] = result
+
+    return results, errors
 
 
 def _analyze_all_unlocked(
@@ -528,9 +580,18 @@ def _analyze_all_unlocked(
         if record["source_path"] in selected_source_paths
     ]
 
+    pdf_structure_results, pdf_structure_errors = (
+        collect_pdf_structure_results(
+            records,
+            progress=progress,
+        )
+    )
+
     document_results, document_paths = aggregate_job_results(
         job_records=job_records,
         manifest_records=manifest_records,
+        pdf_structure_results=pdf_structure_results,
+        pdf_structure_errors=pdf_structure_errors,
     )
 
     results = AnalysisRunResults(

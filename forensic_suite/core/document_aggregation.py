@@ -13,6 +13,12 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.pdf_structure_integration import (
+    pdf_structure_findings,
+    pdf_structure_pages_by_number,
+    sanitized_pdf_document_inventory,
+    sanitized_pdf_page_structure,
+)
 from forensic_suite.utils.files import ensure_dir, safe_name
 
 
@@ -154,6 +160,9 @@ def _findings_from_result(
 
 def page_result_from_job_record(
     record: Mapping[str, Any],
+    *,
+    pdf_structure_page: Mapping[str, Any] | None = None,
+    pdf_structure_error: str | None = None,
 ) -> PageAnalysisResult:
     raw_result = record.get("result")
 
@@ -200,9 +209,33 @@ def page_result_from_job_record(
     if raw_result is not None:
         metadata["raw_result"] = dict(raw_result)
 
+    pdf_structure_summary = sanitized_pdf_page_structure(
+        pdf_structure_page
+    )
+
+    if pdf_structure_summary is not None:
+        metadata["pdf_structure"] = pdf_structure_summary
+
+    if pdf_structure_error is not None:
+        warnings.append(
+            "PDF-Strukturinventur nicht abgeschlossen: "
+            f"{pdf_structure_error}."
+        )
+        metadata["pdf_structure"] = {
+            "schema": "pdf_structure_page_v1",
+            "analysis_skipped": True,
+            "error_type": pdf_structure_error,
+        }
+
     return PageAnalysisResult(
         page_number=_page_number(record),
-        findings=_findings_from_result(raw_result),
+        findings=(
+            _findings_from_result(raw_result)
+            + pdf_structure_findings(
+                pdf_structure_summary,
+                error_type=pdf_structure_error,
+            )
+        ),
         errors=tuple(errors),
         warnings=tuple(warnings),
         source_kind=source_kind_from_path(source_path),
@@ -254,16 +287,59 @@ def build_document_results(
     *,
     job_records: Sequence[Mapping[str, Any]],
     manifest_records: Sequence[Mapping[str, Any]],
+    pdf_structure_results: Mapping[str, Mapping[str, Any]] | None = None,
+    pdf_structure_errors: Mapping[str, str] | None = None,
 ) -> tuple[DocumentAnalysisResult, ...]:
     grouped = _group_by_source(job_records)
     documents: list[DocumentAnalysisResult] = []
+    pdf_results = dict(pdf_structure_results or {})
+    pdf_errors = dict(pdf_structure_errors or {})
 
     for source_path, records in sorted(grouped.items()):
         source = Path(source_path)
+        structure_result = pdf_results.get(source_path)
+        structure_pages = {}
+
+        structure_pages = pdf_structure_pages_by_number(
+            structure_result
+        )
+
+        structure_error = pdf_errors.get(source_path)
         pages = tuple(
-            page_result_from_job_record(record)
+            page_result_from_job_record(
+                record,
+                pdf_structure_page=structure_pages.get(
+                    _page_number(record)
+                ),
+                pdf_structure_error=structure_error,
+            )
             for record in records
         )
+
+        document_metadata = {
+            "source_path": source_path,
+            "source_kind": source_kind_from_path(
+                source_path
+            ),
+            "selected_pages": [
+                page.page_number
+                for page in pages
+            ],
+        }
+
+        structure_inventory = sanitized_pdf_document_inventory(
+            structure_result
+        )
+
+        if structure_inventory is not None:
+            document_metadata["pdf_structure_inventory"] = (
+                structure_inventory
+            )
+
+        if structure_error:
+            document_metadata["pdf_structure_error"] = (
+                structure_error
+            )
 
         documents.append(
             DocumentAnalysisResult.build(
@@ -273,16 +349,7 @@ def build_document_results(
                     source_path,
                     manifest_records,
                 ),
-                metadata={
-                    "source_path": source_path,
-                    "source_kind": source_kind_from_path(
-                        source_path
-                    ),
-                    "selected_pages": [
-                        page.page_number
-                        for page in pages
-                    ],
-                },
+                metadata=document_metadata,
             )
         )
 
@@ -334,6 +401,8 @@ def aggregate_job_results(
     *,
     job_records: Sequence[Mapping[str, Any]],
     manifest_records: Sequence[Mapping[str, Any]],
+    pdf_structure_results: Mapping[str, Mapping[str, Any]] | None = None,
+    pdf_structure_errors: Mapping[str, str] | None = None,
     output_dir: Path | None = None,
 ) -> tuple[
     tuple[DocumentAnalysisResult, ...],
@@ -342,6 +411,8 @@ def aggregate_job_results(
     documents = build_document_results(
         job_records=job_records,
         manifest_records=manifest_records,
+        pdf_structure_results=pdf_structure_results,
+        pdf_structure_errors=pdf_structure_errors,
     )
     paths = write_document_results(
         documents,

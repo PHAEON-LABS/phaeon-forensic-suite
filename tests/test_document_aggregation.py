@@ -61,6 +61,92 @@ def done_record(
     }
 
 
+def pdf_structure_result() -> dict:
+    return {
+        "schema_version": 1,
+        "source_name": "document.pdf",
+        "source_sha256": "0" * 64,
+        "file_size_bytes": 1200,
+        "pdf_header": "%PDF-1.4",
+        "page_count": 2,
+        "privacy": {
+            "extracted_text_stored": False,
+            "text_geometry_is_estimated": True,
+            "unexpected_secret": "SENSITIVE TEST VALUE",
+        },
+        "summary": {
+            "text_fragments": 3,
+            "overlay_candidates": 2,
+            "text_overlay_overlaps": 1,
+            "annotations": 1,
+            "images": 0,
+            "form_xobjects": 1,
+            "transparency_states": 1,
+            "unexpected_secret": "SENSITIVE TEST VALUE",
+        },
+        "pages": [
+            {
+                "page_number": 1,
+                "page_size": [612.0, 792.0],
+                "decoded_content_bytes": 100,
+                "text_fragment_count": 1,
+                "text_character_count": 21,
+                "filled_rectangle_count": 1,
+                "overlay_candidate_count": 1,
+                "text_overlay_overlap_count": 1,
+                "overlay_candidates": [
+                    {
+                        "bbox": [95.0, 688.0, 275.0, 716.0],
+                        "page_area_ratio": 0.01,
+                        "fill_alpha": 1.0,
+                        "fill_color_class": "black",
+                    }
+                ],
+                "text_overlay_overlaps": [
+                    {
+                        "overlap_ratio": 0.9,
+                        "rectangle_painted_after_text": True,
+                        "geometry_estimated": True,
+                    }
+                ],
+                "warnings": [],
+                "analysis_skipped": False,
+                "extracted_text": "SENSITIVE TEST VALUE",
+                "structure": {
+                    "annotation_count": 1,
+                    "image_xobject_count": 0,
+                    "form_xobject_count": 0,
+                    "transparency_state_count": 0,
+                    "warnings": [],
+                },
+            },
+            {
+                "page_number": 2,
+                "page_size": [612.0, 792.0],
+                "decoded_content_bytes": 80,
+                "text_fragment_count": 2,
+                "text_character_count": 42,
+                "filled_rectangle_count": 1,
+                "overlay_candidate_count": 1,
+                "text_overlay_overlap_count": 0,
+                "overlay_candidates": [],
+                "text_overlay_overlaps": [],
+                "warnings": [],
+                "analysis_skipped": False,
+                "structure": {
+                    "annotation_count": 0,
+                    "image_xobject_count": 0,
+                    "form_xobject_count": 1,
+                    "transparency_state_count": 1,
+                    "warnings": [],
+                },
+            },
+        ],
+        "warnings": [],
+        "unexpected_secret": "SENSITIVE TEST VALUE",
+    }
+
+
 class DocumentAggregationTests(unittest.TestCase):
     def test_single_image_becomes_one_page_document(self):
         record = done_record(
@@ -81,6 +167,10 @@ class DocumentAggregationTests(unittest.TestCase):
         self.assertEqual(
             documents[0].pages[0].source_kind,
             "image",
+        )
+        self.assertNotIn(
+            "pdf_structure_inventory",
+            documents[0].metadata,
         )
 
     def test_pdf_pages_are_grouped_by_source(self):
@@ -251,6 +341,370 @@ class DocumentAggregationTests(unittest.TestCase):
                 len(payload["pages"]),
                 1,
             )
+
+    def test_pdf_structure_pages_are_matched_by_page_number(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        first_page = documents[0].page(1)
+        second_page = documents[0].page(2)
+
+        self.assertEqual(
+            first_page.metadata["pdf_structure"][
+                "text_fragment_count"
+            ],
+            1,
+        )
+        self.assertEqual(
+            second_page.metadata["pdf_structure"][
+                "text_fragment_count"
+            ],
+            2,
+        )
+
+    def test_pdf_structure_text_is_not_copied_to_page_json(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        serialized = json.dumps(
+            documents[0].to_dict(),
+            ensure_ascii=False,
+        )
+
+        self.assertNotIn(
+            "SENSITIVE TEST VALUE",
+            serialized,
+        )
+
+    def test_pdf_structure_candidates_do_not_escalate_verdict(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        codes = {
+            finding.code
+            for finding in documents[0].page(1).findings
+        }
+
+        self.assertIn(
+            "pdf_text_overlay_candidates",
+            codes,
+        )
+        self.assertNotIn(
+            documents[0].page(1).verdict,
+            {
+                AnalysisVerdict.UNSAFE,
+                AnalysisVerdict.SUSPICIOUS,
+            },
+        )
+        self.assertNotIn(
+            documents[0].verdict,
+            {
+                AnalysisVerdict.UNSAFE,
+                AnalysisVerdict.SUSPICIOUS,
+            },
+        )
+
+    def test_pdf_structure_error_is_preserved_as_warning(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_errors={
+                "/input/document.pdf": "PdfStructureError"
+            },
+        )
+
+        page = documents[0].page(1)
+
+        self.assertIn(
+            "PDF-Strukturinventur nicht abgeschlossen: "
+            "PdfStructureError.",
+            page.warnings,
+        )
+        self.assertEqual(
+            page.metadata["pdf_structure"]["error_type"],
+            "PdfStructureError",
+        )
+
+    def test_invalid_pdf_structure_result_is_ignored(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": "invalid"
+            },
+        )
+
+        self.assertNotIn(
+            "pdf_structure_inventory",
+            documents[0].metadata,
+        )
+        self.assertNotIn(
+            "pdf_structure",
+            documents[0].page(1).metadata,
+        )
+
+    def test_invalid_pdf_structure_pages_are_ignored(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        structure = {
+            **pdf_structure_result(),
+            "pages": [
+                None,
+                {"page_number": "ungueltig"},
+                {"page_number": -1},
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        self.assertNotIn(
+            "pdf_structure",
+            documents[0].page(1).metadata,
+        )
+
+    def test_missing_pdf_structure_page_does_not_affect_page(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = {
+            **pdf_structure_result(),
+            "pages": [
+                pdf_structure_result()["pages"][0],
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        self.assertIn(
+            "pdf_structure",
+            documents[0].page(1).metadata,
+        )
+        self.assertNotIn(
+            "pdf_structure",
+            documents[0].page(2).metadata,
+        )
+
+    def test_pdf_structure_warnings_none_and_bad_counts_are_safe(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        structure = {
+            **pdf_structure_result(),
+            "warnings": None,
+            "summary": {
+                "text_fragments": "nicht numerisch",
+                "overlay_candidates": -5,
+                "text_overlay_overlaps": None,
+                "annotations": object(),
+            },
+            "pages": [
+                {
+                    **pdf_structure_result()["pages"][0],
+                    "warnings": None,
+                    "text_fragment_count": "nicht numerisch",
+                    "overlay_candidate_count": -7,
+                    "overlay_candidates": [
+                        {
+                            "bbox": [
+                                float("inf"),
+                                1,
+                                2,
+                                3,
+                            ],
+                            "fill_color_class": (
+                                "SENSITIVE TEST VALUE"
+                            ),
+                        }
+                    ],
+                    "structure": {
+                        "warnings": None,
+                        "annotation_count": object(),
+                    },
+                }
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        page_structure = documents[0].page(1).metadata[
+            "pdf_structure"
+        ]
+
+        self.assertEqual(
+            page_structure["warning_count"],
+            0,
+        )
+        self.assertEqual(
+            page_structure["text_fragment_count"],
+            0,
+        )
+        self.assertEqual(
+            page_structure["overlay_candidate_count"],
+            0,
+        )
+        self.assertEqual(
+            page_structure["overlay_candidates_sample"],
+            [],
+        )
+
+    def test_pdf_structure_unknown_fields_are_not_copied(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        serialized = json.dumps(
+            documents[0].to_dict(),
+            ensure_ascii=False,
+        )
+
+        self.assertNotIn(
+            "unexpected_secret",
+            serialized,
+        )
+        self.assertNotIn(
+            "SENSITIVE TEST VALUE",
+            serialized,
+        )
+
+    def test_repeated_pdf_structure_findings_do_not_escalate(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        cross_codes = {
+            finding.code
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertIn(
+            "repeated:pdf_structure_inventory",
+            cross_codes,
+        )
+        self.assertNotIn(
+            documents[0].verdict,
+            {
+                AnalysisVerdict.UNSAFE,
+                AnalysisVerdict.SUSPICIOUS,
+            },
+        )
 
 
 if __name__ == "__main__":
