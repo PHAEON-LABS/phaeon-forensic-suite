@@ -14,6 +14,9 @@ from forensic_suite.core.document_results import (
     PageAnalysisResult,
 )
 from forensic_suite.core.pdf_structure_integration import (
+    PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS,
+    pdf_structure_cross_page_findings_for_pages,
+    pdf_structure_document_summary,
     pdf_structure_findings,
     pdf_structure_pages_by_number,
     sanitized_pdf_document_inventory,
@@ -341,6 +344,31 @@ def build_document_results(
                 structure_error
             )
 
+        structure_summary = None
+        if (
+            source_kind_from_path(source_path) == "pdf"
+            and (
+                structure_inventory is not None
+                or structure_error is not None
+                or any(
+                    "pdf_structure" in page.metadata
+                    for page in pages
+                )
+            )
+        ):
+            structure_summary = pdf_structure_document_summary(
+                pages=pages,
+                expected_pages=_expected_pages(
+                    source_path,
+                    manifest_records,
+                ),
+            )
+
+        if structure_summary is not None:
+            document_metadata[
+                "pdf_structure_document_summary"
+            ] = structure_summary
+
         documents.append(
             DocumentAnalysisResult.build(
                 source_name=source.name or "unbekannte-quelle",
@@ -350,6 +378,18 @@ def build_document_results(
                     manifest_records,
                 ),
                 metadata=document_metadata,
+                additional_cross_page_findings=(
+                    pdf_structure_cross_page_findings_for_pages(
+                        pages
+                    )
+                    if structure_summary is not None
+                    else ()
+                ),
+                repeated_finding_exclusions=(
+                    PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS
+                    if structure_summary is not None
+                    else ()
+                ),
             )
         )
 

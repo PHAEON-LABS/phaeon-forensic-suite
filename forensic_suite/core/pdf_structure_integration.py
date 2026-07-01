@@ -1,17 +1,93 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from forensic_suite.core.document_results import (
+    CrossPageFinding,
     EvidenceLevel,
     Finding,
     FindingSeverity,
+    PageAnalysisResult,
 )
 
 
 MAX_SAMPLE_ITEMS = 5
 MAX_ABSOLUTE_GEOMETRY_VALUE = 1_000_000_000.0
+MAX_PAGE_REFERENCES = 200
+PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS = (
+    "pdf_structure_inventory",
+    "pdf_text_overlay_candidates",
+    "pdf_overlay_candidates",
+    "pdf_annotations_present",
+    "pdf_transparency_present",
+    "pdf_form_xobjects_present",
+    "pdf_structure_analysis_unavailable",
+)
+
+
+@dataclass(frozen=True)
+class _PdfStructurePageSets:
+    selected_pages: frozenset[int]
+    pages_with_inventory: frozenset[int]
+    skipped_or_unavailable_pages: frozenset[int]
+    overlay_candidate_pages: frozenset[int]
+    text_overlay_candidate_pages: frozenset[int]
+    annotation_pages: frozenset[int]
+    transparency_state_pages: frozenset[int]
+    form_xobject_pages: frozenset[int]
+
+    @property
+    def missing_inventory_pages(self) -> frozenset[int]:
+        return frozenset(
+            self.selected_pages - self.pages_with_inventory
+        )
+
+    @property
+    def coverage_incomplete_pages(self) -> frozenset[int]:
+        return frozenset(
+            self.missing_inventory_pages
+            | self.skipped_or_unavailable_pages
+        )
+
+    @property
+    def coverage_complete(self) -> bool:
+        return (
+            bool(self.selected_pages)
+            and not self.coverage_incomplete_pages
+            and self.pages_with_inventory == self.selected_pages
+        )
+
+    @property
+    def has_structure_data(self) -> bool:
+        return bool(
+            self.pages_with_inventory
+            or self.skipped_or_unavailable_pages
+        )
+
+
+def _page_reference_list(
+    values: set[int] | frozenset[int],
+    *,
+    limit: int = MAX_PAGE_REFERENCES,
+) -> list[int]:
+    return sorted(values)[:limit]
+
+
+def _page_references_truncated(
+    *values: Sequence[int] | set[int] | frozenset[int],
+    limit: int = MAX_PAGE_REFERENCES,
+) -> bool:
+    return any(len(value) > limit for value in values)
+
+
+def _limited_page_tuple(
+    values: Sequence[int],
+    *,
+    limit: int = MAX_PAGE_REFERENCES,
+) -> tuple[int, ...]:
+    return tuple(sorted(set(values))[:limit])
 
 
 def _non_negative_int(value: Any) -> int:
@@ -301,6 +377,362 @@ def sanitized_pdf_document_inventory(
             structure_result.get("warnings")
         ),
     }
+
+
+def _positive_page_numbers(
+    pages: Sequence[PageAnalysisResult],
+) -> set[int]:
+    return {
+        page.page_number
+        for page in pages
+        if page.page_number >= 1
+    }
+
+
+def _pdf_structure_page_sets(
+    pages: Sequence[PageAnalysisResult],
+) -> _PdfStructurePageSets:
+    selected_pages = _positive_page_numbers(pages)
+    pages_with_inventory: set[int] = set()
+    skipped_or_unavailable: set[int] = set()
+    overlay_pages: set[int] = set()
+    text_overlay_pages: set[int] = set()
+    annotation_pages: set[int] = set()
+    transparency_pages: set[int] = set()
+    form_xobject_pages: set[int] = set()
+
+    for page in pages:
+        summary = page.metadata.get("pdf_structure")
+
+        if not isinstance(summary, Mapping):
+            continue
+
+        page_number = _non_negative_int(
+            summary.get("page_number", page.page_number)
+        )
+
+        if page_number != page.page_number or page_number < 1:
+            continue
+
+        if summary.get("analysis_skipped"):
+            skipped_or_unavailable.add(page.page_number)
+            continue
+
+        pages_with_inventory.add(page.page_number)
+
+        if _non_negative_int(summary.get("overlay_candidate_count")):
+            overlay_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("text_overlay_overlap_count")):
+            text_overlay_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("annotation_count")):
+            annotation_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("transparency_state_count")):
+            transparency_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("form_xobject_count")):
+            form_xobject_pages.add(page.page_number)
+
+    return _PdfStructurePageSets(
+        selected_pages=frozenset(selected_pages),
+        pages_with_inventory=frozenset(pages_with_inventory),
+        skipped_or_unavailable_pages=frozenset(
+            skipped_or_unavailable
+        ),
+        overlay_candidate_pages=frozenset(overlay_pages),
+        text_overlay_candidate_pages=frozenset(text_overlay_pages),
+        annotation_pages=frozenset(annotation_pages),
+        transparency_state_pages=frozenset(transparency_pages),
+        form_xobject_pages=frozenset(form_xobject_pages),
+    )
+
+
+def pdf_structure_document_summary(
+    *,
+    pages: Sequence[PageAnalysisResult],
+    expected_pages: int | None,
+) -> dict[str, Any] | None:
+    page_sets = _pdf_structure_page_sets(pages)
+
+    if not page_sets.selected_pages or not page_sets.has_structure_data:
+        return None
+
+    truncated = _page_references_truncated(
+        page_sets.selected_pages,
+        page_sets.pages_with_inventory,
+        page_sets.missing_inventory_pages,
+        page_sets.skipped_or_unavailable_pages,
+        page_sets.overlay_candidate_pages,
+        page_sets.text_overlay_candidate_pages,
+        page_sets.annotation_pages,
+        page_sets.transparency_state_pages,
+        page_sets.form_xobject_pages,
+        page_sets.coverage_incomplete_pages,
+    )
+
+    return {
+        "schema": "pdf_structure_document_summary_v1",
+        "expected_page_count": (
+            _non_negative_int(expected_pages)
+            if expected_pages is not None
+            else len(page_sets.selected_pages)
+        ),
+        "selected_page_count": len(page_sets.selected_pages),
+        "selected_pages": _page_reference_list(
+            page_sets.selected_pages
+        ),
+        "pages_with_inventory_count": len(
+            page_sets.pages_with_inventory
+        ),
+        "pages_with_inventory": _page_reference_list(
+            page_sets.pages_with_inventory
+        ),
+        "missing_inventory_page_count": len(
+            page_sets.missing_inventory_pages
+        ),
+        "missing_inventory_pages": _page_reference_list(
+            page_sets.missing_inventory_pages
+        ),
+        "overlay_candidate_page_count": len(
+            page_sets.overlay_candidate_pages
+        ),
+        "overlay_candidate_pages": _page_reference_list(
+            page_sets.overlay_candidate_pages
+        ),
+        "text_overlay_candidate_page_count": len(
+            page_sets.text_overlay_candidate_pages
+        ),
+        "text_overlay_candidate_pages": _page_reference_list(
+            page_sets.text_overlay_candidate_pages
+        ),
+        "annotation_page_count": len(page_sets.annotation_pages),
+        "annotation_pages": _page_reference_list(
+            page_sets.annotation_pages
+        ),
+        "transparency_state_page_count": len(
+            page_sets.transparency_state_pages
+        ),
+        "transparency_state_pages": _page_reference_list(
+            page_sets.transparency_state_pages
+        ),
+        "form_xobject_page_count": len(
+            page_sets.form_xobject_pages
+        ),
+        "form_xobject_pages": _page_reference_list(
+            page_sets.form_xobject_pages
+        ),
+        "skipped_or_unavailable_page_count": len(
+            page_sets.skipped_or_unavailable_pages
+        ),
+        "skipped_or_unavailable_pages": _page_reference_list(
+            page_sets.skipped_or_unavailable_pages
+        ),
+        "coverage_incomplete_page_count": len(
+            page_sets.coverage_incomplete_pages
+        ),
+        "coverage_incomplete_pages": _page_reference_list(
+            page_sets.coverage_incomplete_pages
+        ),
+        "coverage_complete": page_sets.coverage_complete,
+        "page_reference_limit": MAX_PAGE_REFERENCES,
+        "page_references_truncated": truncated,
+    }
+
+
+def _summary_pages(
+    summary: Mapping[str, Any],
+    key: str,
+) -> tuple[int, ...]:
+    values = summary.get(key)
+
+    if not isinstance(values, list):
+        return ()
+
+    pages = {
+        _non_negative_int(value)
+        for value in values
+    }
+    pages.discard(0)
+    return tuple(sorted(pages))
+
+
+def pdf_structure_cross_page_findings(
+    summary: Mapping[str, Any] | None,
+) -> tuple[CrossPageFinding, ...]:
+    if not isinstance(summary, Mapping):
+        return ()
+
+    text_overlay_pages = _summary_pages(
+        summary,
+        "text_overlay_candidate_pages",
+    )
+    overlay_pages = _summary_pages(
+        summary,
+        "overlay_candidate_pages",
+    )
+    inventory_pages = set(
+        _summary_pages(summary, "pages_with_inventory")
+    )
+    missing_pages = _summary_pages(
+        summary,
+        "coverage_incomplete_pages",
+    )
+
+    return _pdf_structure_cross_page_findings_from_pages(
+        text_overlay_pages=text_overlay_pages,
+        overlay_pages=overlay_pages,
+        inventory_pages=tuple(sorted(inventory_pages)),
+        missing_pages=missing_pages,
+    )
+
+
+def pdf_structure_cross_page_findings_for_pages(
+    pages: Sequence[PageAnalysisResult],
+) -> tuple[CrossPageFinding, ...]:
+    page_sets = _pdf_structure_page_sets(pages)
+
+    if not page_sets.selected_pages or not page_sets.has_structure_data:
+        return ()
+
+    return _pdf_structure_cross_page_findings_from_pages(
+        text_overlay_pages=tuple(
+            sorted(page_sets.text_overlay_candidate_pages)
+        ),
+        overlay_pages=tuple(
+            sorted(page_sets.overlay_candidate_pages)
+        ),
+        inventory_pages=tuple(
+            sorted(page_sets.pages_with_inventory)
+        ),
+        missing_pages=tuple(
+            sorted(page_sets.coverage_incomplete_pages)
+        ),
+    )
+
+
+def _pdf_structure_cross_page_findings_from_pages(
+    *,
+    text_overlay_pages: tuple[int, ...],
+    overlay_pages: tuple[int, ...],
+    inventory_pages: tuple[int, ...],
+    missing_pages: tuple[int, ...],
+) -> tuple[CrossPageFinding, ...]:
+    findings: list[CrossPageFinding] = []
+    inventory_page_set = set(inventory_pages)
+
+    if len(text_overlay_pages) >= 2:
+        limited_pages = _limited_page_tuple(text_overlay_pages)
+        findings.append(
+            CrossPageFinding(
+                code="pdf_repeated_text_overlay_candidates",
+                title=(
+                    "Wiederkehrende PDF-Text-/Overlay-Kandidaten"
+                ),
+                message=(
+                    "Technische Text-/Overlay-"
+                    "Überschneidungskandidaten treten auf "
+                    "mehreren PDF-Seiten auf. Dies ist ein "
+                    "Strukturhinweis, kein bestätigter Datenabfluss."
+                ),
+                pages=limited_pages,
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.POSSIBLE,
+                source="pdf_structure",
+                metadata={
+                    "candidate_type": "text_overlay_overlap",
+                    "page_count": len(text_overlay_pages),
+                    "page_reference_limit": MAX_PAGE_REFERENCES,
+                    "page_references_truncated": (
+                        len(text_overlay_pages)
+                        > MAX_PAGE_REFERENCES
+                    ),
+                },
+            )
+        )
+
+    if overlay_pages and inventory_page_set - set(overlay_pages):
+        without_overlay_pages = tuple(
+            sorted(inventory_page_set - set(overlay_pages))
+        )
+        affected_pages = tuple(
+            sorted(set(overlay_pages) | set(without_overlay_pages))
+        )
+        limited_affected_pages = _limited_page_tuple(
+            affected_pages
+        )
+
+        findings.append(
+            CrossPageFinding(
+                code="pdf_mixed_overlay_candidate_pattern",
+                title="Gemischtes PDF-Overlay-Muster",
+                message=(
+                    "PDF-Overlay-Kandidaten wurden nur auf einem "
+                    "Teil der analysierten PDF-Seiten gezählt. "
+                    "Daraus wird keine bestätigte Schwärzung oder "
+                    "Entwarnung abgeleitet."
+                ),
+                pages=limited_affected_pages,
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.POSSIBLE,
+                source="pdf_structure",
+                metadata={
+                    "affected_page_count": len(affected_pages),
+                    "pages_with_overlay_candidate_count": len(
+                        overlay_pages
+                    ),
+                    "pages_with_overlay_candidates": list(
+                        overlay_pages[:MAX_PAGE_REFERENCES]
+                    ),
+                    "pages_without_overlay_candidate_count": len(
+                        without_overlay_pages
+                    ),
+                    "pages_without_overlay_candidates": list(
+                        without_overlay_pages[:MAX_PAGE_REFERENCES]
+                    ),
+                    "page_reference_limit": MAX_PAGE_REFERENCES,
+                    "page_references_truncated": (
+                        len(affected_pages) > MAX_PAGE_REFERENCES
+                        or
+                        len(overlay_pages) > MAX_PAGE_REFERENCES
+                        or len(without_overlay_pages)
+                        > MAX_PAGE_REFERENCES
+                    ),
+                },
+            )
+        )
+
+    if missing_pages:
+        limited_pages = _limited_page_tuple(missing_pages)
+        findings.append(
+            CrossPageFinding(
+                code="pdf_structure_coverage_incomplete",
+                title="Unvollständige PDF-Strukturabdeckung",
+                message=(
+                    "Für mindestens eine ausgewählte PDF-Seite "
+                    "liegt keine verwertbare Strukturinventur vor. "
+                    "Die dokumentweite PDF-Strukturaussage ist "
+                    "entsprechend begrenzt."
+                ),
+                pages=limited_pages,
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.CONFIRMED,
+                source="pdf_structure",
+                metadata={
+                    "coverage_complete": False,
+                    "missing_or_unavailable_page_count": len(
+                        missing_pages
+                    ),
+                    "page_reference_limit": MAX_PAGE_REFERENCES,
+                    "page_references_truncated": (
+                        len(missing_pages) > MAX_PAGE_REFERENCES
+                    ),
+                },
+            )
+        )
+
+    return tuple(findings)
 
 
 def pdf_structure_findings(

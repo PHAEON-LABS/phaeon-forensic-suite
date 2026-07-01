@@ -7,6 +7,7 @@ from pathlib import Path
 
 from forensic_suite.core.document_results import (
     AnalysisVerdict,
+    CrossPageFinding,
     DocumentAnalysisResult,
     EvidenceLevel,
     Finding,
@@ -227,6 +228,88 @@ class DocumentResultTests(unittest.TestCase):
             result.verdict,
             AnalysisVerdict.SUSPICIOUS,
         )
+
+    def test_additional_info_cross_page_finding_keeps_unsafe_verdict(self):
+        unsafe = make_finding(
+            severity=FindingSeverity.HIGH,
+            evidence=EvidenceLevel.CONFIRMED,
+        )
+        neutral_cross_page = CrossPageFinding(
+            code="pdf_structure_coverage_incomplete",
+            title="Unvollständige PDF-Strukturabdeckung",
+            message="Technischer Abdeckungshinweis.",
+            pages=(1,),
+            severity=FindingSeverity.INFO,
+            evidence=EvidenceLevel.CONFIRMED,
+            source="pdf_structure",
+        )
+
+        result = DocumentAnalysisResult.build(
+            source_name="document.pdf",
+            pages=(
+                PageAnalysisResult(
+                    page_number=1,
+                    findings=(unsafe,),
+                ),
+            ),
+            additional_cross_page_findings=(
+                neutral_cross_page,
+            ),
+        )
+
+        self.assertEqual(
+            result.verdict,
+            AnalysisVerdict.UNSAFE,
+        )
+
+    def test_additional_info_cross_page_finding_keeps_suspicious_verdict(self):
+        suspicious = make_finding(
+            severity=FindingSeverity.MEDIUM,
+            evidence=EvidenceLevel.POSSIBLE,
+        )
+        neutral_cross_page = CrossPageFinding(
+            code="pdf_mixed_overlay_candidate_pattern",
+            title="Gemischtes PDF-Overlay-Muster",
+            message="Technischer Musterhinweis.",
+            pages=(1,),
+            severity=FindingSeverity.INFO,
+            evidence=EvidenceLevel.POSSIBLE,
+            source="pdf_structure",
+        )
+
+        result = DocumentAnalysisResult.build(
+            source_name="document.pdf",
+            pages=(
+                PageAnalysisResult(
+                    page_number=1,
+                    findings=(suspicious,),
+                ),
+            ),
+            additional_cross_page_findings=(
+                neutral_cross_page,
+            ),
+        )
+
+        self.assertEqual(
+            result.verdict,
+            AnalysisVerdict.SUSPICIOUS,
+        )
+
+    def test_build_accepts_previous_keyword_arguments(self):
+        result = DocumentAnalysisResult.build(
+            source_name="document.pdf",
+            pages=(PageAnalysisResult(page_number=1),),
+            expected_pages=1,
+            metadata={"case": "compatibility"},
+            detect_patterns=False,
+        )
+
+        self.assertEqual(result.total_pages, 1)
+        self.assertEqual(
+            result.metadata["case"],
+            "compatibility",
+        )
+        self.assertEqual(result.cross_page_findings, ())
 
     def test_page_lookup_preserves_page_details(self):
         finding = make_finding()

@@ -622,12 +622,24 @@ class DocumentAnalysisResult:
         expected_pages: int | None = None,
         metadata: Mapping[str, Any] | None = None,
         detect_patterns: bool = True,
+        additional_cross_page_findings: Sequence[
+            CrossPageFinding
+        ] = (),
+        repeated_finding_exclusions: Iterable[str] = (),
     ) -> DocumentAnalysisResult:
         page_tuple = tuple(pages)
-        cross_findings = (
-            detect_cross_page_patterns(page_tuple)
-            if detect_patterns
-            else ()
+        cross_findings = tuple(
+            (
+                detect_cross_page_patterns(
+                    page_tuple,
+                    repeated_finding_exclusions=(
+                        repeated_finding_exclusions
+                    ),
+                )
+                if detect_patterns
+                else ()
+            )
+            + tuple(additional_cross_page_findings)
         )
 
         return cls(
@@ -744,9 +756,15 @@ def derive_verdict(
 
 def detect_cross_page_patterns(
     pages: Sequence[PageAnalysisResult],
+    *,
+    repeated_finding_exclusions: Iterable[str] = (),
 ) -> tuple[CrossPageFinding, ...]:
     findings: list[CrossPageFinding] = []
     grouped: dict[str, list[tuple[int, Finding]]] = {}
+    excluded_repeated_codes = {
+        str(code)
+        for code in repeated_finding_exclusions
+    }
 
     for page in pages:
         for finding in page.findings:
@@ -758,6 +776,9 @@ def detect_cross_page_patterns(
             )
 
     for code, matches in sorted(grouped.items()):
+        if code in excluded_repeated_codes:
+            continue
+
         page_numbers = tuple(
             sorted(
                 {

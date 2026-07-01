@@ -172,6 +172,17 @@ class DocumentAggregationTests(unittest.TestCase):
             "pdf_structure_inventory",
             documents[0].metadata,
         )
+        self.assertNotIn(
+            "pdf_structure_document_summary",
+            documents[0].metadata,
+        )
+        self.assertFalse(
+            [
+                finding
+                for finding in documents[0].cross_page_findings
+                if finding.code.startswith("pdf_")
+            ]
+        )
 
     def test_pdf_pages_are_grouped_by_source(self):
         first = done_record(
@@ -694,7 +705,7 @@ class DocumentAggregationTests(unittest.TestCase):
             for finding in documents[0].cross_page_findings
         }
 
-        self.assertIn(
+        self.assertNotIn(
             "repeated:pdf_structure_inventory",
             cross_codes,
         )
@@ -704,6 +715,527 @@ class DocumentAggregationTests(unittest.TestCase):
                 AnalysisVerdict.UNSAFE,
                 AnalysisVerdict.SUSPICIOUS,
             },
+        )
+
+    def test_repeated_pdf_text_overlay_pages_create_cross_page_finding(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = pdf_structure_result()
+        structure["pages"][1] = {
+            **structure["pages"][1],
+            "overlay_candidate_count": 1,
+            "text_overlay_overlap_count": 1,
+            "text_overlay_overlaps": [
+                {
+                    "overlap_ratio": 0.5,
+                    "rectangle_painted_after_text": True,
+                    "geometry_estimated": True,
+                    "extracted_text": "SENSITIVE TEST VALUE",
+                }
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[second, first],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        findings = {
+            finding.code: finding
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertNotIn(
+            "repeated:pdf_text_overlay_candidates",
+            findings,
+        )
+        self.assertEqual(
+            findings[
+                "pdf_repeated_text_overlay_candidates"
+            ].pages,
+            (1, 2),
+        )
+        self.assertNotIn(
+            documents[0].verdict,
+            {
+                AnalysisVerdict.UNSAFE,
+                AnalysisVerdict.SUSPICIOUS,
+            },
+        )
+
+    def test_pdf_mixed_overlay_pattern_separates_page_lists(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = pdf_structure_result()
+        structure["pages"][1] = {
+            **structure["pages"][1],
+            "overlay_candidate_count": 0,
+            "text_overlay_overlap_count": 0,
+        }
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        summary = documents[0].metadata[
+            "pdf_structure_document_summary"
+        ]
+        findings = {
+            finding.code: finding
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertEqual(
+            summary["overlay_candidate_pages"],
+            [1],
+        )
+        self.assertEqual(
+            findings[
+                "pdf_mixed_overlay_candidate_pattern"
+            ].metadata["pages_with_overlay_candidates"],
+            [1],
+        )
+        self.assertEqual(
+            findings[
+                "pdf_mixed_overlay_candidate_pattern"
+            ].metadata["pages_without_overlay_candidates"],
+            [2],
+        )
+
+    def test_page_without_inventory_is_not_without_overlay(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = {
+            **pdf_structure_result(),
+            "pages": [
+                pdf_structure_result()["pages"][0],
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        cross_codes = {
+            finding.code
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertNotIn(
+            "pdf_mixed_overlay_candidate_pattern",
+            cross_codes,
+        )
+
+    def test_skipped_pdf_structure_page_is_not_without_overlay(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = pdf_structure_result()
+        structure["pages"][1] = {
+            **structure["pages"][1],
+            "analysis_skipped": True,
+            "overlay_candidate_count": 0,
+            "text_overlay_overlap_count": 0,
+        }
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        summary = documents[0].metadata[
+            "pdf_structure_document_summary"
+        ]
+        cross_codes = {
+            finding.code
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertEqual(
+            summary["skipped_or_unavailable_pages"],
+            [2],
+        )
+        self.assertNotIn(
+            "pdf_mixed_overlay_candidate_pattern",
+            cross_codes,
+        )
+
+    def test_missing_pdf_structure_page_creates_document_coverage_finding(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = {
+            **pdf_structure_result(),
+            "pages": [
+                pdf_structure_result()["pages"][0],
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        summary = documents[0].metadata[
+            "pdf_structure_document_summary"
+        ]
+        findings = {
+            finding.code: finding
+            for finding in documents[0].cross_page_findings
+        }
+
+        self.assertFalse(summary["coverage_complete"])
+        self.assertEqual(
+            summary["missing_inventory_pages"],
+            [2],
+        )
+        self.assertEqual(
+            findings[
+                "pdf_structure_coverage_incomplete"
+            ].pages,
+            (2,),
+        )
+
+    def test_full_pdf_structure_coverage_is_reported(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+
+        documents = build_document_results(
+            job_records=[second, first],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        summary = documents[0].metadata[
+            "pdf_structure_document_summary"
+        ]
+
+        self.assertTrue(summary["coverage_complete"])
+        self.assertEqual(summary["selected_pages"], [1, 2])
+        self.assertEqual(
+            summary["pages_with_inventory"],
+            [1, 2],
+        )
+        self.assertEqual(
+            summary["missing_inventory_pages"],
+            [],
+        )
+
+    def test_selected_pdf_pages_do_not_mark_unselected_pages_missing_inventory(self):
+        manifest_records = [
+            done_record(
+                source_path="/input/document.pdf",
+                item_name=f"document_page_{page_number}",
+                page_number=page_number,
+                ordinal=page_number,
+            )
+            for page_number in range(1, 5)
+        ]
+        selected = [
+            manifest_records[1],
+            manifest_records[3],
+        ]
+        base_pages = pdf_structure_result()["pages"]
+        structure = {
+            **pdf_structure_result(),
+            "page_count": 4,
+            "pages": [
+                {
+                    **base_pages[0],
+                    "page_number": 2,
+                    "overlay_candidate_count": 1,
+                },
+                {
+                    **base_pages[1],
+                    "page_number": 4,
+                    "overlay_candidate_count": 0,
+                },
+            ],
+        }
+
+        documents = build_document_results(
+            job_records=selected,
+            manifest_records=manifest_records,
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )
+
+        summary = documents[0].metadata[
+            "pdf_structure_document_summary"
+        ]
+
+        self.assertEqual(summary["expected_page_count"], 4)
+        self.assertEqual(summary["selected_page_count"], 2)
+        self.assertEqual(summary["selected_pages"], [2, 4])
+        self.assertTrue(summary["coverage_complete"])
+        self.assertEqual(summary["missing_inventory_pages"], [])
+        self.assertEqual(
+            documents[0].missing_pages,
+            (1, 3),
+        )
+
+    def test_pdf_structure_summary_and_findings_are_order_stable(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+        )
+        structure = pdf_structure_result()
+        reversed_structure = {
+            **structure,
+            "pages": list(reversed(structure["pages"])),
+        }
+
+        ordered = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )[0]
+        reversed_result = build_document_results(
+            job_records=[second, first],
+            manifest_records=[second, first],
+            pdf_structure_results={
+                "/input/document.pdf": reversed_structure
+            },
+        )[0]
+
+        self.assertEqual(
+            ordered.metadata["pdf_structure_document_summary"],
+            reversed_result.metadata[
+                "pdf_structure_document_summary"
+            ],
+        )
+        self.assertEqual(
+            [
+                finding.to_dict()
+                for finding in ordered.cross_page_findings
+            ],
+            [
+                finding.to_dict()
+                for finding in reversed_result.cross_page_findings
+            ],
+        )
+
+    def test_many_pdf_page_references_are_limited_transparently(self):
+        page_count = 205
+        records = [
+            done_record(
+                source_path="/input/document.pdf",
+                item_name=f"document_page_{page_number}",
+                page_number=page_number,
+                ordinal=page_number,
+            )
+            for page_number in range(1, page_count + 1)
+        ]
+        template = pdf_structure_result()["pages"][0]
+        structure = {
+            **pdf_structure_result(),
+            "page_count": page_count,
+            "pages": [
+                {
+                    **template,
+                    "page_number": page_number,
+                    "overlay_candidate_count": 1,
+                    "text_overlay_overlap_count": 1,
+                }
+                for page_number in range(1, page_count + 1)
+            ],
+        }
+
+        document = build_document_results(
+            job_records=records,
+            manifest_records=records,
+            pdf_structure_results={
+                "/input/document.pdf": structure
+            },
+        )[0]
+        summary = document.metadata[
+            "pdf_structure_document_summary"
+        ]
+        findings = {
+            finding.code: finding
+            for finding in document.cross_page_findings
+        }
+        repeated = findings[
+            "pdf_repeated_text_overlay_candidates"
+        ]
+
+        self.assertEqual(summary["selected_page_count"], page_count)
+        self.assertEqual(len(summary["selected_pages"]), 200)
+        self.assertTrue(summary["page_references_truncated"])
+        self.assertEqual(len(repeated.pages), 200)
+        self.assertEqual(
+            repeated.metadata["page_count"],
+            page_count,
+        )
+        self.assertTrue(
+            repeated.metadata["page_references_truncated"]
+        )
+        self.assertNotIn(
+            "repeated:pdf_structure_inventory",
+            findings,
+        )
+
+    def test_pdf_document_summary_does_not_copy_unknown_text_fields(self):
+        record = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+        )
+
+        documents = build_document_results(
+            job_records=[record],
+            manifest_records=[record],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        serialized = json.dumps(
+            documents[0].to_dict(),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+
+        self.assertIn(
+            "pdf_structure_document_summary",
+            documents[0].metadata,
+        )
+        self.assertNotIn(
+            "SENSITIVE TEST VALUE",
+            serialized,
+        )
+        self.assertNotIn('"extracted_text":', serialized)
+        self.assertNotIn("unexpected_secret", serialized)
+
+    def test_pdf_cross_page_findings_keep_non_pdf_generic_patterns(self):
+        first = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_1",
+            page_number=1,
+            ordinal=1,
+            regions=[{"x": 1, "y": 2, "w": 3, "h": 4}],
+        )
+        second = done_record(
+            source_path="/input/document.pdf",
+            item_name="document_page_2",
+            page_number=2,
+            ordinal=2,
+            regions=[{"x": 5, "y": 6, "w": 7, "h": 8}],
+        )
+
+        documents = build_document_results(
+            job_records=[first, second],
+            manifest_records=[first, second],
+            pdf_structure_results={
+                "/input/document.pdf": pdf_structure_result()
+            },
+        )
+
+        cross_codes = [
+            finding.code
+            for finding in documents[0].cross_page_findings
+        ]
+
+        self.assertNotIn(
+            "repeated:pdf_structure_inventory",
+            cross_codes,
+        )
+        self.assertIn(
+            "repeated:dark_regions_detected",
+            cross_codes,
+        )
+        self.assertEqual(
+            len(cross_codes),
+            len(set(cross_codes)),
         )
 
 
