@@ -276,6 +276,65 @@ class JobStore:
                 (status, utc_now(), job_id),
             )
 
+    def analysis_records(self, job_id):
+        connection = self.connect()
+
+        try:
+            rows = connection.execute(
+                """
+                SELECT
+                    ordinal,
+                    item_key,
+                    item_name,
+                    source_path,
+                    page_number,
+                    status,
+                    attempts,
+                    error_text,
+                    result_json
+                FROM job_items
+                WHERE job_id = ?
+                ORDER BY ordinal
+                """,
+                (job_id,),
+            ).fetchall()
+        finally:
+            connection.close()
+
+        records = []
+
+        for row in rows:
+            result = None
+            decode_error = None
+
+            if row["result_json"] is not None:
+                try:
+                    result = json.loads(
+                        row["result_json"]
+                    )
+                except (
+                    TypeError,
+                    json.JSONDecodeError,
+                ) as error:
+                    decode_error = str(error)
+
+            records.append(
+                {
+                    "ordinal": row["ordinal"],
+                    "item_key": row["item_key"],
+                    "item_name": row["item_name"],
+                    "source_path": row["source_path"],
+                    "page_number": row["page_number"],
+                    "status": row["status"],
+                    "attempts": row["attempts"],
+                    "error_text": row["error_text"],
+                    "result": result,
+                    "result_decode_error": decode_error,
+                }
+            )
+
+        return records
+
     def completed_results(self, job_id):
         results = []
 

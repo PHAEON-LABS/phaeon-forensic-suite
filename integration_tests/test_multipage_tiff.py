@@ -175,6 +175,44 @@ class MultipageTiffIntegrationTests(unittest.TestCase):
                 ).is_file()
             )
 
+            document_files = list(
+                (
+                    base
+                    / "reports"
+                    / "document_results"
+                ).glob("*.json")
+            )
+            self.assertEqual(
+                len(document_files),
+                1,
+            )
+
+            document_payload = json.loads(
+                document_files[0].read_text(
+                    encoding="utf-8"
+                )
+            )
+
+            self.assertEqual(
+                document_payload["source_name"],
+                "multipage-tiff.tiff",
+            )
+            self.assertEqual(
+                document_payload["total_pages"],
+                2,
+            )
+            self.assertEqual(
+                [
+                    page["page_number"]
+                    for page in document_payload["pages"]
+                ],
+                [1, 2],
+            )
+            self.assertEqual(
+                document_payload["missing_pages"],
+                [],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

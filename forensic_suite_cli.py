@@ -472,6 +472,45 @@ def main(argv=None):
         f"{elapsed:.2f} Sekunden",
     )
 
+    documents = tuple(
+        getattr(results, "documents", ())
+    )
+    document_paths = tuple(
+        getattr(results, "document_paths", ())
+    )
+
+    if documents:
+        print()
+        print("DOKUMENTAUSWERTUNG")
+        print("Dokumente:", len(documents))
+
+        for index, document in enumerate(
+            documents,
+            start=1,
+        ):
+            print(
+                f"{index}. {document.source_name}: "
+                f"{document.verdict.label_de}"
+            )
+            print(
+                f"   {document.summary_de}"
+            )
+
+            if document.critical_pages:
+                pages = ", ".join(
+                    str(value)
+                    for value in document.critical_pages
+                )
+                print(
+                    f"   Kritische Seiten: {pages}"
+                )
+
+            if index <= len(document_paths):
+                print(
+                    "   Ergebnisdatei:",
+                    document_paths[index - 1],
+                )
+
     if report is not None:
         print("Report:", report)
 

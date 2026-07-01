@@ -163,3 +163,32 @@ Abgedeckt durch:
 tests/test_loader.py
 integration_tests/test_multipage_tiff.py
 ```
+
+## Dokumentaggregation
+
+Abgeschlossene Seiten werden nach `source_path` zu Dokumenten gruppiert.
+
+Die Pipeline liefert weiterhin eine listenkompatible Sammlung der bisherigen
+Seitenergebnisse. Zusätzlich stehen zur Verfügung:
+
+- `results.documents`
+- `results.document_paths`
+
+Pro Quelldokument wird ein JSON-Ergebnis unter folgendem Pfad gespeichert:
+
+```text
+reports/document_results/
+```
+
+Das Dokument-JSON enthält:
+
+- dokumentweites Urteil
+- alle Seiten in Reihenfolge
+- fehlende und fehlerhafte Seiten
+- kritische Seiten
+- seitenübergreifende Befunde
+- die bisherigen Rohdaten je Seite in `metadata.raw_result`
+
+Dunkle Regionen und vorhandene OCR-Ergebnisse werden zunächst nur als
+technische Hinweise übernommen. Sie allein führen bewusst noch nicht zu
+einem Urteil „unsichere Schwärzung“.

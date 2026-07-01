@@ -24,6 +24,10 @@ from forensic_suite.core.job_store import JobStore
 from forensic_suite.core.resources import HardwareGovernor
 from forensic_suite.core.run_lock import analysis_lock
 from forensic_suite.core.analysis_settings import load_analysis_settings
+from forensic_suite.core.document_aggregation import (
+    AnalysisRunResults,
+    aggregate_job_results,
+)
 from forensic_suite.core.streaming import process_item_streaming
 from forensic_suite.engines.exporter import export_filters
 from forensic_suite.engines.loader import load_item, scan_inputs
@@ -303,10 +307,10 @@ def _analyze_all_unlocked(
 
         return []
 
-    records, _full_manifest_hash = build_records(items)
+    all_records, _full_manifest_hash = build_records(items)
 
     records = select_records(
-        records,
+        all_records,
         input_selector=input_selector,
         item_limit=item_limit,
     )
@@ -512,6 +516,28 @@ def _analyze_all_unlocked(
     )
 
     results = store.completed_results(job_id)
+
+    job_records = store.analysis_records(job_id)
+    selected_source_paths = {
+        record["source_path"]
+        for record in records
+    }
+    manifest_records = [
+        record
+        for record in all_records
+        if record["source_path"] in selected_source_paths
+    ]
+
+    document_results, document_paths = aggregate_job_results(
+        job_records=job_records,
+        manifest_records=manifest_records,
+    )
+
+    results = AnalysisRunResults(
+        results,
+        documents=document_results,
+        document_paths=document_paths,
+    )
 
     if progress:
         if failed:
