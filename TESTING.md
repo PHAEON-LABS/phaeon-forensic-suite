@@ -221,3 +221,13 @@ Manueller Aufruf:
 Ein geometrischer Treffer wird ausdrücklich nur als technischer Kandidat
 behandelt. Die Textbreite ist geschätzt und noch kein endgültiger Nachweis
 einer unsicheren Schwärzung.
+
+## Gehärtete PDF-Geometrie
+
+Die Text-Bounding-Box berücksichtigt die beiden Achsen der kombinierten
+Text- und Seitenmatrix. Gedrehte Textfragmente werden dadurch als
+achsenparallele Hüllbox im Seitenkoordinatensystem inventarisiert.
+
+Direkte Form-XObjects werden zusätzlich über
+`/Resources` → `/XObject` → `/Subtype /Form` gezählt. Abweichungen zur
+pikepdf-Hilfsmethode werden als Warnung protokolliert.

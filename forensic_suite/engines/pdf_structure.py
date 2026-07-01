@@ -114,6 +114,72 @@ def _transform_rectangle(
     )
 
 
+def _text_fragment_bbox(
+    matrix: list[float] | tuple[float, ...],
+    *,
+    font_size: float,
+    characters: int,
+) -> tuple[
+    tuple[float, float, float, float],
+    float,
+]:
+    a, b, c, d, e, f = (
+        float(value)
+        for value in matrix
+    )
+    local_font_size = max(
+        1.0,
+        abs(float(font_size)),
+    )
+    local_width = max(
+        local_font_size * 0.5,
+        characters
+        * local_font_size
+        * 0.52,
+    )
+    descent = -local_font_size * 0.25
+    ascent = local_font_size
+
+    points = []
+
+    for local_x, local_y in (
+        (0.0, descent),
+        (local_width, descent),
+        (0.0, ascent),
+        (local_width, ascent),
+    ):
+        points.append(
+            (
+                local_x * a + local_y * c + e,
+                local_x * b + local_y * d + f,
+            )
+        )
+
+    xs = [
+        point[0]
+        for point in points
+    ]
+    ys = [
+        point[1]
+        for point in points
+    ]
+    effective_font_size = local_font_size * max(
+        0.01,
+        math.hypot(a, b),
+        math.hypot(c, d),
+    )
+
+    return (
+        (
+            min(xs),
+            min(ys),
+            max(xs),
+            max(ys),
+        ),
+        effective_font_size,
+    )
+
+
 def _area(
     box: tuple[float, float, float, float],
 ) -> float:
@@ -404,36 +470,10 @@ def _pypdf_page_inventory(
             return
 
         matrix = _matrix_multiply(tm, cm)
-        x = float(matrix[4])
-        y = float(matrix[5])
-        scale_x = math.hypot(
-            matrix[0],
-            matrix[1],
-        )
-        scale_y = math.hypot(
-            matrix[2],
-            matrix[3],
-        )
-        scale = max(
-            0.01,
-            scale_x,
-            scale_y,
-        )
-        effective_font_size = max(
-            1.0,
-            abs(float(font_size)) * scale,
-        )
-        estimated_width = max(
-            effective_font_size * 0.5,
-            len(stripped)
-            * effective_font_size
-            * 0.52,
-        )
-        box = (
-            x,
-            y - effective_font_size * 0.25,
-            x + estimated_width,
-            y + effective_font_size,
+        box, effective_font_size = _text_fragment_bbox(
+            matrix,
+            font_size=float(font_size),
+            characters=len(stripped),
         )
 
         font_name = None
@@ -564,6 +604,35 @@ def _pypdf_page_inventory(
     }
 
 
+def _direct_form_xobjects(
+    page: pikepdf.Page,
+) -> dict[str, Any]:
+    forms: dict[str, Any] = {}
+
+    try:
+        xobjects = page.resources.get(
+            "/XObject"
+        )
+    except Exception:
+        return forms
+
+    if xobjects is None:
+        return forms
+
+    for name, value in xobjects.items():
+        try:
+            subtype = str(
+                value.get("/Subtype")
+            )
+        except Exception:
+            continue
+
+        if subtype == "/Form":
+            forms[str(name)] = value
+
+    return forms
+
+
 def _pikepdf_page_inventory(
     page: pikepdf.Page,
     *,
@@ -609,25 +678,32 @@ def _pikepdf_page_inventory(
         )
 
     image_count = 0
-    form_xobject_count = 0
+    direct_forms = _direct_form_xobjects(
+        page
+    )
+    form_xobject_names = sorted(
+        direct_forms
+    )
+    form_xobject_count = len(
+        direct_forms
+    )
 
     try:
-        image_count = len(
-            page.get_images(recursive=True)
-        )
-    except Exception as exc:
-        warnings.append(
-            f"Bildressourcen konnten nicht gelesen werden: "
-            f"{type(exc).__name__}: {exc}"
-        )
-
-    try:
-        form_xobject_count = len(
+        helper_count = len(
             page.form_xobjects()
         )
+
+        if helper_count != form_xobject_count:
+            warnings.append(
+                "pikepdf.form_xobjects() und die direkte "
+                "Ressourceninventur liefern unterschiedliche "
+                f"Zählwerte: {helper_count} gegenüber "
+                f"{form_xobject_count}."
+            )
     except Exception as exc:
         warnings.append(
-            f"Form-XObjects konnten nicht gelesen werden: "
+            f"pikepdf.form_xobjects() konnte nicht "
+            f"ausgeführt werden: "
             f"{type(exc).__name__}: {exc}"
         )
 
@@ -673,6 +749,7 @@ def _pikepdf_page_inventory(
         ),
         "image_xobject_count": image_count,
         "form_xobject_count": form_xobject_count,
+        "form_xobject_names": form_xobject_names,
         "transparency_state_count": (
             transparency_state_count
         ),

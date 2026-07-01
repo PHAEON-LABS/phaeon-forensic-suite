@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pypdf import PdfWriter
 from pypdf.generic import (
+    NumberObject,
+    ArrayObject,
     DecodedStreamObject,
     DictionaryObject,
     NameObject,
@@ -70,6 +72,116 @@ def create_pdf(
 
     stream = DecodedStreamObject()
     stream.set_data(content)
+    page[NameObject("/Contents")] = writer._add_object(
+        stream
+    )
+
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+def create_custom_content_pdf(
+    path: Path,
+    content: bytes,
+) -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(
+        width=612,
+        height=792,
+    )
+
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(
+                "/Helvetica"
+            ),
+        }
+    )
+    font_reference = writer._add_object(font)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(
+                {
+                    NameObject("/F1"): font_reference,
+                }
+            )
+        }
+    )
+
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    page[NameObject("/Contents")] = writer._add_object(
+        stream
+    )
+
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+def create_form_xobject_pdf(
+    path: Path,
+) -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(
+        width=612,
+        height=792,
+    )
+
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(
+                "/Helvetica"
+            ),
+        }
+    )
+    font_reference = writer._add_object(font)
+
+    form = DecodedStreamObject()
+    form.set_data(
+        b"0 g 95 688 180 28 re f\n"
+    )
+    form.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/BBox"): ArrayObject(
+                [
+                    NumberObject(0),
+                    NumberObject(0),
+                    NumberObject(612),
+                    NumberObject(792),
+                ]
+            ),
+            NameObject("/Resources"): DictionaryObject(),
+        }
+    )
+    form_reference = writer._add_object(form)
+
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(
+                {
+                    NameObject("/F1"): font_reference,
+                }
+            ),
+            NameObject("/XObject"): DictionaryObject(
+                {
+                    NameObject("/Fm1"): form_reference,
+                }
+            ),
+        }
+    )
+
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 12 Tf 100 700 Td "
+        b"(SENSITIVE TEST VALUE) Tj ET\n"
+        b"/Fm1 Do\n"
+    )
     page[NameObject("/Contents")] = writer._add_object(
         stream
     )
@@ -197,6 +309,52 @@ class PdfStructureTests(unittest.TestCase):
                     ".json.tmp"
                 ).exists()
             )
+
+
+    def test_rotated_text_geometry_detects_overlap(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "rotated.pdf"
+            create_custom_content_pdf(
+                source,
+                (
+                    b"BT /F1 12 Tf "
+                    b"0 1 -1 0 200 600 Tm "
+                    b"(SENSITIVE TEST VALUE) Tj ET\n"
+                    b"0 g 180 595 32 165 re f\n"
+                ),
+            )
+
+            result = analyze_pdf_structure(source)
+
+            self.assertGreaterEqual(
+                result["summary"][
+                    "text_overlay_overlaps"
+                ],
+                1,
+            )
+
+    def test_direct_form_xobject_is_inventoried(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "form.pdf"
+            create_form_xobject_pdf(source)
+
+            result = analyze_pdf_structure(source)
+            structure = result["pages"][0]["structure"]
+
+            self.assertGreaterEqual(
+                structure["form_xobject_count"],
+                1,
+            )
+            self.assertIn(
+                "/Fm1",
+                structure["form_xobject_names"],
+            )
+
+
 
 
 if __name__ == "__main__":
