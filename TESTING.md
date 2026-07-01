@@ -200,3 +200,24 @@ sicher entfernten Schwärzung. Solange PDF-Textobjekte, Überlagerungen,
 Annotationen, Transparenzen und eingebettete Objekte nicht geprüft wurden,
 wird `assessment_scope_incomplete` gesetzt und das Urteil bleibt
 `inconclusive`.
+
+## PDF-Strukturinventur
+
+Die erste PDF-Strukturstufe nutzt:
+
+- `pypdf==6.14.2` für Text- und Zeichenoperatoren
+- `pikepdf==10.9.1` für Content-Streams und Objektressourcen
+- `lxml==6.1.1` als gepinnte pikepdf-Abhängigkeit
+
+Das Werkzeug speichert keine extrahierten Textinhalte. Erfasst werden nur
+Zählwerte, geschätzte Geometrien, Zeichenreihenfolge und Objektarten.
+
+Manueller Aufruf:
+
+```text
+./forensic_pdf_structure.py dokument.pdf --output struktur.json
+```
+
+Ein geometrischer Treffer wird ausdrücklich nur als technischer Kandidat
+behandelt. Die Textbreite ist geschätzt und noch kein endgültiger Nachweis
+einer unsicheren Schwärzung.

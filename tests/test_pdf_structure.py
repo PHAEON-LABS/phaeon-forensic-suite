@@ -1,0 +1,203 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from pypdf import PdfWriter
+from pypdf.generic import (
+    DecodedStreamObject,
+    DictionaryObject,
+    NameObject,
+)
+
+from forensic_suite.engines.pdf_structure import (
+    analyze_pdf_structure,
+    write_pdf_structure_json,
+)
+
+
+SECRET_TEXT = "SENSITIVE TEST VALUE"
+
+
+def create_pdf(
+    path: Path,
+    *,
+    overlay: bool,
+    overlay_after_text: bool,
+) -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(
+        width=612,
+        height=792,
+    )
+
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(
+                "/Helvetica"
+            ),
+        }
+    )
+    font_reference = writer._add_object(font)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(
+                {
+                    NameObject("/F1"): font_reference,
+                }
+            )
+        }
+    )
+
+    text_command = (
+        b"BT /F1 12 Tf 100 700 Td "
+        b"(SENSITIVE TEST VALUE) Tj ET\n"
+    )
+    overlay_command = (
+        b"0 g 95 688 180 28 re f\n"
+    )
+
+    if not overlay:
+        content = text_command
+    elif overlay_after_text:
+        content = text_command + overlay_command
+    else:
+        content = overlay_command + text_command
+
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    page[NameObject("/Contents")] = writer._add_object(
+        stream
+    )
+
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+class PdfStructureTests(unittest.TestCase):
+    def test_overlay_after_text_is_detected_as_candidate(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "overlay.pdf"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            result = analyze_pdf_structure(source)
+
+            self.assertEqual(result["page_count"], 1)
+            self.assertGreaterEqual(
+                result["summary"]["overlay_candidates"],
+                1,
+            )
+            self.assertGreaterEqual(
+                result["summary"]["text_overlay_overlaps"],
+                1,
+            )
+
+    def test_overlay_before_text_is_not_text_under_overlay(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "underlay.pdf"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=False,
+            )
+
+            result = analyze_pdf_structure(source)
+
+            self.assertGreaterEqual(
+                result["summary"]["overlay_candidates"],
+                1,
+            )
+            self.assertEqual(
+                result["summary"]["text_overlay_overlaps"],
+                0,
+            )
+
+    def test_text_without_overlay_has_no_candidate(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "plain.pdf"
+            create_pdf(
+                source,
+                overlay=False,
+                overlay_after_text=False,
+            )
+
+            result = analyze_pdf_structure(source)
+
+            self.assertGreaterEqual(
+                result["summary"]["text_fragments"],
+                1,
+            )
+            self.assertEqual(
+                result["summary"]["overlay_candidates"],
+                0,
+            )
+
+    def test_extracted_text_is_not_stored(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            source = Path(temporary) / "privacy.pdf"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            serialized = json.dumps(
+                analyze_pdf_structure(source),
+                ensure_ascii=False,
+            )
+
+            self.assertNotIn(
+                SECRET_TEXT,
+                serialized,
+            )
+            self.assertIn(
+                '"extracted_text_stored": false',
+                serialized,
+            )
+
+    def test_atomic_json_output(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-"
+        ) as temporary:
+            root = Path(temporary)
+            source = root / "input.pdf"
+            target = root / "result.json"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            result = analyze_pdf_structure(source)
+            written = write_pdf_structure_json(
+                result,
+                target,
+            )
+
+            self.assertEqual(written, target.resolve())
+            self.assertTrue(target.is_file())
+            self.assertFalse(
+                target.with_suffix(
+                    ".json.tmp"
+                ).exists()
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
