@@ -1,0 +1,36 @@
+name: Markdown and Privacy Guard
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Privacy keyword guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Checking for common private-data patterns..."
+          if grep -RInE "(192\.168\.|10\.0\.|172\.16\.|wireguard|wg0|private key|BEGIN OPENSSH PRIVATE KEY|BEGIN RSA PRIVATE KEY|password=|api[_-]?key|token=)" . --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.venv --exclude='*.svg'; then
+            echo "::error::Potential private data or secret-like pattern found. Review required."
+            exit 1
+          fi
+          echo "Privacy guard passed."
+
+      - name: Basic markdown check
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -name "*.md" -not -path "./.git/*" -print0 | while IFS= read -r -d '' file; do
+            test -s "$file" || { echo "::error file=$file::Markdown file is empty"; exit 1; }
+          done
+          echo "Markdown files are non-empty."
