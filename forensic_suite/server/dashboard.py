@@ -159,6 +159,11 @@ API-Token:
 </div>
 
 <section class="card">
+<h2>Dokumentergebnisse</h2>
+<div id="documentResults"></div>
+</section>
+
+<section class="card">
 <h2>Protokoll</h2>
 <pre id="log">Noch keine Meldungen.</pre>
 </section>
@@ -364,6 +369,152 @@ async function refreshJobs() {
     }
 }
 
+function pageList(values) {
+    if (!Array.isArray(values) || values.length === 0) {
+        return "keine";
+    }
+
+    return values.join(", ");
+}
+
+function renderPdfStructure(summary) {
+    if (!summary) {
+        return "";
+    }
+
+    const coverage = summary.coverage_complete
+        ? "vollständig"
+        : "unvollständig";
+    const truncated = summary.page_references_truncated
+        ? "<p class='small'>Seitenreferenzen wurden gekürzt.</p>"
+        : "";
+
+    return "<h4>PDF-Strukturabdeckung</h4>"
+        + "<p>Status: <b>" + escapeHtml(coverage) + "</b></p>"
+        + "<ul>"
+        + "<li>Overlay-Kandidaten: "
+        + escapeHtml(pageList(summary.overlay_candidate_pages))
+        + "</li>"
+        + "<li>Text-/Overlay-Kandidaten: "
+        + escapeHtml(pageList(summary.text_overlay_candidate_pages))
+        + "</li>"
+        + "<li>Annotationen: "
+        + escapeHtml(pageList(summary.annotation_pages))
+        + "</li>"
+        + "<li>Transparenzzustände: "
+        + escapeHtml(pageList(summary.transparency_state_pages))
+        + "</li>"
+        + "<li>Form-XObjects: "
+        + escapeHtml(pageList(summary.form_xobject_pages))
+        + "</li>"
+        + "</ul>"
+        + truncated;
+}
+
+function renderFindings(findings) {
+    if (!Array.isArray(findings) || findings.length === 0) {
+        return "<p class='small'>Keine dokumentweiten Befunde.</p>";
+    }
+
+    let html = "<h4>Dokumentweite Befunde</h4><ul>";
+
+    for (const finding of findings) {
+        const suffix = finding.pages_truncated
+            ? " (gekürzt)"
+            : "";
+
+        html += "<li>"
+            + escapeHtml(finding.code)
+            + ": "
+            + escapeHtml(finding.title)
+            + " | Seiten: "
+            + escapeHtml(pageList(finding.pages))
+            + suffix
+            + " | "
+            + escapeHtml(finding.severity)
+            + "/"
+            + escapeHtml(finding.evidence)
+            + "</li>";
+    }
+
+    html += "</ul>";
+    return html;
+}
+
+function renderPages(pages) {
+    if (!Array.isArray(pages) || pages.length === 0) {
+        return "<p class='small'>Keine Seitenergebnisse.</p>";
+    }
+
+    let html = "<h4>Seiten</h4><table>"
+        + "<tr><th>Seite</th><th>Urteil</th>"
+        + "<th>Status</th><th>Befunde</th>"
+        + "<th>Warnungen</th><th>Fehler</th></tr>";
+
+    for (const page of pages) {
+        html += "<tr>"
+            + "<td>" + escapeHtml(page.page_number) + "</td>"
+            + "<td>" + escapeHtml(page.verdict_label_de) + "</td>"
+            + "<td>" + escapeHtml(page.status) + "</td>"
+            + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
+            + "<td>" + escapeHtml(page.warning_count) + "</td>"
+            + "<td>" + escapeHtml(page.error_count) + "</td>"
+            + "</tr>";
+    }
+
+    html += "</table>";
+    return html;
+}
+
+async function refreshDocumentResults() {
+    try {
+        const response = await api(
+            "/api/document-results"
+        );
+        const data = await response.json();
+
+        if (!data.documents || data.documents.length === 0) {
+            document.getElementById(
+                "documentResults"
+            ).textContent =
+                "Noch keine Dokumentergebnisse vorhanden.";
+            return;
+        }
+
+        let html = "";
+
+        for (const documentResult of data.documents) {
+            html += "<section>"
+                + "<h3>"
+                + escapeHtml(documentResult.document_name)
+                + "</h3>"
+                + "<p><b>Dokumenturteil:</b> "
+                + escapeHtml(documentResult.verdict_label_de)
+                + " | ausgewählte Seiten: "
+                + escapeHtml(documentResult.selected_page_count)
+                + " / erwartet: "
+                + escapeHtml(documentResult.expected_page_count)
+                + "</p>"
+                + renderPdfStructure(documentResult.pdf_structure)
+                + "<p class='small'>"
+                + escapeHtml(documentResult.pdf_candidate_notice || "")
+                + "</p>"
+                + renderFindings(documentResult.cross_page_findings)
+                + renderPages(documentResult.pages)
+                + "</section>";
+        }
+
+        document.getElementById(
+            "documentResults"
+        ).innerHTML = html;
+
+    } catch (error) {
+        document.getElementById(
+            "documentResults"
+        ).textContent = error.message;
+    }
+}
+
 async function startAnalysis() {
     try {
         const profile =
@@ -432,13 +583,15 @@ async function refreshAll() {
         refreshStatus(),
         refreshHardware(),
         refreshInputs(),
-        refreshJobs()
+        refreshJobs(),
+        refreshDocumentResults()
     ]);
 }
 
 refreshAll();
 setInterval(refreshStatus, 2000);
 setInterval(refreshJobs, 8000);
+setInterval(refreshDocumentResults, 10000);
 setInterval(refreshHardware, 12000);
 </script>
 </body>

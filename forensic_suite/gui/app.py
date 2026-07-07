@@ -43,6 +43,9 @@ from forensic_suite.core.pipeline import (
     analyze_all,
 )
 from forensic_suite.core.preview_cache import ByteLimitedLRU
+from forensic_suite.core.result_presentation import (
+    format_documents_presentation,
+)
 from forensic_suite.engines.loader import (
     load_item,
     scan_inputs,
@@ -122,6 +125,19 @@ class AnalysisWorker(QThread):
                 progress=callback,
                 should_cancel=self.isInterruptionRequested,
             )
+
+            documents = tuple(
+                getattr(results, "documents", ())
+            )
+
+            if documents:
+                self.log.emit("")
+                self.log.emit("Dokumentauswertung")
+                self.log.emit(
+                    format_documents_presentation(
+                        documents
+                    )
+                )
 
             report = make_report(results)
             self.progress.emit(100)

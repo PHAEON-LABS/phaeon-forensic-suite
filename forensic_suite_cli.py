@@ -480,9 +480,19 @@ def main(argv=None):
     )
 
     if documents:
+        from forensic_suite.core.result_presentation import (
+            format_documents_presentation,
+        )
+
         print()
         print("DOKUMENTAUSWERTUNG")
         print("Dokumente:", len(documents))
+        print()
+        print(
+            format_documents_presentation(
+                documents
+            )
+        )
 
         for index, document in enumerate(
             documents,

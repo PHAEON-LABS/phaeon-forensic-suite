@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import hmac
 import os
 from pathlib import Path
@@ -24,6 +25,12 @@ from forensic_suite.config import (
 )
 from forensic_suite.core.analysis_settings import (
     PRESET_LABELS,
+)
+from forensic_suite.core.document_results import (
+    DocumentAnalysisResult,
+)
+from forensic_suite.core.result_presentation import (
+    document_presentation,
 )
 from forensic_suite.core.resources import (
     HardwareGovernor,
@@ -257,6 +264,43 @@ def report(
         media_type="text/html",
         filename="forensic-suite-report.html",
     )
+
+
+@app.get("/api/document-results")
+def document_results(
+    _=Depends(require_auth),
+):
+    result_dir = (
+        REPORT_DIR / "document_results"
+    )
+
+    if not result_dir.exists():
+        return {
+            "count": 0,
+            "documents": [],
+        }
+
+    documents = []
+
+    for path in sorted(result_dir.glob("*.json")):
+        try:
+            payload = json.loads(
+                path.read_text(encoding="utf-8")
+            )
+            document = DocumentAnalysisResult.from_dict(
+                payload
+            )
+        except Exception:
+            continue
+
+        documents.append(
+            document_presentation(document)
+        )
+
+    return {
+        "count": len(documents),
+        "documents": documents,
+    }
 
 
 @app.get("/api/configuration")
