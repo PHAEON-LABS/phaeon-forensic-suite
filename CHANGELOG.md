@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.9-dev
+
+- Datensparsame PDF-Strukturinventur mit Text-/Overlay-, Annotation-,
+  Transparenz- und Form-XObject-Signalen
+- Dokumentweite PDF-Strukturzusammenfassung mit Seitenabdeckung
+- Sichere Ergebnis-Praesentation fuer CLI, API, Dashboard und HTML-Report
+- Deterministischer synthetischer PDF-Validierungskorpus
+- PDF-Strukturrisiko mit Score, Level und vorsichtigen Review-Hinweisen
+- Datenschutz-Regressionen gegen rohe Texte, private Pfade und unbekannte
+  Metadaten
+
+Hinweis: PDF-Struktursignale sind technische Hinweise auf moegliche visuelle
+Schwaerzung oder Review-Bedarf. Sie sind kein Nachweis einer Manipulation und
+keine bestaetigte Wiederherstellung.
+
 ## 2.8.0
 
 - Adaptive OpenCV-Threadsteuerung

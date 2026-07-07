@@ -9,6 +9,12 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
+Aktueller Stand fuer `2.9-dev`:
+
+```text
+122 Tests OK
+```
+
 ## Einzelnes Testmodul
 
 ```bash
@@ -25,6 +31,9 @@ Geprüft werden unter anderem:
 - sichere CLI-Hilfe ohne Jobstart
 - sichere Benchmark-Bereinigung mit Dry-Run
 - Isolation durch `FORENSIC_BASE_DIR`
+- PDF-Strukturinventur, Dokumentzusammenfassung und Risikoscoring
+- sichere Ergebnis-Praesentation ohne private Pfade oder Rohtexte
+- deterministischer synthetischer PDF-Validierungskorpus
 
 ## Vollständige lokale Qualitätsschranke
 
@@ -231,3 +240,47 @@ achsenparallele Hüllbox im Seitenkoordinatensystem inventarisiert.
 Direkte Form-XObjects werden zusätzlich über
 `/Resources` → `/XObject` → `/Subtype /Form` gezählt. Abweichungen zur
 pikepdf-Hilfsmethode werden als Warnung protokolliert.
+
+## PDF-Validierungskorpus und Risikoscoring
+
+Der synthetische PDF-Validierungskorpus erzeugt deterministische kleine PDFs
+unter:
+
+```text
+fixtures/generated/pdf_validation_corpus/
+```
+
+Diese Dateien sind lokale Testartefakte und werden nicht versioniert.
+
+Der Runner schreibt:
+
+```text
+reports/v29-pdf-validation-corpus.txt
+reports/v29-pdf-validation-corpus.json
+```
+
+Aufruf:
+
+```bash
+./forensic_pdf_validation_corpus.py
+```
+
+Das PDF-Risikoscoring prueft Strukturzaehlwerte und erzeugt Score, Level und
+vorsichtige Gruende auf Seiten- und Dokumentebene. Begriffe wie moegliche
+visuelle Schwaerzung, structural signal, requires review und not proof of
+manipulation sind absichtlich konservativ. Das Scoring ist kein Nachweis einer
+Manipulation und keine bestaetigte Wiederherstellung.
+
+Abgedeckt durch:
+
+```text
+tests/test_pdf_validation_corpus.py
+tests/test_pdf_risk_scoring.py
+tests/test_result_presentation.py
+```
+
+Statusdokument:
+
+```text
+docs/v29-status.md
+```
