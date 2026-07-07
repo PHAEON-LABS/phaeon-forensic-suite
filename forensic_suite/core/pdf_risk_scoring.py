@@ -1,0 +1,310 @@
+from __future__ import annotations
+
+from typing import Any, Mapping, Sequence
+
+from forensic_suite.core.document_results import (
+    PageAnalysisResult,
+)
+
+
+RISK_LEVELS = (
+    "safe",
+    "review",
+    "suspicious",
+    "unsafe",
+)
+
+RISK_LABELS_DE = {
+    "safe": "Keine PDF-Strukturrisiken",
+    "review": "Prüfung erforderlich",
+    "suspicious": "Auffällige PDF-Struktursignale",
+    "unsafe": "Hohes PDF-Strukturrisiko",
+}
+
+CERTAINTY_NOTICE = (
+    "PDF-Strukturrisiken sind technische Hinweise, "
+    "kein Nachweis einer Manipulation und keine "
+    "bestaetigte Wiederherstellung; not proof of manipulation."
+)
+
+
+def _non_negative_int(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+    return max(0, number)
+
+
+def _risk_level(score: int) -> str:
+    if score >= 85:
+        return "unsafe"
+
+    if score >= 45:
+        return "suspicious"
+
+    if score > 0:
+        return "review"
+
+    return "safe"
+
+
+def _risk_payload(
+    *,
+    score: int,
+    reasons: Sequence[str],
+    signals: Mapping[str, int],
+) -> dict[str, Any]:
+    level = _risk_level(score)
+
+    return {
+        "schema": "pdf_structure_risk_v1",
+        "score": max(0, int(score)),
+        "level": level,
+        "level_label_de": RISK_LABELS_DE[level],
+        "reasons": list(reasons),
+        "signals": dict(sorted(signals.items())),
+        "certainty_notice": CERTAINTY_NOTICE,
+    }
+
+
+def score_pdf_page_structure(
+    structure: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not isinstance(structure, Mapping):
+        return None
+
+    if structure.get("analysis_skipped"):
+        return _risk_payload(
+            score=10,
+            reasons=[
+                (
+                    "PDF-Strukturinventur dieser Seite ist "
+                    "unvollständig und erfordert Prüfung."
+                )
+            ],
+            signals={
+                "analysis_skipped": 1,
+            },
+        )
+
+    overlap_count = _non_negative_int(
+        structure.get("text_overlay_overlap_count")
+    )
+    overlay_count = _non_negative_int(
+        structure.get("overlay_candidate_count")
+    )
+    transparency_count = _non_negative_int(
+        structure.get("transparency_state_count")
+    )
+    annotation_count = _non_negative_int(
+        structure.get("annotation_count")
+    )
+    form_count = _non_negative_int(
+        structure.get("form_xobject_count")
+    )
+    warning_count = _non_negative_int(
+        structure.get("warning_count")
+    )
+    score = 0
+    reasons: list[str] = []
+
+    if overlap_count:
+        score += min(70, 55 + (overlap_count - 1) * 10)
+        reasons.append(
+            "Text-/Overlay-Überschneidungen sind ein starkes "
+            "strukturelles Signal für eine mögliche visuelle "
+            "Schwärzung."
+        )
+
+    if overlay_count:
+        score += min(25, 15 + (overlay_count - 1) * 5)
+        reasons.append(
+            "Gefüllte Overlay-Kandidaten wurden gezählt; "
+            "dies erfordert Prüfung im Dokumentkontext."
+        )
+
+    if transparency_count:
+        score += min(30, 25 + (transparency_count - 1) * 5)
+        reasons.append(
+            "Transparenzzustände sind ein strukturelles Signal "
+            "und sollten geprüft werden."
+        )
+
+    if annotation_count:
+        score += min(30, 25 + (annotation_count - 1) * 5)
+        reasons.append(
+            "PDF-Annotationen können sichtbare Inhalte "
+            "überlagern und erfordern Prüfung."
+        )
+
+    if form_count:
+        score += min(20, 15 + (form_count - 1) * 5)
+        reasons.append(
+            "Form-XObjects wurden gezählt; sie sind ein "
+            "Prüfsignal für ausgelagerte PDF-Zeicheninhalte."
+        )
+
+    if warning_count:
+        score += min(10, warning_count * 2)
+        reasons.append(
+            "Warnungen der Strukturinventur begrenzen die "
+            "Aussagekraft."
+        )
+
+    signals = {
+        "text_overlay_overlaps": overlap_count,
+        "overlay_candidates": overlay_count,
+        "transparency_states": transparency_count,
+        "annotations": annotation_count,
+        "form_xobjects": form_count,
+        "warning_count": warning_count,
+    }
+
+    return _risk_payload(
+        score=score,
+        reasons=reasons,
+        signals=signals,
+    )
+
+
+def score_pdf_document_structure(
+    *,
+    summary: Mapping[str, Any] | None,
+    pages: Sequence[PageAnalysisResult] = (),
+) -> dict[str, Any] | None:
+    page_scores = []
+    page_levels: dict[str, int] = {
+        level: 0 for level in RISK_LEVELS
+    }
+
+    for page in pages:
+        risk = page.metadata.get("pdf_structure_risk")
+
+        if not isinstance(risk, Mapping):
+            risk = score_pdf_page_structure(
+                page.metadata.get("pdf_structure")
+            )
+
+        if not isinstance(risk, Mapping):
+            continue
+
+        score = _non_negative_int(risk.get("score"))
+        page_scores.append(
+            {
+                "page_number": page.page_number,
+                "score": score,
+                "level": str(risk.get("level", "safe")),
+            }
+        )
+        level = str(risk.get("level", "safe"))
+
+        if level in page_levels:
+            page_levels[level] += 1
+
+    if not isinstance(summary, Mapping) and not page_scores:
+        return None
+
+    max_page_score = max(
+        (item["score"] for item in page_scores),
+        default=0,
+    )
+    score = max_page_score
+    reasons: list[str] = []
+
+    if max_page_score:
+        reasons.append(
+            "Mindestens eine Seite enthält PDF-Struktursignale, "
+            "die eine Prüfung erfordern."
+        )
+
+    signals = {
+        "page_count": len(page_scores),
+        "page_review_count": page_levels["review"],
+        "page_suspicious_count": page_levels["suspicious"],
+        "page_unsafe_count": page_levels["unsafe"],
+    }
+
+    if isinstance(summary, Mapping):
+        text_overlay_pages = _non_negative_int(
+            summary.get("text_overlay_candidate_page_count")
+        )
+        overlay_pages = _non_negative_int(
+            summary.get("overlay_candidate_page_count")
+        )
+        transparency_pages = _non_negative_int(
+            summary.get("transparency_state_page_count")
+        )
+        annotation_pages = _non_negative_int(
+            summary.get("annotation_page_count")
+        )
+        form_pages = _non_negative_int(
+            summary.get("form_xobject_page_count")
+        )
+        incomplete_pages = _non_negative_int(
+            summary.get("coverage_incomplete_page_count")
+        )
+        signals.update(
+            {
+                "text_overlay_pages": text_overlay_pages,
+                "overlay_candidate_pages": overlay_pages,
+                "transparency_pages": transparency_pages,
+                "annotation_pages": annotation_pages,
+                "form_xobject_pages": form_pages,
+                "coverage_incomplete_pages": incomplete_pages,
+            }
+        )
+
+        if text_overlay_pages >= 2:
+            score += 30
+            reasons.append(
+                "Wiederkehrende Text-/Overlay-Signale auf "
+                "mehreren Seiten erhöhen das Dokumentrisiko."
+            )
+
+        if overlay_pages >= 2 and text_overlay_pages == 0:
+            score += 15
+            reasons.append(
+                "Wiederkehrende Overlay-Kandidaten ohne "
+                "Textüberschneidung bleiben ein Prüfsignal."
+            )
+
+        if transparency_pages:
+            score += min(20, transparency_pages * 10)
+            reasons.append(
+                "Transparenzsignale im Dokument erfordern "
+                "Prüfung."
+            )
+
+        if annotation_pages:
+            score += min(20, annotation_pages * 10)
+            reasons.append(
+                "Annotationen im Dokument sind ein "
+                "strukturelles Prüfsignal."
+            )
+
+        if form_pages:
+            score += min(15, form_pages * 5)
+            reasons.append(
+                "Form-XObjects im Dokument sind ein "
+                "Review-Signal."
+            )
+
+        if incomplete_pages:
+            score += 15
+            reasons.append(
+                "Unvollständige PDF-Strukturabdeckung begrenzt "
+                "die Aussagekraft und erfordert Review."
+            )
+
+    payload = _risk_payload(
+        score=min(100, score),
+        reasons=reasons,
+        signals=signals,
+    )
+    payload["pages"] = sorted(
+        page_scores,
+        key=lambda item: item["page_number"],
+    )
+    return payload

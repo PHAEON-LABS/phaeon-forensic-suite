@@ -115,6 +115,27 @@ def make_pdf_document(
                     "warning_count": 0,
                     "extracted_text": LEAK_SENTINEL,
                 },
+                "pdf_structure_risk": {
+                    "schema": "pdf_structure_risk_v1",
+                    "score": 70,
+                    "level": "suspicious",
+                    "level_label_de": (
+                        "Auffällige PDF-Struktursignale"
+                    ),
+                    "reasons": [
+                        (
+                            "Text-/Overlay-Überschneidungen "
+                            "sind ein strukturelles Signal."
+                        )
+                    ],
+                    "signals": {
+                        "text_overlay_overlaps": 1,
+                        "overlay_candidates": 1,
+                    },
+                    "certainty_notice": (
+                        "not proof of manipulation"
+                    ),
+                },
             },
         ),
         PageAnalysisResult(
@@ -155,6 +176,33 @@ def make_pdf_document(
             "source_kind": "pdf",
             "source_path": "/private/input/document.pdf",
             "pdf_structure_document_summary": summary,
+            "pdf_structure_risk": {
+                "schema": "pdf_structure_risk_v1",
+                "score": 95,
+                "level": "unsafe",
+                "level_label_de": "Hohes PDF-Strukturrisiko",
+                "reasons": [
+                    (
+                        "Wiederkehrende Text-/Overlay-Signale "
+                        "erfordern Prüfung."
+                    )
+                ],
+                "signals": {
+                    "text_overlay_pages": 2,
+                    "overlay_candidate_pages": 1,
+                    "page_suspicious_count": 1,
+                },
+                "certainty_notice": (
+                    "not proof of manipulation"
+                ),
+                "pages": [
+                    {
+                        "page_number": 2,
+                        "score": 70,
+                        "level": "suspicious",
+                    }
+                ],
+            },
             "unknown_secret": LEAK_SENTINEL,
         },
     )
@@ -189,6 +237,16 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertEqual(
             presentation["cross_page_findings"][0]["pages"],
             [2, 4],
+        )
+        self.assertEqual(
+            presentation["pdf_structure_risk"]["level"],
+            "unsafe",
+        )
+        self.assertEqual(
+            presentation["pages"][0]["pdf_structure_risk"][
+                "level"
+            ],
+            "suspicious",
         )
 
     def test_pdf_coverage_complete_and_incomplete_are_visible(self):
@@ -255,6 +313,7 @@ class ResultPresentationTests(unittest.TestCase):
         lowered = text.lower()
 
         self.assertIn("technische hinweise", lowered)
+        self.assertIn("pdf-strukturrisiko", lowered)
         self.assertNotIn("bestaetigter datenabfluss", lowered)
         self.assertNotIn("bestaetigte wiederherstellung", lowered)
 
@@ -366,6 +425,11 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(finding.title)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn("renderPdfRisk", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(risk.certainty_notice)",
             DASHBOARD_HTML,
         )
 

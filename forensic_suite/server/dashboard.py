@@ -411,6 +411,37 @@ function renderPdfStructure(summary) {
         + truncated;
 }
 
+function renderPdfRisk(risk) {
+    if (!risk) {
+        return "";
+    }
+
+    let html = "<h4>PDF-Strukturrisiko</h4>"
+        + "<p><b>"
+        + escapeHtml(risk.level_label_de || risk.level)
+        + "</b> | Score "
+        + escapeHtml(risk.score)
+        + "</p>";
+
+    if (Array.isArray(risk.reasons) && risk.reasons.length) {
+        html += "<ul>";
+
+        for (const reason of risk.reasons) {
+            html += "<li>" + escapeHtml(reason) + "</li>";
+        }
+
+        html += "</ul>";
+    }
+
+    if (risk.certainty_notice) {
+        html += "<p class='small'>"
+            + escapeHtml(risk.certainty_notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -448,14 +479,22 @@ function renderPages(pages) {
 
     let html = "<h4>Seiten</h4><table>"
         + "<tr><th>Seite</th><th>Urteil</th>"
-        + "<th>Status</th><th>Befunde</th>"
+        + "<th>Status</th><th>PDF-Risiko</th><th>Befunde</th>"
         + "<th>Warnungen</th><th>Fehler</th></tr>";
 
     for (const page of pages) {
+        const risk = page.pdf_structure_risk;
+        const riskText = risk
+            ? String(risk.level || "safe")
+                + " "
+                + String(risk.score || 0)
+            : "keine";
+
         html += "<tr>"
             + "<td>" + escapeHtml(page.page_number) + "</td>"
             + "<td>" + escapeHtml(page.verdict_label_de) + "</td>"
             + "<td>" + escapeHtml(page.status) + "</td>"
+            + "<td>" + escapeHtml(riskText) + "</td>"
             + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
             + "<td>" + escapeHtml(page.warning_count) + "</td>"
             + "<td>" + escapeHtml(page.error_count) + "</td>"
@@ -496,6 +535,7 @@ async function refreshDocumentResults() {
                 + escapeHtml(documentResult.expected_page_count)
                 + "</p>"
                 + renderPdfStructure(documentResult.pdf_structure)
+                + renderPdfRisk(documentResult.pdf_structure_risk)
                 + "<p class='small'>"
                 + escapeHtml(documentResult.pdf_candidate_notice || "")
                 + "</p>"

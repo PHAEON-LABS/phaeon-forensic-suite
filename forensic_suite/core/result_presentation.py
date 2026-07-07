@@ -60,6 +60,26 @@ PDF_CANDIDATE_NOTICE = (
     "Datenabfluss."
 )
 
+PDF_RISK_FIELDS = (
+    "page_count",
+    "page_review_count",
+    "page_suspicious_count",
+    "page_unsafe_count",
+    "text_overlay_pages",
+    "overlay_candidate_pages",
+    "transparency_pages",
+    "annotation_pages",
+    "form_xobject_pages",
+    "coverage_incomplete_pages",
+    "text_overlay_overlaps",
+    "overlay_candidates",
+    "transparency_states",
+    "annotations",
+    "form_xobjects",
+    "warning_count",
+    "analysis_skipped",
+)
+
 
 def _safe_document_name(value: str) -> str:
     name = Path(str(value or "")).name.strip()
@@ -219,6 +239,78 @@ def _page_pdf_structure(
     return structure
 
 
+def _pdf_risk_presentation(
+    risk: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(risk, Mapping):
+        return None
+
+    signals = risk.get("signals")
+
+    if not isinstance(signals, Mapping):
+        signals = {}
+
+    reasons = risk.get("reasons")
+
+    if not isinstance(reasons, list):
+        reasons = []
+
+    pages = risk.get("pages")
+    presented_pages = []
+
+    if isinstance(pages, list):
+        for page in pages:
+            if not isinstance(page, Mapping):
+                continue
+
+            presented_pages.append(
+                {
+                    "page_number": _non_negative_int(
+                        page.get("page_number")
+                    ),
+                    "score": _non_negative_int(
+                        page.get("score")
+                    ),
+                    "level": str(
+                        page.get("level", "safe")
+                    ),
+                }
+            )
+
+    return {
+        "schema": "pdf_structure_risk_v1",
+        "score": _non_negative_int(
+            risk.get("score")
+        ),
+        "level": str(
+            risk.get("level", "safe")
+        ),
+        "level_label_de": str(
+            risk.get("level_label_de", "")
+        ),
+        "reasons": [
+            str(reason)
+            for reason in reasons[:10]
+        ],
+        "signals": {
+            key: _non_negative_int(signals.get(key))
+            for key in PDF_RISK_FIELDS
+            if key in signals
+        },
+        "certainty_notice": str(
+            risk.get("certainty_notice", "")
+        ),
+        "pages": sorted(
+            [
+                page
+                for page in presented_pages
+                if page["page_number"] >= 1
+            ],
+            key=lambda page: page["page_number"],
+        ),
+    }
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -239,6 +331,9 @@ def _page_presentation(
         "warning_count": len(page.warnings),
         "error_count": len(page.errors),
         "pdf_structure": _page_pdf_structure(page),
+        "pdf_structure_risk": _pdf_risk_presentation(
+            page.metadata.get("pdf_structure_risk")
+        ),
     }
 
 
@@ -271,6 +366,9 @@ def document_presentation(
         "missing_pages": list(document.missing_pages),
         "error_pages": error_pages,
         "pdf_structure": pdf_summary,
+        "pdf_structure_risk": _pdf_risk_presentation(
+            document.metadata.get("pdf_structure_risk")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -361,6 +459,25 @@ def format_document_presentation(
         if notice:
             lines.append(str(notice))
 
+    pdf_risk = presentation.get("pdf_structure_risk")
+
+    if isinstance(pdf_risk, Mapping):
+        lines.append(
+            "PDF-Strukturrisiko: "
+            f"{pdf_risk.get('level_label_de')} "
+            f"(Score {pdf_risk.get('score')})"
+        )
+
+        for reason in pdf_risk.get("reasons", [])[:5]:
+            lines.append(
+                f"- Risiko-Hinweis: {reason}"
+            )
+
+        certainty_notice = pdf_risk.get("certainty_notice")
+
+        if certainty_notice:
+            lines.append(str(certainty_notice))
+
     findings = presentation.get("cross_page_findings") or []
 
     if findings:
@@ -385,6 +502,15 @@ def format_document_presentation(
     lines.append("Seitenuebersicht:")
 
     for page in presentation.get("pages", []):
+        risk = page.get("pdf_structure_risk")
+        risk_text = ""
+
+        if isinstance(risk, Mapping):
+            risk_text = (
+                f", PDF-Risiko {risk.get('level')} "
+                f"{risk.get('score')}"
+            )
+
         lines.append(
             "- Seite "
             f"{page.get('page_number')}: "
@@ -392,7 +518,8 @@ def format_document_presentation(
             f"(Status {page.get('status')}, "
             f"Befunde {page.get('finding_codes')}, "
             f"Warnungen {page.get('warning_count')}, "
-            f"Fehler {page.get('error_count')})"
+            f"Fehler {page.get('error_count')}"
+            f"{risk_text})"
         )
 
     return "\n".join(lines)

@@ -22,6 +22,10 @@ from forensic_suite.core.pdf_structure_integration import (
     sanitized_pdf_document_inventory,
     sanitized_pdf_page_structure,
 )
+from forensic_suite.core.pdf_risk_scoring import (
+    score_pdf_document_structure,
+    score_pdf_page_structure,
+)
 from forensic_suite.utils.files import ensure_dir, safe_name
 
 
@@ -218,6 +222,12 @@ def page_result_from_job_record(
 
     if pdf_structure_summary is not None:
         metadata["pdf_structure"] = pdf_structure_summary
+        pdf_risk = score_pdf_page_structure(
+            pdf_structure_summary
+        )
+
+        if pdf_risk is not None:
+            metadata["pdf_structure_risk"] = pdf_risk
 
     if pdf_structure_error is not None:
         warnings.append(
@@ -229,6 +239,11 @@ def page_result_from_job_record(
             "analysis_skipped": True,
             "error_type": pdf_structure_error,
         }
+        metadata["pdf_structure_risk"] = (
+            score_pdf_page_structure(
+                metadata["pdf_structure"]
+            )
+        )
 
     return PageAnalysisResult(
         page_number=_page_number(record),
@@ -368,6 +383,12 @@ def build_document_results(
             document_metadata[
                 "pdf_structure_document_summary"
             ] = structure_summary
+            document_metadata["pdf_structure_risk"] = (
+                score_pdf_document_structure(
+                    summary=structure_summary,
+                    pages=pages,
+                )
+            )
 
         documents.append(
             DocumentAnalysisResult.build(

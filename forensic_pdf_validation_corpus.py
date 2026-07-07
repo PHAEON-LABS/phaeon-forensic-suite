@@ -2,7 +2,33 @@
 from __future__ import annotations
 
 import argparse
+import os
+import site
+import sys
 from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent
+VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
+VENV_SITE_PACKAGES = (
+    ROOT
+    / ".venv"
+    / "lib"
+    / f"python{sys.version_info.major}.{sys.version_info.minor}"
+    / "site-packages"
+)
+
+if VENV_SITE_PACKAGES.exists():
+    site.addsitedir(str(VENV_SITE_PACKAGES))
+
+if (
+    VENV_PYTHON.exists()
+    and Path(sys.executable).resolve() != VENV_PYTHON.resolve()
+):
+    os.execv(
+        str(VENV_PYTHON),
+        [str(VENV_PYTHON), *sys.argv],
+    )
 
 from forensic_suite.core.pdf_validation_corpus import (
     DEFAULT_CORPUS_DIR,
