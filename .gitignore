@@ -28,6 +28,7 @@ settings.json
 *.db-*
 
 # Temporäre und erzeugte Dateien
+fixtures/generated/
 *.tmp
 *.part
 *.partial

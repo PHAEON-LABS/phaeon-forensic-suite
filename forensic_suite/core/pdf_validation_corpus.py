@@ -1,0 +1,745 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Mapping
+
+from pypdf import PdfWriter
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+)
+
+from forensic_suite.config import REPORT_DIR
+from forensic_suite.engines.pdf_structure import (
+    analyze_pdf_structure,
+)
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CORPUS_DIR = (
+    PROJECT_ROOT
+    / "fixtures"
+    / "generated"
+    / "pdf_validation_corpus"
+)
+DEFAULT_TEXT_REPORT = (
+    REPORT_DIR / "v29-pdf-validation-corpus.txt"
+)
+DEFAULT_JSON_REPORT = (
+    REPORT_DIR / "v29-pdf-validation-corpus.json"
+)
+
+PDF_TEXT_MARKER = "CORPUS_MARKER_SHOULD_NOT_APPEAR"
+PDF_TEXT_COMMAND = (
+    b"BT /F1 12 Tf 100 700 Td "
+    b"(CORPUS_MARKER_SHOULD_NOT_APPEAR) Tj ET\n"
+)
+OVERLAY_RECTANGLE = b"95 688 210 28 re f\n"
+
+
+@dataclass(frozen=True)
+class CorpusCase:
+    name: str
+    description: str
+    builder: Callable[[Path], None]
+    expected_summary: Mapping[str, int]
+    minimum_summary: Mapping[str, int]
+    expected_pages: int = 1
+
+
+def _number(value: float | int):
+    if isinstance(value, int):
+        return NumberObject(value)
+    return FloatObject(value)
+
+
+def _fixed_metadata(writer: PdfWriter) -> None:
+    writer.add_metadata(
+        {
+            "/Producer": "Forensic Suite synthetic PDF corpus",
+            "/Creator": "Forensic Suite synthetic PDF corpus",
+            "/CreationDate": "D:20290101000000Z",
+            "/ModDate": "D:20290101000000Z",
+        }
+    )
+
+
+def _font_reference(writer: PdfWriter):
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject(
+                "/Helvetica"
+            ),
+        }
+    )
+    return writer._add_object(font)
+
+
+def _content_stream(writer: PdfWriter, content: bytes):
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    return writer._add_object(stream)
+
+
+def _add_basic_page(
+    writer: PdfWriter,
+    content: bytes,
+    *,
+    resources: DictionaryObject | None = None,
+):
+    page = writer.add_blank_page(
+        width=612,
+        height=792,
+    )
+    font_reference = _font_reference(writer)
+    page_resources = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject(
+                {
+                    NameObject("/F1"): font_reference,
+                }
+            )
+        }
+    )
+
+    if resources:
+        page_resources.update(resources)
+
+    page[NameObject("/Resources")] = page_resources
+    page[NameObject("/Contents")] = _content_stream(
+        writer,
+        content,
+    )
+    return page
+
+
+def _write_pdf(writer: PdfWriter, path: Path) -> None:
+    _fixed_metadata(writer)
+    path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+def _extgstate_reference(
+    writer: PdfWriter,
+    *,
+    alpha: float,
+    blend_mode: str | None = None,
+):
+    state = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/ExtGState"),
+            NameObject("/ca"): FloatObject(alpha),
+            NameObject("/CA"): FloatObject(alpha),
+        }
+    )
+
+    if blend_mode:
+        state[NameObject("/BM")] = NameObject(
+            f"/{blend_mode}"
+        )
+
+    return writer._add_object(state)
+
+
+def _overlay_pdf(
+    path: Path,
+    *,
+    color: bytes,
+    overlay_after_text: bool,
+    alpha: float | None = None,
+    blend_mode: str | None = None,
+) -> None:
+    writer = PdfWriter()
+    resources = None
+    prefix = b""
+
+    if alpha is not None:
+        state_reference = _extgstate_reference(
+            writer,
+            alpha=alpha,
+            blend_mode=blend_mode,
+        )
+        resources = DictionaryObject(
+            {
+                NameObject("/ExtGState"): DictionaryObject(
+                    {
+                        NameObject("/GS1"): state_reference,
+                    }
+                )
+            }
+        )
+        prefix = b"/GS1 gs\n"
+
+    rectangle = prefix + color + OVERLAY_RECTANGLE
+    content = (
+        PDF_TEXT_COMMAND + rectangle
+        if overlay_after_text
+        else rectangle + PDF_TEXT_COMMAND
+    )
+    _add_basic_page(
+        writer,
+        content,
+        resources=resources,
+    )
+    _write_pdf(writer, path)
+
+
+def _black_overlay(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"0 g ",
+        overlay_after_text=True,
+    )
+
+
+def _white_overlay(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"1 g ",
+        overlay_after_text=True,
+    )
+
+
+def _rectangle_before_text(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"0 g ",
+        overlay_after_text=False,
+    )
+
+
+def _rectangle_after_text(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"0 0 0 rg ",
+        overlay_after_text=True,
+    )
+
+
+def _transparent_rectangle(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"0 g ",
+        overlay_after_text=True,
+        alpha=0.40,
+    )
+
+
+def _alpha_blending(path: Path) -> None:
+    _overlay_pdf(
+        path,
+        color=b"0 g ",
+        overlay_after_text=True,
+        alpha=0.90,
+        blend_mode="Multiply",
+    )
+
+
+def _form_xobject_overlay(path: Path) -> None:
+    writer = PdfWriter()
+    form = DecodedStreamObject()
+    form.set_data(
+        b"0 g 0 0 210 28 re f\n"
+    )
+    form.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/BBox"): ArrayObject(
+                [
+                    NumberObject(0),
+                    NumberObject(0),
+                    NumberObject(210),
+                    NumberObject(28),
+                ]
+            ),
+            NameObject("/Resources"): DictionaryObject(),
+        }
+    )
+    form_reference = writer._add_object(form)
+    resources = DictionaryObject(
+        {
+            NameObject("/XObject"): DictionaryObject(
+                {
+                    NameObject("/Fm1"): form_reference,
+                }
+            )
+        }
+    )
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND + b"q 1 0 0 1 95 688 cm /Fm1 Do Q\n",
+        resources=resources,
+    )
+    _write_pdf(writer, path)
+
+
+def _square_annotation(path: Path) -> None:
+    writer = PdfWriter()
+    page = _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND,
+    )
+    annotation = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/Square"),
+            NameObject("/Rect"): ArrayObject(
+                [
+                    NumberObject(95),
+                    NumberObject(688),
+                    NumberObject(305),
+                    NumberObject(716),
+                ]
+            ),
+            NameObject("/C"): ArrayObject(
+                [
+                    NumberObject(0),
+                    NumberObject(0),
+                    NumberObject(0),
+                ]
+            ),
+            NameObject("/F"): NumberObject(4),
+        }
+    )
+    page[NameObject("/Annots")] = ArrayObject(
+        [
+            writer._add_object(annotation),
+        ]
+    )
+    _write_pdf(writer, path)
+
+
+def _multi_page_repeated_overlay(path: Path) -> None:
+    writer = PdfWriter()
+
+    for _ in range(3):
+        _add_basic_page(
+            writer,
+            PDF_TEXT_COMMAND + b"0 g " + OVERLAY_RECTANGLE,
+        )
+
+    _write_pdf(writer, path)
+
+
+def _rotated_text_overlay(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        (
+            b"BT /F1 12 Tf "
+            b"0 1 -1 0 200 600 Tm "
+            b"(CORPUS_MARKER_SHOULD_NOT_APPEAR) Tj ET\n"
+            b"0 g 180 595 32 210 re f\n"
+        ),
+    )
+    _write_pdf(writer, path)
+
+
+CORPUS_CASES: tuple[CorpusCase, ...] = (
+    CorpusCase(
+        name="black_overlay_redaction",
+        description="Black rectangle painted after text.",
+        builder=_black_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+        },
+    ),
+    CorpusCase(
+        name="white_overlay_redaction",
+        description="White rectangle painted after text.",
+        builder=_white_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+        },
+    ),
+    CorpusCase(
+        name="rectangle_before_text",
+        description="Rectangle painted before text.",
+        builder=_rectangle_before_text,
+        expected_summary={
+            "text_overlay_overlaps": 0,
+        },
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+        },
+    ),
+    CorpusCase(
+        name="rectangle_after_text",
+        description="Rectangle painted after text.",
+        builder=_rectangle_after_text,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+        },
+    ),
+    CorpusCase(
+        name="transparent_rectangle",
+        description="Transparent rectangle painted after text.",
+        builder=_transparent_rectangle,
+        expected_summary={
+            "overlay_candidates": 0,
+            "text_overlay_overlaps": 0,
+        },
+        minimum_summary={
+            "text_fragments": 1,
+            "transparency_states": 1,
+        },
+    ),
+    CorpusCase(
+        name="alpha_blending",
+        description="High-alpha rectangle with blend mode.",
+        builder=_alpha_blending,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+            "transparency_states": 1,
+        },
+    ),
+    CorpusCase(
+        name="form_xobject_overlay",
+        description="Form XObject used as overlay resource.",
+        builder=_form_xobject_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "form_xobjects": 1,
+        },
+    ),
+    CorpusCase(
+        name="square_annotation",
+        description="Square annotation over text region.",
+        builder=_square_annotation,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "annotations": 1,
+        },
+    ),
+    CorpusCase(
+        name="multi_page_repeated_overlay",
+        description="Three pages with repeated overlay pattern.",
+        builder=_multi_page_repeated_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 3,
+            "overlay_candidates": 3,
+            "text_overlay_overlaps": 3,
+        },
+        expected_pages=3,
+    ),
+    CorpusCase(
+        name="rotated_text_overlay",
+        description="Rotated text covered by later rectangle.",
+        builder=_rotated_text_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+        },
+    ),
+)
+
+
+def expected_case_metadata() -> list[dict[str, object]]:
+    return [
+        {
+            "name": case.name,
+            "description": case.description,
+            "expected_pages": case.expected_pages,
+            "expected_summary": dict(case.expected_summary),
+            "minimum_summary": dict(case.minimum_summary),
+        }
+        for case in CORPUS_CASES
+    ]
+
+
+def generate_corpus(
+    target_dir: Path = DEFAULT_CORPUS_DIR,
+) -> list[dict[str, object]]:
+    output_dir = target_dir.expanduser().resolve()
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+    generated = []
+
+    for case in CORPUS_CASES:
+        path = output_dir / f"{case.name}.pdf"
+        case.builder(path)
+        generated.append(
+            {
+                "name": case.name,
+                "file_name": path.name,
+                "sha256": hashlib.sha256(
+                    path.read_bytes()
+                ).hexdigest(),
+                "size_bytes": path.stat().st_size,
+                "expected_pages": case.expected_pages,
+                "expected_summary": dict(
+                    case.expected_summary
+                ),
+                "minimum_summary": dict(
+                    case.minimum_summary
+                ),
+            }
+        )
+
+    return generated
+
+
+def _check_result(
+    *,
+    expected_pages: int,
+    summary: Mapping[str, int],
+    expected_summary: Mapping[str, int],
+    minimum_summary: Mapping[str, int],
+    page_count: int,
+) -> list[str]:
+    failures = []
+
+    if page_count != expected_pages:
+        failures.append(
+            f"page_count expected {expected_pages}, got {page_count}"
+        )
+
+    for key, expected in sorted(
+        expected_summary.items()
+    ):
+        actual = int(summary.get(key, 0))
+
+        if actual != expected:
+            failures.append(
+                f"{key} expected {expected}, got {actual}"
+            )
+
+    for key, minimum in sorted(
+        minimum_summary.items()
+    ):
+        actual = int(summary.get(key, 0))
+
+        if actual < minimum:
+            failures.append(
+                f"{key} expected >= {minimum}, got {actual}"
+            )
+
+    return failures
+
+
+def run_validation_corpus(
+    *,
+    corpus_dir: Path = DEFAULT_CORPUS_DIR,
+    text_report: Path = DEFAULT_TEXT_REPORT,
+    json_report: Path = DEFAULT_JSON_REPORT,
+) -> dict[str, object]:
+    generated = generate_corpus(corpus_dir)
+    generated_by_name = {
+        item["name"]: item
+        for item in generated
+    }
+    cases = []
+
+    for case in CORPUS_CASES:
+        generated_case = generated_by_name[case.name]
+        source = (
+            corpus_dir.expanduser().resolve()
+            / str(generated_case["file_name"])
+        )
+        result = analyze_pdf_structure(source)
+        summary = {
+            key: int(value)
+            for key, value in result["summary"].items()
+        }
+        failures = _check_result(
+            expected_pages=case.expected_pages,
+            summary=summary,
+            expected_summary=case.expected_summary,
+            minimum_summary=case.minimum_summary,
+            page_count=int(result["page_count"]),
+        )
+        cases.append(
+            {
+                "name": case.name,
+                "description": case.description,
+                "file_name": generated_case["file_name"],
+                "sha256": generated_case["sha256"],
+                "size_bytes": generated_case["size_bytes"],
+                "expected_pages": case.expected_pages,
+                "observed_pages": result["page_count"],
+                "expected_summary": dict(
+                    case.expected_summary
+                ),
+                "minimum_summary": dict(
+                    case.minimum_summary
+                ),
+                "observed_summary": summary,
+                "status": "ok" if not failures else "fail",
+                "failures": failures,
+            }
+        )
+
+    payload = {
+        "schema": "v29_pdf_validation_corpus_report_v1",
+        "privacy": {
+            "synthetic_only": True,
+            "raw_text_included": False,
+            "paths_included": "file_name_only",
+        },
+        "generated_fixture_location": (
+            "fixtures/generated/pdf_validation_corpus"
+        ),
+        "case_count": len(cases),
+        "ok": all(
+            item["status"] == "ok"
+            for item in cases
+        ),
+        "cases": cases,
+    }
+    _write_reports(
+        payload=payload,
+        text_report=text_report,
+        json_report=json_report,
+    )
+    return payload
+
+
+def _write_reports(
+    *,
+    payload: Mapping[str, object],
+    text_report: Path,
+    json_report: Path,
+) -> None:
+    json_report.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+    text_report.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    json_text = (
+        json.dumps(
+            payload,
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n"
+    )
+    _atomic_write_text(
+        json_report,
+        json_text,
+    )
+    _atomic_write_text(
+        text_report,
+        _format_text_report(payload),
+    )
+
+
+def _format_text_report(
+    payload: Mapping[str, object],
+) -> str:
+    lines = [
+        "Forensic Suite 2.9 PDF Validation Corpus",
+        f"Schema: {payload['schema']}",
+        (
+            "Generated fixtures: "
+            f"{payload['generated_fixture_location']}"
+        ),
+        f"Cases: {payload['case_count']}",
+        f"Overall: {'ok' if payload['ok'] else 'fail'}",
+        "",
+        "Privacy: synthetic-only, no raw text, file names only.",
+        "",
+    ]
+
+    for item in payload["cases"]:
+        lines.extend(
+            [
+                f"Case: {item['name']}",
+                f"Status: {item['status']}",
+                f"File: {item['file_name']}",
+                f"SHA256: {item['sha256']}",
+                f"Pages: {item['observed_pages']}",
+                (
+                    "Observed summary: "
+                    + json.dumps(
+                        item["observed_summary"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Expected exact: "
+                    + json.dumps(
+                        item["expected_summary"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Expected minimum: "
+                    + json.dumps(
+                        item["minimum_summary"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+            ]
+        )
+
+        if item["failures"]:
+            lines.append(
+                "Failures: "
+                + "; ".join(item["failures"])
+            )
+
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _atomic_write_text(
+    path: Path,
+    text: str,
+) -> None:
+    output = path.expanduser().resolve()
+    temporary = output.with_suffix(
+        output.suffix + ".tmp"
+    )
+
+    try:
+        temporary.write_text(
+            text,
+            encoding="utf-8",
+        )
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
