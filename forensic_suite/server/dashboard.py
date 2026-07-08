@@ -463,6 +463,13 @@ function renderPdfRecoverability(recoverability) {
             + "</p>";
     }
 
+    if (Array.isArray(recoverability.possible_pages)
+            && recoverability.possible_pages.length) {
+        html += "<p>Mögliche Seiten: "
+            + escapeHtml(pageList(recoverability.possible_pages))
+            + "</p>";
+    }
+
     if (Array.isArray(recoverability.samples)
             && recoverability.samples.length) {
         html += "<ul>";
@@ -474,10 +481,39 @@ function renderPdfRecoverability(recoverability) {
                 + escapeHtml(sample.character_count)
                 + " Zeichen | "
                 + escapeHtml(sample.confidence)
+                + " | Hash "
+                + escapeHtml(sample.text_sha256)
+                + " | "
+                + escapeHtml(sample.reason)
                 + "</li>";
         }
 
         html += "</ul>";
+    }
+
+    if (Array.isArray(recoverability.pages)
+            && recoverability.pages.length) {
+        html += "<ul>";
+
+        for (const page of recoverability.pages) {
+            html += "<li>Seite "
+                + escapeHtml(page.page_number)
+                + ": "
+                + escapeHtml(page.status)
+                + " | Fragmente "
+                + escapeHtml(page.fragment_count)
+                + " | Zeichen "
+                + escapeHtml(page.character_count)
+                + "</li>";
+        }
+
+        html += "</ul>";
+    }
+
+    if (recoverability.reason) {
+        html += "<p class='small'>"
+            + escapeHtml(recoverability.reason)
+            + "</p>";
     }
 
     if (recoverability.notice) {

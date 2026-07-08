@@ -29,6 +29,9 @@ from forensic_suite.core.analysis_settings import (
 from forensic_suite.core.document_results import (
     DocumentAnalysisResult,
 )
+from forensic_suite.core.pdf_recoverability import (
+    recoverability_json_is_privacy_safe,
+)
 from forensic_suite.core.result_presentation import (
     document_presentation,
 )
@@ -293,9 +296,14 @@ def document_results(
         except Exception:
             continue
 
-        documents.append(
-            document_presentation(document)
-        )
+        presentation = document_presentation(document)
+
+        if not recoverability_json_is_privacy_safe(
+            presentation
+        ):
+            continue
+
+        documents.append(presentation)
 
     return {
         "count": len(documents),

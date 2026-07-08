@@ -19,6 +19,7 @@ from forensic_suite.engines.pdf_structure import (
     write_pdf_structure_json,
 )
 from forensic_suite.core.pdf_recoverability import (
+    RECOVERABILITY_EXPORT_CAUTION,
     write_recovered_pdf_text,
 )
 
@@ -339,9 +340,64 @@ class PdfStructureTests(unittest.TestCase):
                 SECRET_TEXT,
                 written.read_text(encoding="utf-8"),
             )
+            self.assertIn(
+                RECOVERABILITY_EXPORT_CAUTION,
+                written.read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                "Document:",
+                written.read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                "Page 1:",
+                written.read_text(encoding="utf-8"),
+            )
             self.assertNotIn(
                 SECRET_TEXT,
                 default_payload,
+            )
+
+    def test_opt_in_export_is_deterministic_and_path_safe(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-recoverability-"
+        ) as temporary:
+            root = Path(temporary)
+            private_root = (
+                root
+                / "private"
+                / "case-worker"
+                / "evidence"
+            )
+            private_root.mkdir(parents=True)
+            source = private_root / "overlay.pdf"
+            first_target = root / "reports" / "first.txt"
+            second_target = root / "reports" / "second.txt"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            first = write_recovered_pdf_text(
+                source,
+                first_target,
+            ).read_text(encoding="utf-8")
+            second = write_recovered_pdf_text(
+                source,
+                second_target,
+            ).read_text(encoding="utf-8")
+
+            self.assertEqual(first, second)
+            self.assertIn(SECRET_TEXT, first)
+            self.assertIn(RECOVERABILITY_EXPORT_CAUTION, first)
+            self.assertNotIn(str(private_root), first)
+            self.assertNotIn(str(root), first)
+            lowered = first.lower()
+            self.assertNotIn("guaranteed", lowered)
+            self.assertNotIn("always", lowered)
+            self.assertIn(
+                "not proof that every redaction is reversible",
+                lowered,
             )
 
     def test_explicit_raw_capture_is_opt_in(self):

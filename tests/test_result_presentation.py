@@ -836,6 +836,12 @@ class ResultPresentationTests(unittest.TestCase):
 
         self.assertNotIn("<script>", content)
         self.assertIn("&lt;script&gt;document.pdf", content)
+        self.assertIn("PDF-Recoverability", content)
+        self.assertIn("Hash " + ("b" * 64), content)
+        self.assertIn(
+            "Textfragment überschneidet",
+            content,
+        )
         for sentinel in (
             *RAW_TEXT_SENTINELS,
             *PRIVATE_PATH_SENTINELS,
@@ -882,6 +888,7 @@ class ResultPresentationTests(unittest.TestCase):
 
         self.assertEqual(payload["count"], 1)
         assert_public_payload_is_sanitized(self, payload)
+        self.assertNotIn("raw_text", serialized)
         self.assertEqual(
             payload["documents"][0]["pages"][0]["page_number"],
             2,
@@ -909,6 +916,18 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(sample.masked_preview)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(sample.text_sha256)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(sample.reason)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(page.status)",
             DASHBOARD_HTML,
         )
 

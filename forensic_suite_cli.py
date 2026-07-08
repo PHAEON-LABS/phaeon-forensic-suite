@@ -118,6 +118,15 @@ def build_parser():
         action="store_true",
         help="Erstellt nach der Analyse keinen HTML-Report.",
     )
+    parser.add_argument(
+        "--export-recovered-text",
+        metavar="PATH",
+        default=None,
+        help=(
+            "Schreibt recoverbaren PDF-Text nur nach ausdrücklicher "
+            "Auswahl in diese Datei."
+        ),
+    )
 
     return parser
 
@@ -389,6 +398,31 @@ def save_benchmark(
     return path, payload
 
 
+def pdf_document_source_paths(documents):
+    paths = []
+
+    for document in documents:
+        metadata = getattr(document, "metadata", {})
+
+        if not isinstance(metadata, dict):
+            continue
+
+        if metadata.get("source_kind") != "pdf":
+            continue
+
+        source_path = metadata.get("source_path")
+
+        if source_path:
+            paths.append(Path(str(source_path)))
+
+    return tuple(
+        sorted(
+            set(paths),
+            key=lambda item: str(item),
+        )
+    )
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -520,6 +554,21 @@ def main(argv=None):
                     "   Ergebnisdatei:",
                     document_paths[index - 1],
                 )
+
+    if args.export_recovered_text:
+        from forensic_suite.core.pdf_recoverability import (
+            write_recovered_pdf_texts,
+        )
+
+        export_path = Path(args.export_recovered_text)
+        recovered_path = write_recovered_pdf_texts(
+            pdf_document_source_paths(documents),
+            export_path,
+        )
+        print(
+            "Recovered-text-Export:",
+            recovered_path,
+        )
 
     if report is not None:
         print("Report:", report)

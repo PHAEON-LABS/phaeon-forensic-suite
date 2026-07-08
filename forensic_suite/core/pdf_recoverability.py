@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from forensic_suite.config import REPORT_DIR
 from forensic_suite.core.document_results import (
     PageAnalysisResult,
 )
@@ -30,6 +29,11 @@ RECOVERABILITY_NOTICE = (
     "PDF-Recoverability bewertet nur technisch vorhandene "
     "PDF-Textobjekte hinter späteren visuellen Overlays. "
     "Dies ist kein Nachweis für alle Redaktionsarten."
+)
+RECOVERABILITY_EXPORT_CAUTION = (
+    "Recovered text is only shown where text data is still technically "
+    "present in the source PDF. This is not proof that every redaction "
+    "is reversible."
 )
 
 MAX_SAFE_SAMPLES = 5
@@ -298,38 +302,32 @@ def document_recoverability_summary(
     }
 
 
-def write_recovered_pdf_text(
-    source_path: Path,
-    target_path: Path | None = None,
-) -> Path:
+def _raw_recovered_lines_for_source(source_path: Path) -> list[str]:
     from forensic_suite.engines.pdf_structure import (
         analyze_pdf_structure,
     )
 
     source = source_path.expanduser().resolve()
-
-    if target_path is None:
-        suffix = hashlib.sha256(
-            str(source).encode("utf-8")
-        ).hexdigest()[:12]
-        target = (
-            REPORT_DIR
-            / "recovered_text"
-            / f"{safe_name(source.stem)}-{suffix}.txt"
-        )
-    else:
-        target = target_path.expanduser().resolve()
-
     result = analyze_pdf_structure(
         source,
         include_recovered_text=True,
     )
+    summary = result.get("summary")
+
+    if not isinstance(summary, Mapping):
+        summary = {}
+
     lines = [
-        "Forensic Suite PDF recoverability export",
-        RECOVERABILITY_NOTICE,
+        f"Document: {safe_name(source.name)}",
+        f"Document SHA-256: {result.get('source_sha256', '')}",
+        f"Pages: {_non_negative_int(result.get('page_count'))}",
+        "",
         (
-            "This file is produced only by explicit opt-in "
-            "export and may contain recovered PDF text."
+            "Summary: "
+            f"recoverable_text_fragments="
+            f"{_non_negative_int(summary.get('recoverable_text_fragments'))}, "
+            f"possible_recoverable_text_fragments="
+            f"{_non_negative_int(summary.get('possible_recoverable_text_fragments'))}"
         ),
         "",
     ]
@@ -343,28 +341,93 @@ def write_recovered_pdf_text(
         if not isinstance(recoverability, Mapping):
             continue
 
+        page_number = _non_negative_int(
+            page.get("page_number")
+        )
+        lines.extend(
+            [
+                f"Page {page_number}:",
+                (
+                    "  status: "
+                    f"{recoverability.get('status', RECOVERY_UNSUPPORTED)}"
+                ),
+                (
+                    "  fragments: "
+                    f"{_non_negative_int(recoverability.get('fragment_count'))}"
+                ),
+                (
+                    "  characters: "
+                    f"{_non_negative_int(recoverability.get('character_count'))}"
+                ),
+                f"  reason: {recoverability.get('reason', '')}",
+            ]
+        )
+
         samples = recoverability.get("samples")
 
         if not isinstance(samples, list):
+            lines.append("")
             continue
 
-        page_lines = []
+        raw_lines = []
 
-        for sample in samples:
+        for index, sample in enumerate(samples, start=1):
             if not isinstance(sample, Mapping):
                 continue
 
             raw_text = sample.get("raw_text")
 
             if raw_text:
-                page_lines.append(str(raw_text))
+                raw_lines.append(
+                    f"  recovered_text_{index}: {str(raw_text)}"
+                )
 
-        if page_lines:
-            lines.append(
-                f"Page {page.get('page_number')}:"
-            )
-            lines.extend(page_lines)
+        if raw_lines:
+            lines.extend(raw_lines)
+        else:
+            lines.append("  recovered_text: none")
+
+        lines.append("")
+
+    return lines
+
+
+def write_recovered_pdf_texts(
+    source_paths: Sequence[Path],
+    target_path: Path,
+) -> Path:
+    target = target_path.expanduser().resolve()
+    sources = sorted(
+        {
+            path.expanduser().resolve()
+            for path in source_paths
+        },
+        key=lambda item: str(item),
+    )
+    lines = [
+        "Forensic Suite PDF recoverability export",
+        RECOVERABILITY_EXPORT_CAUTION,
+        RECOVERABILITY_NOTICE,
+        (
+            "This file is produced only by explicit opt-in "
+            "export and may contain recovered PDF text."
+        ),
+        "",
+        f"Document count: {len(sources)}",
+        "",
+    ]
+
+    for index, source in enumerate(sources, start=1):
+        if index > 1:
             lines.append("")
+
+        lines.extend(
+            _raw_recovered_lines_for_source(source)
+        )
+
+    if not sources:
+        lines.append("No PDF documents were available for export.")
+        lines.append("")
 
     ensure_dir(target.parent)
     temporary = target.with_suffix(target.suffix + ".tmp")
@@ -379,6 +442,16 @@ def write_recovered_pdf_text(
         temporary.unlink(missing_ok=True)
 
     return target
+
+
+def write_recovered_pdf_text(
+    source_path: Path,
+    target_path: Path,
+) -> Path:
+    return write_recovered_pdf_texts(
+        [source_path],
+        target_path,
+    )
 
 
 def recoverability_json_is_privacy_safe(payload: Mapping[str, Any]) -> bool:
