@@ -9,6 +9,9 @@ from forensic_suite.core.document_results import (
     DocumentAnalysisResult,
     PageAnalysisResult,
 )
+from forensic_suite.core.forensic_workspace import (
+    sanitized_forensic_workspace,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -756,6 +759,9 @@ def document_presentation(
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
         ),
+        "forensic_workspace": sanitized_forensic_workspace(
+            document.metadata.get("forensic_workspace")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -815,6 +821,20 @@ def format_document_presentation(
         )
 
     pdf_summary = presentation.get("pdf_structure")
+    workspace = presentation.get("forensic_workspace")
+
+    if isinstance(workspace, Mapping):
+        mode_label = (
+            "Forensic"
+            if workspace.get("forensic_mode_enabled")
+            else "Standard"
+        )
+        lines.append(
+            "Forensic Workspace: "
+            f"{mode_label}, Bereiche "
+            f"{len(workspace.get('evidence_areas', []))}, "
+            "Rohinhalte standardmaessig verborgen"
+        )
 
     if isinstance(pdf_summary, Mapping):
         coverage = (

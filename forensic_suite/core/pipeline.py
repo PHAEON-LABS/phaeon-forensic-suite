@@ -29,6 +29,9 @@ from forensic_suite.core.document_aggregation import (
     AnalysisRunResults,
     aggregate_job_results,
 )
+from forensic_suite.core.forensic_mode import (
+    forensic_mode_policy,
+)
 from forensic_suite.core.streaming import process_item_streaming
 from forensic_suite.engines.exporter import export_filters
 from forensic_suite.engines.loader import load_item, scan_inputs
@@ -325,6 +328,7 @@ def _analyze_all_unlocked(
     preset=None,
     input_selector=None,
     item_limit=None,
+    forensic_mode=False,
 ):
     governor = HardwareGovernor(
         requested_profile=profile
@@ -338,6 +342,9 @@ def _analyze_all_unlocked(
 
     analysis_settings = load_analysis_settings(
         preset_override=preset
+    )
+    mode_policy = forensic_mode_policy(
+        forensic_mode=forensic_mode
     )
 
     if progress:
@@ -382,6 +389,7 @@ def _analyze_all_unlocked(
             "version": VERSION,
             "resources": asdict(governor.settings),
             "analysis": analysis_settings.to_dict(),
+            "forensic_mode": mode_policy.to_dict(),
             "selection": {
                 "input_selector": input_selector,
                 "item_limit": item_limit,
@@ -592,6 +600,7 @@ def _analyze_all_unlocked(
         manifest_records=manifest_records,
         pdf_structure_results=pdf_structure_results,
         pdf_structure_errors=pdf_structure_errors,
+        mode_policy=mode_policy,
     )
 
     results = AnalysisRunResults(
@@ -622,6 +631,7 @@ def analyze_all(
     preset=None,
     input_selector=None,
     item_limit=None,
+    forensic_mode=False,
 ):
     """
     Öffentliche Pipeline mit prozessübergreifender Sperre.
@@ -637,4 +647,5 @@ def analyze_all(
             preset=preset,
             input_selector=input_selector,
             item_limit=item_limit,
+            forensic_mode=forensic_mode,
         )

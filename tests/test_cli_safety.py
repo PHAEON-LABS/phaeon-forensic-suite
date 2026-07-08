@@ -61,6 +61,7 @@ class CliSafetyTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0)
         self.assertIn("--dry-run", result.stdout)
+        self.assertIn("--forensic-mode", result.stdout)
         self.assertIn("--benchmark", result.stdout)
         self.assertIn("--limit", result.stdout)
         self.assertFalse(database_exists)
@@ -160,6 +161,41 @@ class CliSafetyTests(unittest.TestCase):
         self.assertNotIn(SECRET_TEXT, stdout.getvalue())
         self.assertNotIn(str(source_path.parent), stdout.getvalue())
         export.assert_not_called()
+
+    def test_cli_forensic_mode_is_explicit_and_privacy_safe(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-cli-recovery-"
+        ) as temporary:
+            source_path = (
+                Path(temporary)
+                / "private"
+                / "case"
+                / "document.pdf"
+            )
+            results = self._analysis_results(str(source_path))
+            stdout = StringIO()
+
+            with patch(
+                "forensic_suite.core.pipeline.analyze_all",
+                return_value=results,
+            ) as analyze, patch(
+                "forensic_suite.core.pdf_recoverability.write_recovered_pdf_texts"
+            ) as export:
+                with redirect_stdout(stdout):
+                    code = forensic_suite_cli.main(
+                        [
+                            "--no-report",
+                            "--forensic-mode",
+                        ]
+                    )
+
+        self.assertEqual(code, 0)
+        self.assertNotIn(SECRET_TEXT, stdout.getvalue())
+        self.assertNotIn(str(source_path.parent), stdout.getvalue())
+        export.assert_not_called()
+        self.assertTrue(
+            analyze.call_args.kwargs["forensic_mode"]
+        )
 
     def test_cli_explicit_export_writes_recovered_text(self):
         with tempfile.TemporaryDirectory(

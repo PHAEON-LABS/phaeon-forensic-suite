@@ -18,6 +18,12 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.forensic_mode import (
+    forensic_mode_policy,
+)
+from forensic_suite.core.forensic_workspace import (
+    build_forensic_workspace_metadata,
+)
 from forensic_suite.core.result_presentation import (
     document_presentation,
     format_documents_presentation,
@@ -415,11 +421,46 @@ class ResultPresentationTests(unittest.TestCase):
                 "pdf_structure",
                 "pdf_recoverability",
                 "pdf_structure_risk",
+                "forensic_workspace",
                 "pdf_candidate_notice",
                 "cross_page_findings",
                 "pages",
             },
         )
+        self.assertIsNone(
+            presentation["forensic_workspace"]
+        )
+
+    def test_forensic_workspace_presentation_is_privacy_safe(self):
+        document = make_pdf_document()
+        document.metadata["forensic_workspace"] = (
+            build_forensic_workspace_metadata(
+                source_kind="pdf",
+                selected_pages=[2, 4],
+                mode_policy=forensic_mode_policy(
+                    forensic_mode=True
+                ),
+            )
+        )
+        document.metadata["forensic_workspace"]["raw_text"] = (
+            LEAK_SENTINEL
+        )
+        document.metadata["forensic_workspace"]["source_path"] = (
+            PRIVATE_PATH_SENTINELS[0]
+        )
+
+        presentation = document_presentation(document)
+        workspace = presentation["forensic_workspace"]
+
+        self.assertEqual(workspace["mode"], "forensic")
+        self.assertTrue(workspace["forensic_mode_enabled"])
+        self.assertFalse(workspace["raw_content_enabled"])
+        self.assertFalse(
+            workspace["presentation_policy"][
+                "raw_content_default_visible"
+            ]
+        )
+        assert_public_payload_is_sanitized(self, presentation)
 
     def test_pdf_structure_summary_schema_snapshot_is_stable(self):
         presentation = document_presentation(
@@ -1038,6 +1079,15 @@ class ResultPresentationTests(unittest.TestCase):
 
     def test_report_document_section_is_escaped(self):
         document = make_pdf_document()
+        document.metadata["forensic_workspace"] = (
+            build_forensic_workspace_metadata(
+                source_kind="pdf",
+                selected_pages=[2, 4],
+                mode_policy=forensic_mode_policy(
+                    forensic_mode=True
+                ),
+            )
+        )
 
         with tempfile.TemporaryDirectory(
             prefix="forensic-report-presentation-"
@@ -1090,6 +1140,9 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertIn("trace-text", content)
         self.assertIn("trace-overlay", content)
         self.assertIn("viewBox='0 0 1000.0 1294.118'", content)
+        self.assertIn("Forensic Workspace", content)
+        self.assertIn("Modus: forensic", content)
+        self.assertIn("pdf_recoverability", content)
         for sentinel in (
             *RAW_TEXT_SENTINELS,
             *PRIVATE_PATH_SENTINELS,
@@ -1155,6 +1208,15 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertIn("renderPdfRisk", DASHBOARD_HTML)
         self.assertIn(
             "escapeHtml(risk.certainty_notice)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn("renderForensicWorkspace", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(workspace.mode",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(workspace.notice)",
             DASHBOARD_HTML,
         )
         self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)

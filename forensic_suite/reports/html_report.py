@@ -247,6 +247,53 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            workspace = document.get("forensic_workspace")
+
+            if workspace:
+                areas = workspace.get("evidence_areas", [])
+                html.append(
+                    "<h4>Forensic Workspace</h4>"
+                    "<p>"
+                    f"<span class='badge'>Modus: "
+                    f"{escape(str(workspace.get('mode', 'standard')))}"
+                    "</span>"
+                    f"<span class='badge'>Bereiche: "
+                    f"{escape(str(len(areas)))}"
+                    "</span>"
+                    "</p>"
+                    "<p>"
+                    + escape(
+                        str(
+                            workspace.get(
+                                "notice",
+                                "",
+                            )
+                        )
+                    )
+                    + "</p>"
+                )
+
+                if areas:
+                    html.append(
+                        "<table><tr><th>Bereich</th>"
+                        "<th>Status</th><th>Erweiterungen</th></tr>"
+                    )
+
+                    for area in areas:
+                        extensions = area.get(
+                            "extension_points",
+                            [],
+                        )
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(area.get('area')))}</td>"
+                            f"<td>{escape(str(area.get('status')))}</td>"
+                            f"<td>{escape(str(len(extensions)))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
             pdf_recoverability = document.get(
                 "pdf_recoverability"
             )

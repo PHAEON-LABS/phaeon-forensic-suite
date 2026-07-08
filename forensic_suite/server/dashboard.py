@@ -647,6 +647,48 @@ function renderPdfRecoverability(recoverability) {
     return html;
 }
 
+function renderForensicWorkspace(workspace) {
+    if (!workspace) {
+        return "";
+    }
+
+    const areas = Array.isArray(workspace.evidence_areas)
+        ? workspace.evidence_areas
+        : [];
+    let html = "<h4>Forensic Workspace</h4>"
+        + "<p><b>Modus:</b> "
+        + escapeHtml(workspace.mode || "standard")
+        + " | Bereiche "
+        + escapeHtml(areas.length)
+        + "</p>";
+
+    if (workspace.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(workspace.notice)
+            + "</p>";
+    }
+
+    if (areas.length) {
+        html += "<table><tr><th>Bereich</th>"
+            + "<th>Status</th><th>Erweiterungen</th></tr>";
+
+        for (const area of areas) {
+            const extensions = Array.isArray(area.extension_points)
+                ? area.extension_points
+                : [];
+            html += "<tr>"
+                + "<td>" + escapeHtml(area.area) + "</td>"
+                + "<td>" + escapeHtml(area.status) + "</td>"
+                + "<td>" + escapeHtml(extensions.length) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    return html;
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -749,6 +791,9 @@ async function refreshDocumentResults() {
                 + "</p>"
                 + renderPdfStructure(documentResult.pdf_structure)
                 + renderPdfRisk(documentResult.pdf_structure_risk)
+                + renderForensicWorkspace(
+                    documentResult.forensic_workspace
+                )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability
                 )

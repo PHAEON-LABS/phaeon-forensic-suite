@@ -78,6 +78,8 @@ class StartRequest(BaseModel):
         "expert",
     ] = "standard"
 
+    forensic_mode: bool = False
+
 
 def require_auth(request: Request):
     configured_token = os.getenv(
@@ -224,6 +226,7 @@ def start_analysis(
         return SERVER_STATE.start(
             profile=request.profile,
             preset=request.preset,
+            forensic_mode=request.forensic_mode,
         )
 
     except RuntimeError as exc:

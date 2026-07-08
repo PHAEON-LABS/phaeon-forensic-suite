@@ -14,6 +14,13 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.forensic_mode import (
+    ForensicModePolicy,
+    forensic_mode_policy,
+)
+from forensic_suite.core.forensic_workspace import (
+    build_forensic_workspace_metadata,
+)
 from forensic_suite.core.pdf_recoverability import (
     RECOVERY_CONFIRMED,
     document_recoverability_summary,
@@ -328,11 +335,13 @@ def build_document_results(
     manifest_records: Sequence[Mapping[str, Any]],
     pdf_structure_results: Mapping[str, Mapping[str, Any]] | None = None,
     pdf_structure_errors: Mapping[str, str] | None = None,
+    mode_policy: ForensicModePolicy | None = None,
 ) -> tuple[DocumentAnalysisResult, ...]:
     grouped = _group_by_source(job_records)
     documents: list[DocumentAnalysisResult] = []
     pdf_results = dict(pdf_structure_results or {})
     pdf_errors = dict(pdf_structure_errors or {})
+    policy = mode_policy or forensic_mode_policy()
 
     for source_path, records in sorted(grouped.items()):
         source = Path(source_path)
@@ -365,6 +374,15 @@ def build_document_results(
                 for page in pages
             ],
         }
+        document_metadata["forensic_workspace"] = (
+            build_forensic_workspace_metadata(
+                source_kind=document_metadata["source_kind"],
+                selected_pages=document_metadata[
+                    "selected_pages"
+                ],
+                mode_policy=policy,
+            )
+        )
 
         structure_inventory = sanitized_pdf_document_inventory(
             structure_result
@@ -549,6 +567,7 @@ def aggregate_job_results(
     pdf_structure_results: Mapping[str, Mapping[str, Any]] | None = None,
     pdf_structure_errors: Mapping[str, str] | None = None,
     output_dir: Path | None = None,
+    mode_policy: ForensicModePolicy | None = None,
 ) -> tuple[
     tuple[DocumentAnalysisResult, ...],
     tuple[Path, ...],
@@ -558,6 +577,7 @@ def aggregate_job_results(
         manifest_records=manifest_records,
         pdf_structure_results=pdf_structure_results,
         pdf_structure_errors=pdf_structure_errors,
+        mode_policy=mode_policy,
     )
     paths = write_document_results(
         documents,

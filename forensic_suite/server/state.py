@@ -38,6 +38,7 @@ class ServerAnalysisState:
 
         self._status = "idle"
         self._profile = None
+        self._forensic_mode = False
         self._preset = (
             load_analysis_settings().preset
         )
@@ -86,6 +87,7 @@ class ServerAnalysisState:
         self,
         profile="auto",
         preset=None,
+        forensic_mode=False,
     ):
         with self._lock:
             if (
@@ -103,6 +105,7 @@ class ServerAnalysisState:
 
             self._preset = settings.preset
             self._profile = profile
+            self._forensic_mode = bool(forensic_mode)
             self._status = "starting"
             self._current = 0
             self._total = 0
@@ -135,6 +138,7 @@ class ServerAnalysisState:
                     self._cancel_event.is_set
                 ),
                 profile=self._profile,
+                forensic_mode=self._forensic_mode,
             )
 
             report = make_report(results)
@@ -203,6 +207,7 @@ class ServerAnalysisState:
             return {
                 "status": self._status,
                 "profile": self._profile,
+                "forensic_mode": self._forensic_mode,
                 "preset": self._preset,
                 "current": self._current,
                 "total": self._total,

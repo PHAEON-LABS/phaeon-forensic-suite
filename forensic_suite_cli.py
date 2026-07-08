@@ -119,6 +119,15 @@ def build_parser():
         help="Erstellt nach der Analyse keinen HTML-Report.",
     )
     parser.add_argument(
+        "--forensic-mode",
+        action="store_true",
+        help=(
+            "Aktiviert tiefere lokale Forensic-Workspace-"
+            "Metadaten. Rohinhalte bleiben ohne separaten "
+            "Export verborgen."
+        ),
+    )
+    parser.add_argument(
         "--export-recovered-text",
         metavar="PATH",
         default=None,
@@ -303,11 +312,19 @@ def human_bytes(value):
     return f"{size:.2f} GiB"
 
 
-def print_plan(records, settings):
+def print_plan(records, settings, *, forensic_mode=False):
     print(
         f"Analysemodus: {settings.preset} "
         f"({len(settings.enabled_filters)} Filter, "
         f"{len(settings.ocr_filters)} OCR-Varianten)"
+    )
+    print(
+        "Forensic Mode: "
+        + (
+            "aktiviert (Rohinhalte bleiben exportpflichtig)"
+            if forensic_mode
+            else "Standard"
+        )
     )
     print(
         f"Ausgewählte Seiten: {len(records)}"
@@ -379,6 +396,7 @@ def save_benchmark(
         "arguments": {
             "preset": args.preset,
             "profile": args.profile,
+            "forensic_mode": bool(args.forensic_mode),
             "input_selector": args.input_selector,
             "item_limit": args.item_limit,
         },
@@ -450,6 +468,7 @@ def main(argv=None):
         print_plan(
             records,
             settings,
+            forensic_mode=args.forensic_mode,
         )
         return 0 if records else 2
 
@@ -473,6 +492,7 @@ def main(argv=None):
                 args.input_selector
             ),
             item_limit=args.item_limit,
+            forensic_mode=args.forensic_mode,
         )
     except KeyboardInterrupt:
         print(
