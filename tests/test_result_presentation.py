@@ -27,6 +27,50 @@ from forensic_suite.server.dashboard import DASHBOARD_HTML
 
 
 LEAK_SENTINEL = "SYNTHETIC_SENTINEL_MUST_NOT_LEAK"
+PRIVATE_PATH_SENTINELS = (
+    "/private/input",
+    "C:\\Users\\CaseWorker\\Evidence",
+)
+RAW_TEXT_SENTINELS = (
+    LEAK_SENTINEL,
+    "RAW_OCR_TEXT_MUST_NOT_LEAK",
+    "EXTRACTED_PDF_TEXT_MUST_NOT_LEAK",
+)
+UNKNOWN_METADATA_KEYS = (
+    "unknown_secret",
+    "raw_result",
+    "source_path",
+    "extracted_text",
+    "ocr_text",
+)
+
+
+def assert_public_payload_is_sanitized(testcase, payload):
+    serialized = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+
+    for sentinel in (
+        *RAW_TEXT_SENTINELS,
+        *PRIVATE_PATH_SENTINELS,
+    ):
+        testcase.assertNotIn(sentinel, serialized)
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                testcase.assertNotIn(
+                    key,
+                    UNKNOWN_METADATA_KEYS,
+                )
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(payload)
 
 
 def make_pdf_document(
@@ -56,6 +100,7 @@ def make_pdf_document(
         source="pdf_structure",
         metadata={
             "unknown_secret": LEAK_SENTINEL,
+            "ocr_text": RAW_TEXT_SENTINELS[1],
         },
     )
     summary = {
@@ -96,7 +141,7 @@ def make_pdf_document(
                 "status": "done",
                 "source_path": "/private/input/document.pdf",
                 "raw_result": {
-                    "text": LEAK_SENTINEL,
+                    "text": RAW_TEXT_SENTINELS[1],
                 },
                 "pdf_structure": {
                     "schema": "pdf_structure_page_v1",
@@ -113,7 +158,7 @@ def make_pdf_document(
                     "form_xobject_count": 1,
                     "transparency_state_count": 0,
                     "warning_count": 0,
-                    "extracted_text": LEAK_SENTINEL,
+                    "extracted_text": RAW_TEXT_SENTINELS[2],
                 },
                 "pdf_structure_risk": {
                     "schema": "pdf_structure_risk_v1",
@@ -175,6 +220,9 @@ def make_pdf_document(
         metadata={
             "source_kind": "pdf",
             "source_path": "/private/input/document.pdf",
+            "windows_source_path": (
+                "C:\\Users\\CaseWorker\\Evidence\\document.pdf"
+            ),
             "pdf_structure_document_summary": summary,
             "pdf_structure_risk": {
                 "schema": "pdf_structure_risk_v1",
@@ -209,6 +257,245 @@ def make_pdf_document(
 
 
 class ResultPresentationTests(unittest.TestCase):
+    def test_document_payload_schema_snapshot_is_stable(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        expected = {
+            "document_name": "<script>document.pdf",
+            "verdict": "inconclusive",
+            "verdict_label_de": "Nicht ausreichend beurteilbar",
+            "expected_page_count": 4,
+            "selected_page_count": 2,
+            "present_pages": [2, 4],
+            "missing_pages": [1, 3],
+            "error_pages": [4],
+            "pdf_candidate_notice": (
+                "PDF-Strukturkandidaten sind technische "
+                "Hinweise; sie bestaetigen keine "
+                "Wiederherstellung und keinen Datenabfluss."
+            ),
+        }
+
+        for key, value in expected.items():
+            self.assertEqual(
+                presentation[key],
+                value,
+            )
+
+        self.assertEqual(
+            set(presentation),
+            {
+                "document_name",
+                "verdict",
+                "verdict_label_de",
+                "expected_page_count",
+                "selected_page_count",
+                "present_pages",
+                "missing_pages",
+                "error_pages",
+                "pdf_structure",
+                "pdf_structure_risk",
+                "pdf_candidate_notice",
+                "cross_page_findings",
+                "pages",
+            },
+        )
+
+    def test_pdf_structure_summary_schema_snapshot_is_stable(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        self.assertEqual(
+            presentation["pdf_structure"],
+            {
+                "schema": "pdf_structure_document_summary_v1",
+                "coverage_complete": True,
+                "page_references_truncated": False,
+                "expected_page_count": 4,
+                "selected_page_count": 2,
+                "pages_with_inventory_count": 2,
+                "missing_inventory_page_count": 0,
+                "overlay_candidate_page_count": 1,
+                "text_overlay_candidate_page_count": 2,
+                "annotation_page_count": 1,
+                "transparency_state_page_count": 0,
+                "form_xobject_page_count": 1,
+                "skipped_or_unavailable_page_count": 0,
+                "coverage_incomplete_page_count": 0,
+                "page_reference_limit": 200,
+                "selected_pages": [2, 4],
+                "pages_with_inventory": [2, 4],
+                "missing_inventory_pages": [],
+                "overlay_candidate_pages": [2],
+                "text_overlay_candidate_pages": [2, 4],
+                "annotation_pages": [4],
+                "transparency_state_pages": [],
+                "form_xobject_pages": [2],
+                "skipped_or_unavailable_pages": [],
+                "coverage_incomplete_pages": [],
+            },
+        )
+
+    def test_page_payload_schema_snapshot_is_stable(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        self.assertEqual(
+            presentation["pages"][0],
+            {
+                "page_number": 2,
+                "verdict": "secure",
+                "verdict_label_de": (
+                    "Keine auffälligen Restspuren"
+                ),
+                "status": "done",
+                "source_kind": "pdf",
+                "finding_codes": [
+                    "pdf_text_overlay_candidates"
+                ],
+                "warning_count": 1,
+                "error_count": 0,
+                "pdf_structure": {
+                    "schema": "pdf_structure_page_v1",
+                    "page_number": 2,
+                    "analysis_skipped": False,
+                    "decoded_content_bytes": 100,
+                    "text_fragment_count": 1,
+                    "text_character_count": 10,
+                    "filled_rectangle_count": 1,
+                    "overlay_candidate_count": 1,
+                    "text_overlay_overlap_count": 1,
+                    "annotation_count": 0,
+                    "image_xobject_count": 0,
+                    "form_xobject_count": 1,
+                    "transparency_state_count": 0,
+                    "warning_count": 0,
+                },
+                "pdf_structure_risk": {
+                    "schema": "pdf_structure_risk_v1",
+                    "score": 70,
+                    "level": "suspicious",
+                    "level_label_de": (
+                        "Auffällige PDF-Struktursignale"
+                    ),
+                    "reasons": [
+                        (
+                            "Text-/Overlay-Überschneidungen "
+                            "sind ein strukturelles Signal."
+                        )
+                    ],
+                    "signals": {
+                        "text_overlay_overlaps": 1,
+                        "overlay_candidates": 1,
+                    },
+                    "certainty_notice": (
+                        "not proof of manipulation"
+                    ),
+                    "pages": [],
+                },
+            },
+        )
+
+        self.assertEqual(
+            presentation["pages"][1],
+            {
+                "page_number": 4,
+                "verdict": "error",
+                "verdict_label_de": "Analysefehler",
+                "status": "failed",
+                "source_kind": "pdf",
+                "finding_codes": [],
+                "warning_count": 0,
+                "error_count": 1,
+                "pdf_structure": {
+                    "schema": "pdf_structure_page_v1",
+                    "page_number": 4,
+                    "analysis_skipped": False,
+                    "decoded_content_bytes": 80,
+                    "text_fragment_count": 1,
+                    "text_character_count": 10,
+                    "filled_rectangle_count": 0,
+                    "overlay_candidate_count": 0,
+                    "text_overlay_overlap_count": 1,
+                    "annotation_count": 1,
+                    "image_xobject_count": 0,
+                    "form_xobject_count": 0,
+                    "transparency_state_count": 0,
+                    "warning_count": 0,
+                },
+                "pdf_structure_risk": None,
+            },
+        )
+
+    def test_pdf_risk_and_cross_page_schema_snapshots_are_stable(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        self.assertEqual(
+            presentation["pdf_structure_risk"],
+            {
+                "schema": "pdf_structure_risk_v1",
+                "score": 95,
+                "level": "unsafe",
+                "level_label_de": "Hohes PDF-Strukturrisiko",
+                "reasons": [
+                    (
+                        "Wiederkehrende Text-/Overlay-Signale "
+                        "erfordern Prüfung."
+                    )
+                ],
+                "signals": {
+                    "text_overlay_pages": 2,
+                    "overlay_candidate_pages": 1,
+                    "page_suspicious_count": 1,
+                },
+                "certainty_notice": (
+                    "not proof of manipulation"
+                ),
+                "pages": [
+                    {
+                        "page_number": 2,
+                        "score": 70,
+                        "level": "suspicious",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(
+            presentation["cross_page_findings"],
+            [
+                {
+                    "code": (
+                        "pdf_repeated_text_overlay_candidates"
+                    ),
+                    "title": (
+                        "<script>PDF-Kandidaten</script>"
+                    ),
+                    "description": (
+                        "Technische Text-/Overlay-Kandidaten; "
+                        "keine bestätigte Wiederherstellung."
+                    ),
+                    "pages": [2, 4],
+                    "page_count": 2,
+                    "pages_truncated": False,
+                    "severity": "info",
+                    "evidence": "possible",
+                }
+            ],
+        )
+
+    def test_safe_presentation_payload_drops_private_metadata(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        assert_public_payload_is_sanitized(self, presentation)
+
     def test_model_contains_document_and_page_levels(self):
         presentation = document_presentation(
             make_pdf_document()
@@ -301,8 +588,7 @@ class ResultPresentationTests(unittest.TestCase):
             sort_keys=True,
         )
 
-        self.assertNotIn(LEAK_SENTINEL, serialized)
-        self.assertNotIn("/private/input", serialized)
+        assert_public_payload_is_sanitized(self, presentation)
         self.assertNotIn('"extracted_text":', serialized)
         self.assertNotIn("raw_result", serialized)
 
@@ -315,7 +601,9 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertIn("technische hinweise", lowered)
         self.assertIn("pdf-strukturrisiko", lowered)
         self.assertNotIn("bestaetigter datenabfluss", lowered)
-        self.assertNotIn("bestaetigte wiederherstellung", lowered)
+        self.assertNotIn("confirmed manipulation", lowered)
+        self.assertNotIn("confirmed reconstruction", lowered)
+        self.assertNotIn("bewiesene manipulation", lowered)
 
     def test_reversed_pages_produce_same_sorted_presentation(self):
         ordered = document_presentation(
@@ -368,8 +656,11 @@ class ResultPresentationTests(unittest.TestCase):
 
         self.assertNotIn("<script>", content)
         self.assertIn("&lt;script&gt;document.pdf", content)
-        self.assertNotIn(LEAK_SENTINEL, content)
-        self.assertNotIn("/private/input", content)
+        for sentinel in (
+            *RAW_TEXT_SENTINELS,
+            *PRIVATE_PATH_SENTINELS,
+        ):
+            self.assertNotIn(sentinel, content)
 
     def test_server_document_results_api_uses_presentation_model(self):
         if importlib.util.find_spec("fastapi") is None:
@@ -410,8 +701,7 @@ class ResultPresentationTests(unittest.TestCase):
         )
 
         self.assertEqual(payload["count"], 1)
-        self.assertNotIn(LEAK_SENTINEL, serialized)
-        self.assertNotIn("/private/input", serialized)
+        assert_public_payload_is_sanitized(self, payload)
         self.assertEqual(
             payload["documents"][0]["pages"][0]["page_number"],
             2,
