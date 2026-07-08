@@ -219,6 +219,11 @@ class PdfRiskScoringTests(unittest.TestCase):
             self.assertNotIn(phrase, lowered)
 
         self.assertIn("not proof of manipulation", lowered)
+        self.assertIn(
+            "recoverable text was detected because text data "
+            "remains present behind a later visual overlay",
+            lowered,
+        )
 
 
 if __name__ == "__main__":

@@ -13,6 +13,9 @@ from forensic_suite.core.pdf_validation_corpus import (
     generate_corpus,
     run_validation_corpus,
 )
+from forensic_suite.engines.pdf_structure import (
+    analyze_pdf_structure,
+)
 
 
 EXPECTED_CASES = {
@@ -257,6 +260,52 @@ class PdfValidationCorpusTests(unittest.TestCase):
         self.assertIn(
             "fixtures/generated/pdf_validation_corpus",
             json_content,
+        )
+
+    def test_overlay_cases_include_safe_trace_metadata(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-corpus-traces-"
+        ) as temporary:
+            root = Path(temporary)
+            corpus_dir = (
+                root
+                / "fixtures"
+                / "generated"
+                / "pdf_validation_corpus"
+            )
+            generate_corpus(corpus_dir)
+
+            black = analyze_pdf_structure(
+                corpus_dir / "black_overlay_redaction.pdf"
+            )
+            white = analyze_pdf_structure(
+                corpus_dir / "white_overlay_redaction.pdf"
+            )
+            before = analyze_pdf_structure(
+                corpus_dir / "rectangle_before_text.pdf"
+            )
+
+        for result in (black, white):
+            recoverability = result["pages"][0][
+                "pdf_recoverability"
+            ]
+            self.assertEqual(
+                recoverability["status"],
+                "recoverable_text_confirmed",
+            )
+            self.assertEqual(recoverability["trace_count"], 1)
+            self.assertEqual(
+                recoverability["traces"][0]["reason_code"],
+                "text_operator_under_later_overlay",
+            )
+
+        self.assertEqual(
+            before["pages"][0]["pdf_recoverability"]["status"],
+            "no_recoverable_content_detected",
+        )
+        self.assertEqual(
+            before["pages"][0]["pdf_recoverability"]["traces"],
+            [],
         )
 
 

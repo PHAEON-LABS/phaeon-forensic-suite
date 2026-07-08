@@ -227,6 +227,29 @@ class PdfStructureTests(unittest.TestCase):
                 ],
                 1,
             )
+            traces = result["pages"][0]["pdf_recoverability"][
+                "traces"
+            ]
+            self.assertEqual(len(traces), 1)
+            self.assertEqual(
+                traces[0]["reason_code"],
+                "text_operator_under_later_overlay",
+            )
+            self.assertEqual(traces[0]["confidence"], "high")
+            self.assertEqual(traces[0]["fragment_id"], 1)
+            self.assertEqual(traces[0]["overlay_id"], 1)
+            self.assertIsInstance(
+                traces[0]["overlap_ratio"],
+                float,
+            )
+            self.assertEqual(
+                len(traces[0]["text_bbox"]),
+                4,
+            )
+            self.assertEqual(
+                len(traces[0]["overlay_bbox"]),
+                4,
+            )
 
     def test_overlay_before_text_is_not_text_under_overlay(self):
         with tempfile.TemporaryDirectory(
@@ -252,6 +275,16 @@ class PdfStructureTests(unittest.TestCase):
             self.assertEqual(
                 result["pages"][0]["pdf_recoverability"]["status"],
                 "no_recoverable_content_detected",
+            )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"][
+                    "trace_count"
+                ],
+                0,
+            )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"]["traces"],
+                [],
             )
 
     def test_text_without_overlay_has_no_candidate(self):
@@ -352,6 +385,10 @@ class PdfStructureTests(unittest.TestCase):
                 "Page 1:",
                 written.read_text(encoding="utf-8"),
             )
+            self.assertIn(
+                "trace_1_reason_code: text_operator_under_later_overlay",
+                written.read_text(encoding="utf-8"),
+            )
             self.assertNotIn(
                 SECRET_TEXT,
                 default_payload,
@@ -390,6 +427,8 @@ class PdfStructureTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertIn(SECRET_TEXT, first)
             self.assertIn(RECOVERABILITY_EXPORT_CAUTION, first)
+            self.assertIn("trace_1_fragment_id: 1", first)
+            self.assertIn("trace_1_overlay_id: 1", first)
             self.assertNotIn(str(private_root), first)
             self.assertNotIn(str(root), first)
             lowered = first.lower()
@@ -427,6 +466,53 @@ class PdfStructureTests(unittest.TestCase):
                 '"recovered_text_stored": true',
                 serialized,
             )
+
+    def test_trace_metadata_is_deterministic_and_capped(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-traces-"
+        ) as temporary:
+            source = Path(temporary) / "many.pdf"
+            content = b""
+
+            for index in range(12):
+                y = 700 - index * 20
+                content += (
+                    b"BT /F1 12 Tf 100 "
+                    + str(y).encode("ascii")
+                    + b" Td (SENSITIVE TEST VALUE) Tj ET\n"
+                    + b"0 g 95 "
+                    + str(y - 12).encode("ascii")
+                    + b" 180 28 re f\n"
+                )
+
+            create_custom_content_pdf(source, content)
+
+            first = analyze_pdf_structure(source)
+            second = analyze_pdf_structure(source)
+
+            first_traces = first["pages"][0][
+                "pdf_recoverability"
+            ]["traces"]
+            second_traces = second["pages"][0][
+                "pdf_recoverability"
+            ]["traces"]
+
+            self.assertEqual(first_traces, second_traces)
+            self.assertEqual(len(first_traces), 10)
+
+            serialized = json.dumps(
+                first_traces,
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            self.assertNotIn(SECRET_TEXT, serialized)
+
+            for trace in first_traces:
+                for box_key in ("text_bbox", "overlay_bbox"):
+                    self.assertEqual(len(trace[box_key]), 4)
+
+                    for value in trace[box_key]:
+                        self.assertIsInstance(value, float)
 
     def test_atomic_json_output(self):
         with tempfile.TemporaryDirectory(

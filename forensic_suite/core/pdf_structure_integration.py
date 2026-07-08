@@ -860,6 +860,9 @@ def pdf_structure_findings(
                         "character_count": _non_negative_int(
                             recoverability.get("character_count")
                         ),
+                        "trace_count": _non_negative_int(
+                            recoverability.get("trace_count")
+                        ),
                     },
                 )
             )
@@ -882,6 +885,9 @@ def pdf_structure_findings(
                         ),
                         "character_count": _non_negative_int(
                             recoverability.get("character_count")
+                        ),
+                        "trace_count": _non_negative_int(
+                            recoverability.get("trace_count")
                         ),
                     },
                 )

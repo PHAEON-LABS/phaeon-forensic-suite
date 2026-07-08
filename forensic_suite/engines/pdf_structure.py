@@ -534,6 +534,8 @@ def _pypdf_page_inventory(
     all_later_rectangle_overlaps: list[dict[str, Any]] = []
     confirmed_fragments_by_index: dict[int, dict[str, Any]] = {}
     possible_fragments_by_index: dict[int, dict[str, Any]] = {}
+    confirmed_traces: list[dict[str, Any]] = []
+    possible_traces: list[dict[str, Any]] = []
 
     for rectangle_index, rectangle in enumerate(
         rectangles,
@@ -590,8 +592,32 @@ def _pypdf_page_inventory(
                     ),
                 }
                 all_later_rectangle_overlaps.append(overlap)
+                trace = {
+                    "page_number": page_number,
+                    "fragment_id": text_index,
+                    "overlay_id": rectangle_index,
+                    "text_bbox": list(fragment["bbox"]),
+                    "overlay_bbox": list(rectangle["bbox"]),
+                    "overlap_ratio": round(
+                        overlap_ratio,
+                        4,
+                    ),
+                    "overlap_area": round(
+                        overlap_area,
+                        3,
+                    ),
+                    "reason_code": (
+                        "text_operator_under_later_overlay"
+                    ),
+                    "confidence": (
+                        "high"
+                        if rectangle["overlay_candidate"]
+                        else "medium"
+                    ),
+                }
 
                 if rectangle["overlay_candidate"]:
+                    confirmed_traces.append(trace)
                     overlaps.append(
                         {
                             key: value
@@ -621,6 +647,7 @@ def _pypdf_page_inventory(
                         },
                     )
                 else:
+                    possible_traces.append(trace)
                     possible_fragments_by_index.setdefault(
                         text_index,
                         {
@@ -642,10 +669,12 @@ def _pypdf_page_inventory(
 
     if confirmed_fragments_by_index:
         possible_fragments = []
+        recoverability_traces = confirmed_traces
     else:
         possible_fragments = list(
             possible_fragments_by_index.values()
         )
+        recoverability_traces = possible_traces
 
     if len(text_fragments) >= MAX_TEXT_FRAGMENTS:
         warnings.append(
@@ -665,6 +694,7 @@ def _pypdf_page_inventory(
             confirmed_fragments_by_index.values()
         ),
         possible_fragments=possible_fragments,
+        traces=recoverability_traces,
         include_raw_text=include_recovered_text,
     )
 

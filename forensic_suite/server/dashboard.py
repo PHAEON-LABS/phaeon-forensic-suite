@@ -493,21 +493,56 @@ function renderPdfRecoverability(recoverability) {
 
     if (Array.isArray(recoverability.pages)
             && recoverability.pages.length) {
-        html += "<ul>";
+        const tracesByPage = new Map();
 
-        for (const page of recoverability.pages) {
-            html += "<li>Seite "
-                + escapeHtml(page.page_number)
-                + ": "
-                + escapeHtml(page.status)
-                + " | Fragmente "
-                + escapeHtml(page.fragment_count)
-                + " | Zeichen "
-                + escapeHtml(page.character_count)
-                + "</li>";
+        if (Array.isArray(recoverability.traces)) {
+            for (const trace of recoverability.traces) {
+                if (!tracesByPage.has(trace.page_number)) {
+                    tracesByPage.set(trace.page_number, trace);
+                }
+            }
         }
 
-        html += "</ul>";
+        html += "<table><tr><th>Seite</th><th>Status</th>"
+            + "<th>Fragmente</th><th>Zeichen</th>"
+            + "<th>Traces</th><th>Grund</th>"
+            + "<th>Konfidenz</th></tr>";
+
+        for (const page of recoverability.pages) {
+            const trace = tracesByPage.get(page.page_number) || {};
+
+            html += "<tr>"
+                + "<td>" + escapeHtml(page.page_number) + "</td>"
+                + "<td>" + escapeHtml(page.status) + "</td>"
+                + "<td>" + escapeHtml(page.fragment_count) + "</td>"
+                + "<td>" + escapeHtml(page.character_count) + "</td>"
+                + "<td>" + escapeHtml(page.trace_count || 0) + "</td>"
+                + "<td>" + escapeHtml(trace.reason_code || "") + "</td>"
+                + "<td>" + escapeHtml(trace.confidence || "") + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (Array.isArray(recoverability.traces)
+            && recoverability.traces.length) {
+        html += "<table><tr><th>Seite</th><th>Fragment</th>"
+            + "<th>Overlay</th><th>Text-BBox</th>"
+            + "<th>Overlay-BBox</th><th>Overlap</th></tr>";
+
+        for (const trace of recoverability.traces) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(trace.page_number) + "</td>"
+                + "<td>" + escapeHtml(trace.fragment_id) + "</td>"
+                + "<td>" + escapeHtml(trace.overlay_id) + "</td>"
+                + "<td>" + escapeHtml(pageList(trace.text_bbox || [])) + "</td>"
+                + "<td>" + escapeHtml(pageList(trace.overlay_bbox || [])) + "</td>"
+                + "<td>" + escapeHtml(trace.overlap_ratio) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
     }
 
     if (recoverability.reason) {

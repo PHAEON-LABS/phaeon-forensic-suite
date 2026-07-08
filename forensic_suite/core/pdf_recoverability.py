@@ -37,6 +37,8 @@ RECOVERABILITY_EXPORT_CAUTION = (
 )
 
 MAX_SAFE_SAMPLES = 5
+MAX_SAFE_TRACES = 10
+MAX_ABSOLUTE_TRACE_VALUE = 1_000_000_000.0
 
 
 def _non_negative_int(value: Any) -> int:
@@ -95,6 +97,93 @@ def _safe_sample(
     return sample
 
 
+def _finite_trace_number(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+    if (
+        not (number == number)
+        or number in {float("inf"), float("-inf")}
+        or abs(number) > MAX_ABSOLUTE_TRACE_VALUE
+    ):
+        return None
+
+    return round(number, 3)
+
+
+def _safe_bbox(value: Any) -> list[float] | None:
+    if not isinstance(value, list) or len(value) != 4:
+        return None
+
+    box = [
+        _finite_trace_number(item)
+        for item in value
+    ]
+
+    if any(item is None for item in box):
+        return None
+
+    return [
+        float(item)
+        for item in box
+    ]
+
+
+def _safe_trace(
+    item: Mapping[str, Any],
+    *,
+    fallback_page_number: int,
+) -> dict[str, Any] | None:
+    page_number = _non_negative_int(
+        item.get("page_number", fallback_page_number)
+    )
+
+    if page_number < 1:
+        return None
+
+    trace: dict[str, Any] = {
+        "page_number": page_number,
+        "fragment_id": _non_negative_int(
+            item.get("fragment_id")
+        ),
+        "overlay_id": _non_negative_int(
+            item.get("overlay_id")
+        ),
+        "reason_code": str(
+            item.get(
+                "reason_code",
+                "text_operator_under_later_overlay",
+            )
+        ),
+        "confidence": str(item.get("confidence", "medium")),
+    }
+
+    text_bbox = _safe_bbox(item.get("text_bbox"))
+    overlay_bbox = _safe_bbox(item.get("overlay_bbox"))
+    overlap_ratio = _finite_trace_number(
+        item.get("overlap_ratio")
+    )
+    overlap_area = _finite_trace_number(
+        item.get("overlap_area")
+    )
+
+    if text_bbox is not None:
+        trace["text_bbox"] = text_bbox
+
+    if overlay_bbox is not None:
+        trace["overlay_bbox"] = overlay_bbox
+
+    if overlap_ratio is not None:
+        trace["overlap_ratio"] = overlap_ratio
+
+    if overlap_area is not None:
+        trace["overlap_area"] = overlap_area
+
+    return trace
+
+
 def page_recoverability_payload(
     *,
     page_number: int,
@@ -102,6 +191,7 @@ def page_recoverability_payload(
     text_fragment_count: int,
     confirmed_fragments: Sequence[Mapping[str, Any]] = (),
     possible_fragments: Sequence[Mapping[str, Any]] = (),
+    traces: Sequence[Mapping[str, Any]] = (),
     include_raw_text: bool = False,
 ) -> dict[str, Any]:
     if analysis_skipped:
@@ -142,6 +232,16 @@ def page_recoverability_payload(
         )
         for item in fragments[:MAX_SAFE_SAMPLES]
     ]
+    safe_traces = []
+
+    for item in traces[:MAX_SAFE_TRACES]:
+        trace = _safe_trace(
+            item,
+            fallback_page_number=max(0, int(page_number)),
+        )
+
+        if trace is not None:
+            safe_traces.append(trace)
 
     return {
         "schema": "pdf_recoverability_page_v1",
@@ -159,6 +259,8 @@ def page_recoverability_payload(
         ),
         "sample_count": len(safe_samples),
         "samples": safe_samples,
+        "trace_count": len(safe_traces),
+        "traces": safe_traces,
         "reason": reason,
         "notice": RECOVERABILITY_NOTICE,
     }
@@ -202,6 +304,27 @@ def sanitized_page_recoverability(
             }
         )
 
+    raw_traces = payload.get("traces")
+
+    if not isinstance(raw_traces, list):
+        raw_traces = []
+
+    safe_traces: list[dict[str, Any]] = []
+
+    for item in raw_traces[:MAX_SAFE_TRACES]:
+        if not isinstance(item, Mapping):
+            continue
+
+        trace = _safe_trace(
+            item,
+            fallback_page_number=_non_negative_int(
+                payload.get("page_number")
+            ),
+        )
+
+        if trace is not None:
+            safe_traces.append(trace)
+
     return {
         "schema": "pdf_recoverability_page_v1",
         "page_number": _non_negative_int(
@@ -216,6 +339,8 @@ def sanitized_page_recoverability(
         ),
         "sample_count": len(safe_samples),
         "samples": safe_samples,
+        "trace_count": len(safe_traces),
+        "traces": safe_traces,
         "reason": str(payload.get("reason", "")),
         "notice": RECOVERABILITY_NOTICE,
     }
@@ -225,6 +350,7 @@ def document_recoverability_summary(
     pages: Sequence[PageAnalysisResult],
 ) -> dict[str, Any] | None:
     page_items: list[dict[str, Any]] = []
+    document_traces: list[dict[str, Any]] = []
 
     for page in pages:
         recoverability = sanitized_page_recoverability(
@@ -240,8 +366,11 @@ def document_recoverability_summary(
                 "status": recoverability["status"],
                 "fragment_count": recoverability["fragment_count"],
                 "character_count": recoverability["character_count"],
+                "trace_count": recoverability["trace_count"],
             }
         )
+
+        document_traces.extend(recoverability["traces"])
 
     if not page_items:
         return None
@@ -294,10 +423,27 @@ def document_recoverability_summary(
             if item["status"]
             in {RECOVERY_CONFIRMED, RECOVERY_POSSIBLE}
         ),
+        "trace_count": sum(
+            item["trace_count"]
+            for item in page_items
+            if item["status"]
+            in {RECOVERY_CONFIRMED, RECOVERY_POSSIBLE}
+        ),
         "pages": sorted(
             page_items,
             key=lambda item: item["page_number"],
         ),
+        "traces": [
+            trace
+            for trace in sorted(
+                document_traces,
+                key=lambda item: (
+                    item.get("page_number", 0),
+                    item.get("fragment_id", 0),
+                    item.get("overlay_id", 0),
+                ),
+            )[:MAX_SAFE_TRACES]
+        ],
         "notice": RECOVERABILITY_NOTICE,
     }
 
@@ -360,8 +506,31 @@ def _raw_recovered_lines_for_source(source_path: Path) -> list[str]:
                     f"{_non_negative_int(recoverability.get('character_count'))}"
                 ),
                 f"  reason: {recoverability.get('reason', '')}",
+                f"  trace_count: {_non_negative_int(recoverability.get('trace_count'))}",
             ]
         )
+
+        traces = recoverability.get("traces")
+
+        if isinstance(traces, list):
+            for index, trace in enumerate(
+                traces[:MAX_SAFE_TRACES],
+                start=1,
+            ):
+                if not isinstance(trace, Mapping):
+                    continue
+
+                lines.extend(
+                    [
+                        f"  trace_{index}_fragment_id: {trace.get('fragment_id', 0)}",
+                        f"  trace_{index}_overlay_id: {trace.get('overlay_id', 0)}",
+                        f"  trace_{index}_reason_code: {trace.get('reason_code', '')}",
+                        f"  trace_{index}_confidence: {trace.get('confidence', '')}",
+                        f"  trace_{index}_text_bbox: {trace.get('text_bbox', [])}",
+                        f"  trace_{index}_overlay_bbox: {trace.get('overlay_bbox', [])}",
+                        f"  trace_{index}_overlap_ratio: {trace.get('overlap_ratio', '')}",
+                    ]
+                )
 
         samples = recoverability.get("samples")
 

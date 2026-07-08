@@ -1,0 +1,502 @@
+import os
+from html import escape
+
+from forensic_suite.config import REPORT_DIR
+from forensic_suite.core.result_presentation import (
+    documents_presentation,
+)
+from forensic_suite.utils.files import ensure_dir, safe_name
+
+
+def make_report(results):
+    ensure_dir(REPORT_DIR)
+
+    output = REPORT_DIR / "report.html"
+    temporary = REPORT_DIR / ".report.html.tmp"
+
+    html = [
+        """<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Forensic Suite Report</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #111;
+    color: #eee;
+    margin: 24px;
+}
+h1, h2, h3 {
+    color: #fff;
+}
+.card {
+    background: #1b1b1b;
+    border: 1px solid #444;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 18px 0;
+}
+.grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+img {
+    max-width: 100%;
+    border: 1px solid #333;
+    background: #000;
+}
+pre {
+    background: #000;
+    color: #0f0;
+    padding: 12px;
+    white-space: pre-wrap;
+    max-height: 360px;
+    overflow: auto;
+    border-radius: 8px;
+}
+.badge {
+    display: inline-block;
+    background: #333;
+    padding: 4px 8px;
+    border-radius: 6px;
+    margin-right: 6px;
+}
+.notice {
+    background: #2b2100;
+    border: 1px solid #9b7b00;
+    padding: 12px;
+    border-radius: 8px;
+}
+</style>
+</head>
+<body>
+<h1>Forensic Suite Report</h1>
+<div class="notice">
+<b>Hinweis:</b> Dieses Werkzeug analysiert vorhandene
+Bildinformationen. Es kann keine vollständig entfernten
+oder korrekt geschwärzten Inhalte rekonstruieren.
+</div>
+"""
+    ]
+
+    documents = tuple(
+        getattr(results, "documents", ())
+    )
+
+    if documents:
+        html.append(
+            "<section class='card'>"
+            "<h2>Dokumentauswertung</h2>"
+            "<p>Dokumentweite Befunde verweisen auf "
+            "betroffene Seiten. PDF-Strukturkandidaten sind "
+            "technische Hinweise und keine bestaetigte "
+            "Wiederherstellung oder bestaetigter Datenabfluss."
+            "</p>"
+        )
+
+        for document in documents_presentation(documents):
+            html.append(
+                "<div class='card'>"
+                f"<h3>{escape(document['document_name'])}</h3>"
+                "<p>"
+                f"<span class='badge'>Urteil: "
+                f"{escape(document['verdict_label_de'])}</span>"
+                f"<span class='badge'>Seiten: "
+                f"{document['selected_page_count']} / "
+                f"{document['expected_page_count']}</span>"
+                "</p>"
+            )
+
+            pdf_summary = document.get("pdf_structure")
+
+            if pdf_summary:
+                coverage = (
+                    "vollstaendig"
+                    if pdf_summary.get("coverage_complete")
+                    else "unvollstaendig"
+                )
+                html.append(
+                    "<p>"
+                    "PDF-Strukturabdeckung: "
+                    f"<b>{coverage}</b>"
+                    "</p>"
+                    "<ul>"
+                    "<li>Overlay-Kandidaten: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "overlay_candidate_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Text-/Overlay-Kandidaten: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "text_overlay_candidate_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Annotationen: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "annotation_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Transparenzzustaende: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "transparency_state_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Form-XObjects: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "form_xobject_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "</ul>"
+                )
+
+                if pdf_summary.get("page_references_truncated"):
+                    html.append(
+                        "<p>Seitenreferenzen wurden fuer die "
+                        "Anzeige gekuerzt.</p>"
+                    )
+
+            pdf_risk = document.get("pdf_structure_risk")
+
+            if pdf_risk:
+                html.append(
+                    "<h4>PDF-Strukturrisiko</h4>"
+                    "<p>"
+                    f"<span class='badge'>"
+                    f"{escape(pdf_risk['level_label_de'])}"
+                    f"</span>"
+                    f"<span class='badge'>Score: "
+                    f"{pdf_risk['score']}</span>"
+                    "</p>"
+                )
+
+                reasons = pdf_risk.get("reasons", [])
+
+                if reasons:
+                    html.append("<ul>")
+
+                    for reason in reasons:
+                        html.append(
+                            f"<li>{escape(str(reason))}</li>"
+                        )
+
+                    html.append("</ul>")
+
+                notice = pdf_risk.get("certainty_notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
+            pdf_recoverability = document.get(
+                "pdf_recoverability"
+            )
+
+            if pdf_recoverability:
+                html.append(
+                    "<h4>PDF-Recoverability</h4>"
+                    "<p>"
+                    f"<span class='badge'>"
+                    f"{escape(pdf_recoverability['status'])}"
+                    f"</span>"
+                    f"<span class='badge'>Fragmente: "
+                    f"{pdf_recoverability['fragment_count']}"
+                    f"</span>"
+                    f"<span class='badge'>Zeichen: "
+                    f"{pdf_recoverability['character_count']}"
+                    f"</span>"
+                    "</p>"
+                    "<ul>"
+                    "<li>Bestaetigte Seiten: "
+                    + escape(
+                        str(
+                            pdf_recoverability.get(
+                                "recoverable_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Moegliche Seiten: "
+                    + escape(
+                        str(
+                            pdf_recoverability.get(
+                                "possible_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "</ul>"
+                )
+
+                samples = pdf_recoverability.get("samples", [])
+
+                if samples:
+                    html.append("<ul>")
+
+                    for sample in samples:
+                        html.append(
+                            "<li>"
+                            f"{escape(str(sample['masked_preview']))} "
+                            f"({sample['character_count']} Zeichen, "
+                            f"{escape(str(sample['confidence']))}, "
+                            f"Hash {escape(str(sample['text_sha256']))})"
+                            "</li>"
+                        )
+
+                    html.append("</ul>")
+
+                pages = pdf_recoverability.get("pages", [])
+
+                if pages:
+                    traces = pdf_recoverability.get("traces", [])
+                    traces_by_page = {}
+
+                    for trace in traces:
+                        traces_by_page.setdefault(
+                            trace.get("page_number"),
+                            trace,
+                        )
+
+                    html.append(
+                        "<table>"
+                        "<tr><th>Seite</th><th>Status</th>"
+                        "<th>Fragmente</th><th>Zeichen</th>"
+                        "<th>Traces</th><th>Grund</th>"
+                        "<th>Konfidenz</th></tr>"
+                    )
+
+                    for page in pages:
+                        trace = traces_by_page.get(
+                            page.get("page_number"),
+                            {},
+                        )
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(page.get('page_number')))}</td>"
+                            f"<td>{escape(str(page.get('status')))}</td>"
+                            f"<td>{escape(str(page.get('fragment_count')))}</td>"
+                            f"<td>{escape(str(page.get('character_count')))}</td>"
+                            f"<td>{escape(str(page.get('trace_count', 0)))}</td>"
+                            f"<td>{escape(str(trace.get('reason_code', '')))}</td>"
+                            f"<td>{escape(str(trace.get('confidence', '')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                traces = pdf_recoverability.get("traces", [])
+
+                if traces:
+                    html.append(
+                        "<table>"
+                        "<tr><th>Seite</th><th>Fragment</th>"
+                        "<th>Overlay</th><th>Text-BBox</th>"
+                        "<th>Overlay-BBox</th><th>Overlap</th></tr>"
+                    )
+
+                    for trace in traces:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(trace.get('page_number')))}</td>"
+                            f"<td>{escape(str(trace.get('fragment_id')))}</td>"
+                            f"<td>{escape(str(trace.get('overlay_id')))}</td>"
+                            f"<td>{escape(str(trace.get('text_bbox', '')))}</td>"
+                            f"<td>{escape(str(trace.get('overlay_bbox', '')))}</td>"
+                            f"<td>{escape(str(trace.get('overlap_ratio', '')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                notice = pdf_recoverability.get("notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
+            findings = document.get(
+                "cross_page_findings",
+                [],
+            )
+
+            if findings:
+                html.append(
+                    "<h4>Dokumentweite Befunde</h4><ul>"
+                )
+
+                for finding in findings:
+                    suffix = (
+                        " (gekuerzt)"
+                        if finding.get("pages_truncated")
+                        else ""
+                    )
+                    html.append(
+                        "<li>"
+                        f"{escape(finding['code'])}: "
+                        f"{escape(finding['title'])} "
+                        "auf Seiten "
+                        f"{escape(str(finding['pages']))}"
+                        f"{suffix}"
+                        "</li>"
+                    )
+
+                html.append("</ul>")
+
+            html.append("<h4>Seiten</h4><ul>")
+
+            for page in document.get("pages", []):
+                recoverability = page.get(
+                    "pdf_recoverability"
+                )
+                recoverability_text = ""
+
+                if recoverability:
+                    recoverability_text = (
+                        ", Recoverability "
+                        f"{escape(str(recoverability['status']))} "
+                        f"{recoverability['fragment_count']} "
+                        "Traces "
+                        f"{escape(str(recoverability.get('trace_count', 0)))}"
+                    )
+
+                html.append(
+                    "<li>"
+                    f"Seite {page['page_number']}: "
+                    f"{escape(page['verdict_label_de'])}, "
+                    f"Status {escape(page['status'])}, "
+                    "Befunde "
+                    f"{escape(str(page['finding_codes']))}, "
+                    f"Warnungen {page['warning_count']}, "
+                    f"Fehler {page['error_count']}"
+                    f"{recoverability_text}"
+                    "</li>"
+                )
+
+                if recoverability and recoverability.get("samples"):
+                    html.append("<ul>")
+
+                    for sample in recoverability.get("samples", []):
+                        html.append(
+                            "<li>"
+                            "Recoverability-Probe: "
+                            f"{escape(str(sample.get('masked_preview')))}; "
+                            "Hash "
+                            f"{escape(str(sample.get('text_sha256')))}; "
+                            "Grund "
+                            f"{escape(str(sample.get('reason')))}"
+                            "</li>"
+                        )
+
+                    html.append("</ul>")
+
+            html.append("</ul></div>")
+
+        html.append("</section>")
+
+    for result in results:
+        name = escape(result["name"])
+
+        html.append(
+            f"<div class='card'><h2>{name}</h2>"
+        )
+
+        html.append(
+            "<p>"
+            f"<span class='badge'>"
+            f"Filter: {len(result['filters'])}"
+            "</span>"
+            f"<span class='badge'>"
+            f"OCR: {len(result['ocr'])}"
+            "</span>"
+            f"<span class='badge'>"
+            f"Regionen: {len(result['regions'])}"
+            "</span>"
+            "</p>"
+        )
+
+        if result.get("best"):
+            best = result["best"]
+
+            html.append(
+                "<h3>Bestes OCR-Ergebnis</h3>"
+            )
+
+            html.append(
+                "<p>"
+                f"Filter: <b>"
+                f"{escape(str(best['filter']))}"
+                "</b> | "
+                f"PSM: <b>{best['psm']}</b> | "
+                f"Score: <b>{best['score']}</b>"
+                "</p>"
+            )
+
+            html.append(
+                "<p>OCR-Textinhalte werden aus "
+                "Datenschutzgruenden nicht im Report angezeigt.</p>"
+            )
+
+        html.append(
+            "<h3>Filterbilder</h3>"
+            "<div class='grid'>"
+        )
+
+        for filter_name in result["filters"]:
+            relative = (
+                "../output/work/"
+                f"{safe_name(result['name'])}/"
+                f"{filter_name}.png"
+            )
+
+            html.append(
+                "<div>"
+                f"<p>{escape(filter_name)}</p>"
+                f"<a href='{relative}'>"
+                f"<img src='{relative}'>"
+                "</a>"
+                "</div>"
+            )
+
+        html.append("</div></div>")
+
+    html.append("</body></html>")
+
+    temporary.write_text(
+        "\n".join(html),
+        encoding="utf-8",
+    )
+
+    os.replace(temporary, output)
+
+    return output

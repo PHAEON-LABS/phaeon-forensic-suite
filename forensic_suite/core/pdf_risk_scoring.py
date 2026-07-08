@@ -162,8 +162,8 @@ def score_pdf_page_structure(
         recoverable_text_fragments = 1
         score += 10
         reasons.append(
-            "Recoverability-Signal: PDF-Textobjekte bleiben "
-            "hinter einem späteren Overlay technisch vorhanden."
+            "Recoverable text was detected because text data "
+            "remains present behind a later visual overlay."
         )
     elif recoverability_status == "possible_recoverable_text":
         recoverable_text_fragments = 1
@@ -276,9 +276,8 @@ def score_pdf_document_structure(
     if recoverable_pages:
         score += min(20, len(recoverable_pages) * 10)
         reasons.append(
-            "Recoverability-Signal: technisch vorhandene "
-            "PDF-Textobjekte hinter späteren Overlays wurden "
-            "auf mindestens einer Seite erkannt."
+            "Recoverable text was detected because text data "
+            "remains present behind a later visual overlay."
         )
 
     if possible_recoverable_pages and not recoverable_pages:

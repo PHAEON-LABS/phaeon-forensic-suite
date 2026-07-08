@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -11,6 +12,7 @@ from forensic_suite.core.document_results import (
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
+MAX_PRESENTATION_GEOMETRY_VALUE = 1_000_000_000.0
 
 PDF_SUMMARY_PAGE_LIST_FIELDS = (
     "selected_pages",
@@ -90,6 +92,8 @@ PDF_RECOVERABILITY_STATUSES = {
     "recovery_not_attempted",
     "recovery_unsupported",
 }
+
+MAX_RECOVERABILITY_TRACES = 10
 
 
 def _safe_document_name(value: str) -> str:
@@ -320,8 +324,91 @@ def _pdf_recoverability_presentation(
                     "character_count": _non_negative_int(
                         page.get("character_count")
                     ),
+                    "trace_count": _non_negative_int(
+                        page.get("trace_count")
+                    ),
                 }
             )
+
+    traces = recoverability.get("traces")
+    presented_traces = []
+
+    if isinstance(traces, list):
+        for trace in traces[:MAX_RECOVERABILITY_TRACES]:
+            if not isinstance(trace, Mapping):
+                continue
+
+            presented: dict[str, Any] = {
+                "page_number": _non_negative_int(
+                    trace.get("page_number")
+                ),
+                "fragment_id": _non_negative_int(
+                    trace.get("fragment_id")
+                ),
+                "overlay_id": _non_negative_int(
+                    trace.get("overlay_id")
+                ),
+                "reason_code": str(
+                    trace.get("reason_code", "")
+                ),
+                "confidence": str(
+                    trace.get("confidence", "medium")
+                ),
+            }
+
+            for key in (
+                "overlap_ratio",
+                "overlap_area",
+            ):
+                try:
+                    number = float(trace.get(key, 0.0))
+                except (TypeError, ValueError, OverflowError):
+                    presented[key] = 0.0
+                    continue
+
+                if (
+                    not math.isfinite(number)
+                    or abs(number) > MAX_PRESENTATION_GEOMETRY_VALUE
+                ):
+                    presented[key] = 0.0
+                    continue
+
+                presented[key] = round(number, 3)
+
+            for key in ("text_bbox", "overlay_bbox"):
+                box = trace.get(key)
+
+                if not isinstance(box, list) or len(box) != 4:
+                    continue
+
+                sanitized_box = []
+
+                for value in box:
+                    try:
+                        number = float(value)
+                    except (
+                        TypeError,
+                        ValueError,
+                        OverflowError,
+                    ):
+                        sanitized_box = []
+                        break
+
+                    if (
+                        not math.isfinite(number)
+                        or abs(number)
+                        > MAX_PRESENTATION_GEOMETRY_VALUE
+                    ):
+                        sanitized_box = []
+                        break
+
+                    sanitized_box.append(round(number, 3))
+
+                if len(sanitized_box) == 4:
+                    presented[key] = sanitized_box
+
+            if presented["page_number"] >= 1:
+                presented_traces.append(presented)
 
     return {
         "schema": str(
@@ -359,6 +446,17 @@ def _pdf_recoverability_presentation(
         ),
         "sample_count": len(safe_samples),
         "samples": safe_samples,
+        "trace_count": _non_negative_int(
+            recoverability.get("trace_count")
+        ),
+        "traces": sorted(
+            presented_traces,
+            key=lambda trace: (
+                trace["page_number"],
+                trace["fragment_id"],
+                trace["overlay_id"],
+            ),
+        ),
         "reason": str(recoverability.get("reason", "")),
         "notice": str(recoverability.get("notice", "")),
         "pages": sorted(
@@ -624,7 +722,8 @@ def format_document_presentation(
             "PDF-Recoverability: "
             f"{pdf_recoverability.get('status')} "
             f"auf Seiten "
-            f"{pdf_recoverability.get('recoverable_pages', [])}"
+            f"{pdf_recoverability.get('recoverable_pages', [])}, "
+            f"Traces {pdf_recoverability.get('trace_count', 0)}"
         )
         notice = pdf_recoverability.get("notice")
 
@@ -671,7 +770,8 @@ def format_document_presentation(
             recoverability_text = (
                 ", PDF-Recoverability "
                 f"{recoverability.get('status')} "
-                f"{recoverability.get('fragment_count')}"
+                f"{recoverability.get('fragment_count')}, "
+                f"Traces {recoverability.get('trace_count', 0)}"
             )
 
         lines.append(

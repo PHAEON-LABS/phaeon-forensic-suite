@@ -203,6 +203,22 @@ def make_pdf_document(
                             "raw_text": RAW_TEXT_SENTINELS[2],
                         }
                     ],
+                    "trace_count": 1,
+                    "traces": [
+                        {
+                            "page_number": 2,
+                            "fragment_id": 1,
+                            "overlay_id": 1,
+                            "text_bbox": [100.0, 697.0, 240.4, 712.0],
+                            "overlay_bbox": [95.0, 688.0, 275.0, 716.0],
+                            "overlap_ratio": 1.0,
+                            "overlap_area": 2106.0,
+                            "reason_code": (
+                                "text_operator_under_later_overlay"
+                            ),
+                            "confidence": "high",
+                        }
+                    ],
                     "reason": (
                         "Textoperatoren bleiben vorhanden."
                     ),
@@ -245,6 +261,8 @@ def make_pdf_document(
                     "character_count": 0,
                     "sample_count": 0,
                     "samples": [],
+                    "trace_count": 0,
+                    "traces": [],
                     "reason": "Keine Überdeckung erkannt.",
                     "notice": (
                         "PDF-Recoverability bewertet nur "
@@ -307,12 +325,14 @@ def make_pdf_document(
                 "possible_pages": [],
                 "fragment_count": 1,
                 "character_count": 27,
+                "trace_count": 1,
                 "pages": [
                     {
                         "page_number": 2,
                         "status": "recoverable_text_confirmed",
                         "fragment_count": 1,
                         "character_count": 27,
+                        "trace_count": 1,
                     },
                     {
                         "page_number": 4,
@@ -321,7 +341,23 @@ def make_pdf_document(
                         ),
                         "fragment_count": 0,
                         "character_count": 0,
+                        "trace_count": 0,
                     },
+                ],
+                "traces": [
+                    {
+                        "page_number": 2,
+                        "fragment_id": 1,
+                        "overlay_id": 1,
+                        "text_bbox": [100.0, 697.0, 240.4, 712.0],
+                        "overlay_bbox": [95.0, 688.0, 275.0, 716.0],
+                        "overlap_ratio": 1.0,
+                        "overlap_area": 2106.0,
+                        "reason_code": (
+                            "text_operator_under_later_overlay"
+                        ),
+                        "confidence": "high",
+                    }
                 ],
                 "notice": (
                     "PDF-Recoverability bewertet nur technisch "
@@ -502,6 +538,32 @@ class ResultPresentationTests(unittest.TestCase):
                             ),
                         }
                     ],
+                    "trace_count": 1,
+                    "traces": [
+                        {
+                            "page_number": 2,
+                            "fragment_id": 1,
+                            "overlay_id": 1,
+                            "reason_code": (
+                                "text_operator_under_later_overlay"
+                            ),
+                            "confidence": "high",
+                            "overlap_ratio": 1.0,
+                            "overlap_area": 2106.0,
+                            "text_bbox": [
+                                100.0,
+                                697.0,
+                                240.4,
+                                712.0,
+                            ],
+                            "overlay_bbox": [
+                                95.0,
+                                688.0,
+                                275.0,
+                                716.0,
+                            ],
+                        }
+                    ],
                     "reason": (
                         "Textoperatoren bleiben vorhanden."
                     ),
@@ -557,6 +619,8 @@ class ResultPresentationTests(unittest.TestCase):
                     "character_count": 0,
                     "sample_count": 0,
                     "samples": [],
+                    "trace_count": 0,
+                    "traces": [],
                     "reason": "Keine Überdeckung erkannt.",
                     "notice": (
                         "PDF-Recoverability bewertet nur "
@@ -585,6 +649,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "possible_pages": [],
                 "fragment_count": 1,
                 "character_count": 27,
+                "trace_count": 1,
                 "sample_count": 0,
                 "samples": [],
                 "reason": "",
@@ -598,6 +663,7 @@ class ResultPresentationTests(unittest.TestCase):
                         "status": "recoverable_text_confirmed",
                         "fragment_count": 1,
                         "character_count": 27,
+                        "trace_count": 1,
                     },
                     {
                         "page_number": 4,
@@ -606,10 +672,80 @@ class ResultPresentationTests(unittest.TestCase):
                         ),
                         "fragment_count": 0,
                         "character_count": 0,
+                        "trace_count": 0,
                     },
+                ],
+                "traces": [
+                    {
+                        "page_number": 2,
+                        "fragment_id": 1,
+                        "overlay_id": 1,
+                        "reason_code": (
+                            "text_operator_under_later_overlay"
+                        ),
+                        "confidence": "high",
+                        "overlap_ratio": 1.0,
+                        "overlap_area": 2106.0,
+                        "text_bbox": [
+                            100.0,
+                            697.0,
+                            240.4,
+                            712.0,
+                        ],
+                        "overlay_bbox": [
+                            95.0,
+                            688.0,
+                            275.0,
+                            716.0,
+                        ],
+                    }
                 ],
             },
         )
+
+    def test_trace_geometry_is_sanitized(self):
+        document = make_pdf_document()
+        page = document.pages[0]
+        page.metadata["pdf_recoverability"]["traces"] = [
+            {
+                "page_number": 2,
+                "fragment_id": 1,
+                "overlay_id": 1,
+                "text_bbox": [
+                    1,
+                    "bad",
+                    3,
+                    4,
+                ],
+                "overlay_bbox": [
+                    95,
+                    688,
+                    275,
+                    716,
+                ],
+                "overlap_ratio": "nan",
+                "overlap_area": 2106,
+                "reason_code": "text_operator_under_later_overlay",
+                "confidence": "high",
+            }
+        ]
+
+        presentation = document_presentation(document)
+        trace = presentation["pages"][0]["pdf_recoverability"][
+            "traces"
+        ][0]
+
+        self.assertNotIn("text_bbox", trace)
+        self.assertEqual(
+            trace["overlay_bbox"],
+            [
+                95.0,
+                688.0,
+                275.0,
+                716.0,
+            ],
+        )
+        self.assertEqual(trace["overlap_ratio"], 0.0)
 
     def test_pdf_risk_and_cross_page_schema_snapshots_are_stable(self):
         presentation = document_presentation(
@@ -842,6 +978,8 @@ class ResultPresentationTests(unittest.TestCase):
             "Textfragment überschneidet",
             content,
         )
+        self.assertIn("text_operator_under_later_overlay", content)
+        self.assertIn("Text-BBox", content)
         for sentinel in (
             *RAW_TEXT_SENTINELS,
             *PRIVATE_PATH_SENTINELS,
@@ -928,6 +1066,18 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(page.status)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(trace.reason_code",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(pageList(trace.text_bbox",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(trace.overlap_ratio)",
             DASHBOARD_HTML,
         )
 
