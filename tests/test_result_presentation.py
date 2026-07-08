@@ -211,6 +211,8 @@ def make_pdf_document(
                             "overlay_id": 1,
                             "text_bbox": [100.0, 697.0, 240.4, 712.0],
                             "overlay_bbox": [95.0, 688.0, 275.0, 716.0],
+                            "page_width": 612.0,
+                            "page_height": 792.0,
                             "overlap_ratio": 1.0,
                             "overlap_area": 2106.0,
                             "reason_code": (
@@ -351,6 +353,8 @@ def make_pdf_document(
                         "overlay_id": 1,
                         "text_bbox": [100.0, 697.0, 240.4, 712.0],
                         "overlay_bbox": [95.0, 688.0, 275.0, 716.0],
+                        "page_width": 612.0,
+                        "page_height": 792.0,
                         "overlap_ratio": 1.0,
                         "overlap_area": 2106.0,
                         "reason_code": (
@@ -562,6 +566,37 @@ class ResultPresentationTests(unittest.TestCase):
                                 275.0,
                                 716.0,
                             ],
+                            "page_width": 612.0,
+                            "page_height": 792.0,
+                        }
+                    ],
+                    "visual_trace_count": 1,
+                    "visual_traces": [
+                        {
+                            "trace_number": 1,
+                            "page_number": 2,
+                            "fragment_id": 1,
+                            "overlay_id": 1,
+                            "reason_code": (
+                                "text_operator_under_later_overlay"
+                            ),
+                            "confidence": "high",
+                            "page_box": {
+                                "width": 1000.0,
+                                "height": 1294.118,
+                            },
+                            "text_rect": {
+                                "x": 163.399,
+                                "y": 130.719,
+                                "width": 229.412,
+                                "height": 24.51,
+                            },
+                            "overlay_rect": {
+                                "x": 155.229,
+                                "y": 124.183,
+                                "width": 294.118,
+                                "height": 45.752,
+                            },
                         }
                     ],
                     "reason": (
@@ -621,6 +656,8 @@ class ResultPresentationTests(unittest.TestCase):
                     "samples": [],
                     "trace_count": 0,
                     "traces": [],
+                    "visual_trace_count": 0,
+                    "visual_traces": [],
                     "reason": "Keine Überdeckung erkannt.",
                     "notice": (
                         "PDF-Recoverability bewertet nur "
@@ -698,6 +735,37 @@ class ResultPresentationTests(unittest.TestCase):
                             275.0,
                             716.0,
                         ],
+                        "page_width": 612.0,
+                        "page_height": 792.0,
+                    }
+                ],
+                "visual_trace_count": 1,
+                "visual_traces": [
+                    {
+                        "trace_number": 1,
+                        "page_number": 2,
+                        "fragment_id": 1,
+                        "overlay_id": 1,
+                        "reason_code": (
+                            "text_operator_under_later_overlay"
+                        ),
+                        "confidence": "high",
+                        "page_box": {
+                            "width": 1000.0,
+                            "height": 1294.118,
+                        },
+                        "text_rect": {
+                            "x": 163.399,
+                            "y": 130.719,
+                            "width": 229.412,
+                            "height": 24.51,
+                        },
+                        "overlay_rect": {
+                            "x": 155.229,
+                            "y": 124.183,
+                            "width": 294.118,
+                            "height": 45.752,
+                        },
                     }
                 ],
             },
@@ -723,6 +791,8 @@ class ResultPresentationTests(unittest.TestCase):
                     275,
                     716,
                 ],
+                "page_width": 612,
+                "page_height": 792,
                 "overlap_ratio": "nan",
                 "overlap_area": 2106,
                 "reason_code": "text_operator_under_later_overlay",
@@ -746,6 +816,41 @@ class ResultPresentationTests(unittest.TestCase):
             ],
         )
         self.assertEqual(trace["overlap_ratio"], 0.0)
+        self.assertEqual(
+            presentation["pages"][0]["pdf_recoverability"][
+                "visual_traces"
+            ],
+            [],
+        )
+
+    def test_visual_recoverability_traces_are_capped(self):
+        document = make_pdf_document()
+        trace = document.metadata["pdf_recoverability"][
+            "traces"
+        ][0]
+        document.metadata["pdf_recoverability"]["traces"] = [
+            {
+                **trace,
+                "fragment_id": index + 1,
+                "overlay_id": index + 1,
+            }
+            for index in range(7)
+        ]
+        document.metadata["pdf_recoverability"]["trace_count"] = 7
+
+        presentation = document_presentation(document)
+        recoverability = presentation["pdf_recoverability"]
+
+        self.assertEqual(recoverability["trace_count"], 7)
+        self.assertEqual(len(recoverability["traces"]), 7)
+        self.assertEqual(recoverability["visual_trace_count"], 5)
+        self.assertEqual(
+            [
+                trace["trace_number"]
+                for trace in recoverability["visual_traces"]
+            ],
+            [1, 2, 3, 4, 5],
+        )
 
     def test_pdf_risk_and_cross_page_schema_snapshots_are_stable(self):
         presentation = document_presentation(
@@ -980,6 +1085,11 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn("text_operator_under_later_overlay", content)
         self.assertIn("Text-BBox", content)
+        self.assertIn("trace-svg", content)
+        self.assertIn("trace-page", content)
+        self.assertIn("trace-text", content)
+        self.assertIn("trace-overlay", content)
+        self.assertIn("viewBox='0 0 1000.0 1294.118'", content)
         for sentinel in (
             *RAW_TEXT_SENTINELS,
             *PRIVATE_PATH_SENTINELS,
@@ -1078,6 +1188,19 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(trace.overlap_ratio)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn("trace-svg", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(trace.reason_code)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(textRect.x",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(overlayRect.width",
             DASHBOARD_HTML,
         )
 

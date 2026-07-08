@@ -250,6 +250,16 @@ class PdfStructureTests(unittest.TestCase):
                 len(traces[0]["overlay_bbox"]),
                 4,
             )
+            self.assertIsInstance(
+                traces[0]["page_width"],
+                float,
+            )
+            self.assertIsInstance(
+                traces[0]["page_height"],
+                float,
+            )
+            self.assertGreater(traces[0]["page_width"], 0.0)
+            self.assertGreater(traces[0]["page_height"], 0.0)
 
     def test_overlay_before_text_is_not_text_under_overlay(self):
         with tempfile.TemporaryDirectory(

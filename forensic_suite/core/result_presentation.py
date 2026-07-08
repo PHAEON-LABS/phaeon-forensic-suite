@@ -13,6 +13,10 @@ from forensic_suite.core.document_results import (
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
 MAX_PRESENTATION_GEOMETRY_VALUE = 1_000_000_000.0
+MAX_RECOVERABILITY_VISUAL_TRACES = 5
+VISUAL_PAGE_WIDTH = 1000.0
+MIN_VISUAL_PAGE_HEIGHT = 200.0
+MAX_VISUAL_PAGE_HEIGHT = 1800.0
 
 PDF_SUMMARY_PAGE_LIST_FIELDS = (
     "selected_pages",
@@ -94,6 +98,140 @@ PDF_RECOVERABILITY_STATUSES = {
 }
 
 MAX_RECOVERABILITY_TRACES = 10
+
+
+def _bounded_float(
+    value: Any,
+    *,
+    default: float = 0.0,
+) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+    if (
+        not math.isfinite(number)
+        or abs(number) > MAX_PRESENTATION_GEOMETRY_VALUE
+    ):
+        return default
+
+    return round(number, 3)
+
+
+def _trace_box(value: Any) -> list[float] | None:
+    if not isinstance(value, list) or len(value) != 4:
+        return None
+
+    box = [
+        _bounded_float(item)
+        for item in value
+    ]
+
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return None
+
+    return box
+
+
+def _clamp(
+    value: float,
+    minimum: float,
+    maximum: float,
+) -> float:
+    return min(max(value, minimum), maximum)
+
+
+def _visual_rect(
+    bbox: list[float],
+    *,
+    page_width: float,
+    page_height: float,
+    visual_height: float,
+) -> dict[str, float] | None:
+    left, bottom, right, top = bbox
+    left = _clamp(left, 0.0, page_width)
+    right = _clamp(right, 0.0, page_width)
+    bottom = _clamp(bottom, 0.0, page_height)
+    top = _clamp(top, 0.0, page_height)
+
+    if right <= left or top <= bottom:
+        return None
+
+    x = left / page_width * VISUAL_PAGE_WIDTH
+    y = (page_height - top) / page_height * visual_height
+    width = (right - left) / page_width * VISUAL_PAGE_WIDTH
+    height = (top - bottom) / page_height * visual_height
+
+    if width <= 0 or height <= 0:
+        return None
+
+    return {
+        "x": round(x, 3),
+        "y": round(y, 3),
+        "width": round(width, 3),
+        "height": round(height, 3),
+    }
+
+
+def _visual_trace(
+    trace: Mapping[str, Any],
+    *,
+    index: int,
+) -> dict[str, Any] | None:
+    text_bbox = _trace_box(trace.get("text_bbox"))
+    overlay_bbox = _trace_box(trace.get("overlay_bbox"))
+
+    if text_bbox is None or overlay_bbox is None:
+        return None
+
+    page_width = _bounded_float(trace.get("page_width"))
+    page_height = _bounded_float(trace.get("page_height"))
+
+    if page_width <= 0:
+        page_width = max(text_bbox[2], overlay_bbox[2], 1.0)
+
+    if page_height <= 0:
+        page_height = max(text_bbox[3], overlay_bbox[3], 1.0)
+
+    if page_width <= 0 or page_height <= 0:
+        return None
+
+    visual_height = _clamp(
+        VISUAL_PAGE_WIDTH * page_height / page_width,
+        MIN_VISUAL_PAGE_HEIGHT,
+        MAX_VISUAL_PAGE_HEIGHT,
+    )
+    text_rect = _visual_rect(
+        text_bbox,
+        page_width=page_width,
+        page_height=page_height,
+        visual_height=visual_height,
+    )
+    overlay_rect = _visual_rect(
+        overlay_bbox,
+        page_width=page_width,
+        page_height=page_height,
+        visual_height=visual_height,
+    )
+
+    if text_rect is None or overlay_rect is None:
+        return None
+
+    return {
+        "trace_number": index,
+        "page_number": _non_negative_int(trace.get("page_number")),
+        "fragment_id": _non_negative_int(trace.get("fragment_id")),
+        "overlay_id": _non_negative_int(trace.get("overlay_id")),
+        "reason_code": str(trace.get("reason_code", "")),
+        "confidence": str(trace.get("confidence", "medium")),
+        "page_box": {
+            "width": round(VISUAL_PAGE_WIDTH, 3),
+            "height": round(visual_height, 3),
+        },
+        "text_rect": text_rect,
+        "overlay_rect": overlay_rect,
+    }
 
 
 def _safe_document_name(value: str) -> str:
@@ -356,24 +494,16 @@ def _pdf_recoverability_presentation(
                 ),
             }
 
-            for key in (
-                "overlap_ratio",
-                "overlap_area",
-            ):
-                try:
-                    number = float(trace.get(key, 0.0))
-                except (TypeError, ValueError, OverflowError):
-                    presented[key] = 0.0
-                    continue
+            for key in ("overlap_ratio", "overlap_area"):
+                presented[key] = _bounded_float(
+                    trace.get(key, 0.0)
+                )
 
-                if (
-                    not math.isfinite(number)
-                    or abs(number) > MAX_PRESENTATION_GEOMETRY_VALUE
-                ):
-                    presented[key] = 0.0
-                    continue
+            for key in ("page_width", "page_height"):
+                value = _bounded_float(trace.get(key))
 
-                presented[key] = round(number, 3)
+                if value > 0:
+                    presented[key] = value
 
             for key in ("text_bbox", "overlay_bbox"):
                 box = trace.get(key)
@@ -409,6 +539,24 @@ def _pdf_recoverability_presentation(
 
             if presented["page_number"] >= 1:
                 presented_traces.append(presented)
+
+    visual_traces = []
+
+    for index, trace in enumerate(
+        sorted(
+            presented_traces,
+            key=lambda item: (
+                item["page_number"],
+                item["fragment_id"],
+                item["overlay_id"],
+            ),
+        )[:MAX_RECOVERABILITY_VISUAL_TRACES],
+        start=1,
+    ):
+        visual = _visual_trace(trace, index=index)
+
+        if visual is not None:
+            visual_traces.append(visual)
 
     return {
         "schema": str(
@@ -457,6 +605,8 @@ def _pdf_recoverability_presentation(
                 trace["overlay_id"],
             ),
         ),
+        "visual_trace_count": len(visual_traces),
+        "visual_traces": visual_traces,
         "reason": str(recoverability.get("reason", "")),
         "notice": str(recoverability.get("notice", "")),
         "pages": sorted(

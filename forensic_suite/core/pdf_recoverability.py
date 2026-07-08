@@ -162,6 +162,12 @@ def _safe_trace(
 
     text_bbox = _safe_bbox(item.get("text_bbox"))
     overlay_bbox = _safe_bbox(item.get("overlay_bbox"))
+    page_width = _finite_trace_number(
+        item.get("page_width")
+    )
+    page_height = _finite_trace_number(
+        item.get("page_height")
+    )
     overlap_ratio = _finite_trace_number(
         item.get("overlap_ratio")
     )
@@ -174,6 +180,12 @@ def _safe_trace(
 
     if overlay_bbox is not None:
         trace["overlay_bbox"] = overlay_bbox
+
+    if page_width is not None and page_width > 0:
+        trace["page_width"] = page_width
+
+    if page_height is not None and page_height > 0:
+        trace["page_height"] = page_height
 
     if overlap_ratio is not None:
         trace["overlap_ratio"] = overlap_ratio

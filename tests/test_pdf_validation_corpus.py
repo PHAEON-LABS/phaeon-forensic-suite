@@ -298,6 +298,14 @@ class PdfValidationCorpusTests(unittest.TestCase):
                 recoverability["traces"][0]["reason_code"],
                 "text_operator_under_later_overlay",
             )
+            self.assertGreater(
+                recoverability["traces"][0]["page_width"],
+                0.0,
+            )
+            self.assertGreater(
+                recoverability["traces"][0]["page_height"],
+                0.0,
+            )
 
         self.assertEqual(
             before["pages"][0]["pdf_recoverability"]["status"],

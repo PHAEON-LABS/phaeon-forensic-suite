@@ -596,6 +596,8 @@ def _pypdf_page_inventory(
                     "page_number": page_number,
                     "fragment_id": text_index,
                     "overlay_id": rectangle_index,
+                    "page_width": round(page_width, 3),
+                    "page_height": round(page_height, 3),
                     "text_bbox": list(fragment["bbox"]),
                     "overlay_bbox": list(rectangle["bbox"]),
                     "overlap_ratio": round(

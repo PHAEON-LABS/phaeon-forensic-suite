@@ -70,6 +70,37 @@ pre {
     padding: 12px;
     border-radius: 8px;
 }
+.trace-grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+.trace-panel {
+    background: #101010;
+    border: 1px solid #444;
+    padding: 10px;
+}
+.trace-svg {
+    width: 100%;
+    max-height: 360px;
+    background: #050505;
+}
+.trace-page {
+    fill: #151515;
+    stroke: #888;
+    stroke-width: 2;
+}
+.trace-text {
+    fill: rgba(76, 175, 255, 0.20);
+    stroke: #4cafef;
+    stroke-width: 3;
+}
+.trace-overlay {
+    fill: rgba(255, 193, 7, 0.20);
+    stroke: #ffc107;
+    stroke-width: 3;
+}
 </style>
 </head>
 <body>
@@ -337,6 +368,51 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         )
 
                     html.append("</table>")
+
+                visual_traces = pdf_recoverability.get(
+                    "visual_traces",
+                    [],
+                )
+
+                if visual_traces:
+                    html.append(
+                        "<div class='trace-grid'>"
+                    )
+
+                    for trace in visual_traces:
+                        page_box = trace.get("page_box", {})
+                        text_rect = trace.get("text_rect", {})
+                        overlay_rect = trace.get("overlay_rect", {})
+                        width = escape(
+                            str(page_box.get("width", 1000))
+                        )
+                        height = escape(
+                            str(page_box.get("height", 1000))
+                        )
+                        html.append(
+                            "<div class='trace-panel'>"
+                            "<p>"
+                            f"Trace {escape(str(trace.get('trace_number')))} "
+                            f"Seite {escape(str(trace.get('page_number')))} | "
+                            f"{escape(str(trace.get('reason_code')))} | "
+                            f"{escape(str(trace.get('confidence')))}"
+                            "</p>"
+                            f"<svg class='trace-svg' viewBox='0 0 {width} {height}' "
+                            "role='img' aria-label='Recoverability trace schematic'>"
+                            f"<rect class='trace-page' x='0' y='0' width='{width}' height='{height}' />"
+                            f"<rect class='trace-text' x='{escape(str(text_rect.get('x', 0)))}' "
+                            f"y='{escape(str(text_rect.get('y', 0)))}' "
+                            f"width='{escape(str(text_rect.get('width', 0)))}' "
+                            f"height='{escape(str(text_rect.get('height', 0)))}' />"
+                            f"<rect class='trace-overlay' x='{escape(str(overlay_rect.get('x', 0)))}' "
+                            f"y='{escape(str(overlay_rect.get('y', 0)))}' "
+                            f"width='{escape(str(overlay_rect.get('width', 0)))}' "
+                            f"height='{escape(str(overlay_rect.get('height', 0)))}' />"
+                            "</svg>"
+                            "</div>"
+                        )
+
+                    html.append("</div>")
 
                 notice = pdf_recoverability.get("notice")
 

@@ -81,6 +81,37 @@ th, td {
     color: #9ca5ad;
     font-size: 0.9rem;
 }
+.trace-grid {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+.trace-panel {
+    background: #11161a;
+    border: 1px solid #343a40;
+    padding: 10px;
+}
+.trace-svg {
+    width: 100%;
+    max-height: 340px;
+    background: #07090b;
+}
+.trace-page {
+    fill: #161b20;
+    stroke: #8a949e;
+    stroke-width: 2;
+}
+.trace-text {
+    fill: rgba(76, 175, 255, 0.20);
+    stroke: #4cafef;
+    stroke-width: 3;
+}
+.trace-overlay {
+    fill: rgba(255, 193, 7, 0.20);
+    stroke: #ffc107;
+    stroke-width: 3;
+}
 </style>
 </head>
 <body>
@@ -543,6 +574,62 @@ function renderPdfRecoverability(recoverability) {
         }
 
         html += "</table>";
+    }
+
+    if (Array.isArray(recoverability.visual_traces)
+            && recoverability.visual_traces.length) {
+        html += "<div class='trace-grid'>";
+
+        for (const trace of recoverability.visual_traces) {
+            const pageBox = trace.page_box || {};
+            const textRect = trace.text_rect || {};
+            const overlayRect = trace.overlay_rect || {};
+            const width = pageBox.width || 1000;
+            const height = pageBox.height || 1000;
+
+            html += "<div class='trace-panel'>"
+                + "<p>Trace "
+                + escapeHtml(trace.trace_number)
+                + " Seite "
+                + escapeHtml(trace.page_number)
+                + " | "
+                + escapeHtml(trace.reason_code)
+                + " | "
+                + escapeHtml(trace.confidence)
+                + "</p>"
+                + "<svg class='trace-svg' viewBox='0 0 "
+                + escapeHtml(width)
+                + " "
+                + escapeHtml(height)
+                + "' role='img' aria-label='Recoverability trace schematic'>"
+                + "<rect class='trace-page' x='0' y='0' width='"
+                + escapeHtml(width)
+                + "' height='"
+                + escapeHtml(height)
+                + "'></rect>"
+                + "<rect class='trace-text' x='"
+                + escapeHtml(textRect.x || 0)
+                + "' y='"
+                + escapeHtml(textRect.y || 0)
+                + "' width='"
+                + escapeHtml(textRect.width || 0)
+                + "' height='"
+                + escapeHtml(textRect.height || 0)
+                + "'></rect>"
+                + "<rect class='trace-overlay' x='"
+                + escapeHtml(overlayRect.x || 0)
+                + "' y='"
+                + escapeHtml(overlayRect.y || 0)
+                + "' width='"
+                + escapeHtml(overlayRect.width || 0)
+                + "' height='"
+                + escapeHtml(overlayRect.height || 0)
+                + "'></rect>"
+                + "</svg>"
+                + "</div>";
+        }
+
+        html += "</div>";
     }
 
     if (recoverability.reason) {
