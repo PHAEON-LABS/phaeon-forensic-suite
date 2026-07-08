@@ -107,6 +107,9 @@ def score_pdf_page_structure(
     warning_count = _non_negative_int(
         structure.get("warning_count")
     )
+    recoverability_status = str(
+        structure.get("recoverability_status", "")
+    )
     score = 0
     reasons: list[str] = []
 
@@ -153,6 +156,23 @@ def score_pdf_page_structure(
             "Aussagekraft."
         )
 
+    recoverable_text_fragments = 0
+
+    if recoverability_status == "recoverable_text_confirmed":
+        recoverable_text_fragments = 1
+        score += 10
+        reasons.append(
+            "Recoverability-Signal: PDF-Textobjekte bleiben "
+            "hinter einem späteren Overlay technisch vorhanden."
+        )
+    elif recoverability_status == "possible_recoverable_text":
+        recoverable_text_fragments = 1
+        score += 5
+        reasons.append(
+            "Recoverability-Signal: mögliche Textüberdeckung "
+            "erfordert Prüfung."
+        )
+
     signals = {
         "text_overlay_overlaps": overlap_count,
         "overlay_candidates": overlay_count,
@@ -160,6 +180,7 @@ def score_pdf_page_structure(
         "annotations": annotation_count,
         "form_xobjects": form_count,
         "warning_count": warning_count,
+        "recoverable_text_fragments": recoverable_text_fragments,
     }
 
     return _risk_payload(
@@ -203,6 +224,28 @@ def score_pdf_document_structure(
         if level in page_levels:
             page_levels[level] += 1
 
+    recoverable_pages = []
+    possible_recoverable_pages = []
+
+    for page in pages:
+        recoverability = page.metadata.get("pdf_recoverability")
+        status = ""
+
+        if isinstance(recoverability, Mapping):
+            status = str(recoverability.get("status", ""))
+        else:
+            structure = page.metadata.get("pdf_structure")
+
+            if isinstance(structure, Mapping):
+                status = str(
+                    structure.get("recoverability_status", "")
+                )
+
+        if status == "recoverable_text_confirmed":
+            recoverable_pages.append(page.page_number)
+        elif status == "possible_recoverable_text":
+            possible_recoverable_pages.append(page.page_number)
+
     if not isinstance(summary, Mapping) and not page_scores:
         return None
 
@@ -224,7 +267,26 @@ def score_pdf_document_structure(
         "page_review_count": page_levels["review"],
         "page_suspicious_count": page_levels["suspicious"],
         "page_unsafe_count": page_levels["unsafe"],
+        "recoverable_text_pages": len(recoverable_pages),
+        "possible_recoverable_text_pages": len(
+            possible_recoverable_pages
+        ),
     }
+
+    if recoverable_pages:
+        score += min(20, len(recoverable_pages) * 10)
+        reasons.append(
+            "Recoverability-Signal: technisch vorhandene "
+            "PDF-Textobjekte hinter späteren Overlays wurden "
+            "auf mindestens einer Seite erkannt."
+        )
+
+    if possible_recoverable_pages and not recoverable_pages:
+        score += 5
+        reasons.append(
+            "Mögliche PDF-Recoverability-Signale erfordern "
+            "Prüfung."
+        )
 
     if isinstance(summary, Mapping):
         text_overlay_pages = _non_negative_int(

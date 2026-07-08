@@ -7,11 +7,17 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from forensic_suite.config import REPORT_DIR
 from forensic_suite.core.document_results import (
+    CrossPageFinding,
     DocumentAnalysisResult,
     EvidenceLevel,
     Finding,
     FindingSeverity,
     PageAnalysisResult,
+)
+from forensic_suite.core.pdf_recoverability import (
+    RECOVERY_CONFIRMED,
+    document_recoverability_summary,
+    sanitized_page_recoverability,
 )
 from forensic_suite.core.pdf_structure_integration import (
     PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS,
@@ -219,9 +225,23 @@ def page_result_from_job_record(
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page
     )
+    pdf_recoverability_summary = None
 
     if pdf_structure_summary is not None:
         metadata["pdf_structure"] = pdf_structure_summary
+        pdf_recoverability_summary = sanitized_page_recoverability(
+            (
+                pdf_structure_page.get("pdf_recoverability")
+                if isinstance(pdf_structure_page, Mapping)
+                else None
+            )
+        )
+
+        if pdf_recoverability_summary is not None:
+            metadata["pdf_recoverability"] = (
+                pdf_recoverability_summary
+            )
+
         pdf_risk = score_pdf_page_structure(
             pdf_structure_summary
         )
@@ -252,6 +272,7 @@ def page_result_from_job_record(
             + pdf_structure_findings(
                 pdf_structure_summary,
                 error_type=pdf_structure_error,
+                recoverability=pdf_recoverability_summary,
             )
         ),
         errors=tuple(errors),
@@ -380,6 +401,15 @@ def build_document_results(
             )
 
         if structure_summary is not None:
+            recoverability_summary = (
+                document_recoverability_summary(pages)
+            )
+
+            if recoverability_summary is not None:
+                document_metadata["pdf_recoverability"] = (
+                    recoverability_summary
+                )
+
             document_metadata[
                 "pdf_structure_document_summary"
             ] = structure_summary
@@ -388,6 +418,59 @@ def build_document_results(
                     summary=structure_summary,
                     pages=pages,
                 )
+            )
+
+        recoverability_findings: tuple[CrossPageFinding, ...] = ()
+        recoverability_summary = document_metadata.get(
+            "pdf_recoverability"
+        )
+
+        if (
+            isinstance(recoverability_summary, Mapping)
+            and recoverability_summary.get("status")
+            == RECOVERY_CONFIRMED
+            and int(
+                recoverability_summary.get(
+                    "recoverable_page_count",
+                    0,
+                )
+            )
+            >= 2
+        ):
+            recoverability_findings = (
+                CrossPageFinding(
+                    code=(
+                        "pdf_multi_page_recoverable_text"
+                    ),
+                    title=(
+                        "Recoverbarer PDF-Text auf mehreren Seiten"
+                    ),
+                    message=(
+                        "Auf mehreren PDF-Seiten bleiben "
+                        "Textoperatoren hinter späteren "
+                        "deckenden Overlays technisch vorhanden. "
+                        "Dies beschreibt Recoverability im "
+                        "PDF-Objektmodell, nicht jede "
+                        "Redaktionsart."
+                    ),
+                    pages=tuple(
+                        recoverability_summary.get(
+                            "recoverable_pages",
+                            [],
+                        )
+                    ),
+                    severity=FindingSeverity.INFO,
+                    evidence=EvidenceLevel.CONFIRMED,
+                    source="pdf_recoverability",
+                    metadata={
+                        "page_count": int(
+                            recoverability_summary.get(
+                                "recoverable_page_count",
+                                0,
+                            )
+                        ),
+                    },
+                ),
             )
 
         documents.append(
@@ -403,6 +486,7 @@ def build_document_results(
                     pdf_structure_cross_page_findings_for_pages(
                         pages
                     )
+                    + recoverability_findings
                     if structure_summary is not None
                     else ()
                 ),

@@ -109,6 +109,32 @@ def pdf_structure_result() -> dict:
                         "geometry_estimated": True,
                     }
                 ],
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "page_number": 1,
+                    "status": "recoverable_text_confirmed",
+                    "fragment_count": 1,
+                    "character_count": 21,
+                    "sample_count": 1,
+                    "samples": [
+                        {
+                            "text_sha256": "a" * 64,
+                            "masked_preview": "SE******************",
+                            "character_count": 21,
+                            "confidence": "high",
+                            "reason": (
+                                "Textfragment überschneidet "
+                                "späteres deckendes "
+                                "Rechteck-Overlay."
+                            ),
+                            "raw_text": "SENSITIVE TEST VALUE",
+                        }
+                    ],
+                    "reason": (
+                        "Textoperatoren bleiben vorhanden."
+                    ),
+                    "notice": "privacy-safe notice",
+                },
                 "warnings": [],
                 "analysis_skipped": False,
                 "extracted_text": "SENSITIVE TEST VALUE",
@@ -131,6 +157,17 @@ def pdf_structure_result() -> dict:
                 "text_overlay_overlap_count": 0,
                 "overlay_candidates": [],
                 "text_overlay_overlaps": [],
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "page_number": 2,
+                    "status": "no_recoverable_content_detected",
+                    "fragment_count": 0,
+                    "character_count": 0,
+                    "sample_count": 0,
+                    "samples": [],
+                    "reason": "Keine Überdeckung erkannt.",
+                    "notice": "privacy-safe notice",
+                },
                 "warnings": [],
                 "analysis_skipped": False,
                 "structure": {
@@ -385,10 +422,27 @@ class DocumentAggregationTests(unittest.TestCase):
             1,
         )
         self.assertEqual(
+            first_page.metadata["pdf_recoverability"]["status"],
+            "recoverable_text_confirmed",
+        )
+        self.assertNotIn(
+            "raw_text",
+            json.dumps(
+                first_page.metadata["pdf_recoverability"],
+                ensure_ascii=False,
+            ),
+        )
+        self.assertEqual(
             second_page.metadata["pdf_structure"][
                 "text_fragment_count"
             ],
             2,
+        )
+        self.assertEqual(
+            documents[0].metadata["pdf_recoverability"][
+                "recoverable_page_count"
+            ],
+            1,
         )
 
     def test_pdf_structure_text_is_not_copied_to_page_json(self):
@@ -416,6 +470,10 @@ class DocumentAggregationTests(unittest.TestCase):
             "SENSITIVE TEST VALUE",
             serialized,
         )
+        self.assertNotIn(
+            "raw_text",
+            serialized,
+        )
 
     def test_pdf_structure_candidates_do_not_escalate_verdict(self):
         record = done_record(
@@ -440,6 +498,10 @@ class DocumentAggregationTests(unittest.TestCase):
 
         self.assertIn(
             "pdf_text_overlay_candidates",
+            codes,
+        )
+        self.assertIn(
+            "pdf_recoverable_text_confirmed",
             codes,
         )
         self.assertNotIn(
@@ -743,6 +805,10 @@ class DocumentAggregationTests(unittest.TestCase):
                     "extracted_text": "SENSITIVE TEST VALUE",
                 }
             ],
+            "pdf_recoverability": {
+                **structure["pages"][0]["pdf_recoverability"],
+                "page_number": 2,
+            },
         }
 
         documents = build_document_results(
@@ -765,6 +831,12 @@ class DocumentAggregationTests(unittest.TestCase):
         self.assertEqual(
             findings[
                 "pdf_repeated_text_overlay_candidates"
+            ].pages,
+            (1, 2),
+        )
+        self.assertEqual(
+            findings[
+                "pdf_multi_page_recoverable_text"
             ].pages,
             (1, 2),
         )

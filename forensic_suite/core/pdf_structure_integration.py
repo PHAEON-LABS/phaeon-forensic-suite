@@ -11,6 +11,11 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.pdf_recoverability import (
+    RECOVERY_CONFIRMED,
+    RECOVERY_POSSIBLE,
+    sanitized_page_recoverability,
+)
 
 
 MAX_SAMPLE_ITEMS = 5
@@ -281,6 +286,16 @@ def sanitized_pdf_page_structure(
         "warning_count": (
             _warning_count(page_structure.get("warnings"))
             + _warning_count(structure.get("warnings"))
+        ),
+        "recoverability_status": str(
+            (
+                page_structure.get("pdf_recoverability")
+                if isinstance(
+                    page_structure.get("pdf_recoverability"),
+                    Mapping,
+                )
+                else {}
+            ).get("status", "")
         ),
         "overlay_candidates_sample": _limited_boxes(
             page_structure.get("overlay_candidates")
@@ -739,6 +754,7 @@ def pdf_structure_findings(
     summary: Mapping[str, Any] | None,
     *,
     error_type: str | None,
+    recoverability: Mapping[str, Any] | None = None,
 ) -> tuple[Finding, ...]:
     if error_type:
         return (
@@ -819,6 +835,57 @@ def pdf_structure_findings(
                 },
             )
         )
+
+    if isinstance(recoverability, Mapping):
+        status = str(recoverability.get("status", ""))
+
+        if status == RECOVERY_CONFIRMED:
+            findings.append(
+                Finding(
+                    code="pdf_recoverable_text_confirmed",
+                    title="PDF-Text hinter Overlay technisch vorhanden",
+                    message=(
+                        "Die PDF-Strukturinventur hat Textoperatoren "
+                        "erkannt, die von späteren deckenden "
+                        "Rechteck-Overlays überlappt werden. Die "
+                        "Anzeige bleibt standardmäßig maskiert."
+                    ),
+                    severity=FindingSeverity.LOW,
+                    evidence=EvidenceLevel.CONFIRMED,
+                    source="pdf_recoverability",
+                    metadata={
+                        "fragment_count": _non_negative_int(
+                            recoverability.get("fragment_count")
+                        ),
+                        "character_count": _non_negative_int(
+                            recoverability.get("character_count")
+                        ),
+                    },
+                )
+            )
+        elif status == RECOVERY_POSSIBLE:
+            findings.append(
+                Finding(
+                    code="pdf_possible_recoverable_text",
+                    title="Möglicherweise recoverbarer PDF-Text",
+                    message=(
+                        "Textoperatoren überschneiden spätere "
+                        "visuelle PDF-Elemente, Phase 1 bestätigt "
+                        "aber keine deckende Overlay-Wirkung."
+                    ),
+                    severity=FindingSeverity.LOW,
+                    evidence=EvidenceLevel.POSSIBLE,
+                    source="pdf_recoverability",
+                    metadata={
+                        "fragment_count": _non_negative_int(
+                            recoverability.get("fragment_count")
+                        ),
+                        "character_count": _non_negative_int(
+                            recoverability.get("character_count")
+                        ),
+                    },
+                )
+            )
 
     if summary["overlay_candidate_count"]:
         findings.append(

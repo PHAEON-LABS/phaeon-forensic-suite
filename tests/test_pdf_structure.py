@@ -18,6 +18,9 @@ from forensic_suite.engines.pdf_structure import (
     analyze_pdf_structure,
     write_pdf_structure_json,
 )
+from forensic_suite.core.pdf_recoverability import (
+    write_recovered_pdf_text,
+)
 
 
 SECRET_TEXT = "SENSITIVE TEST VALUE"
@@ -213,6 +216,16 @@ class PdfStructureTests(unittest.TestCase):
                 result["summary"]["text_overlay_overlaps"],
                 1,
             )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"]["status"],
+                "recoverable_text_confirmed",
+            )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"][
+                    "fragment_count"
+                ],
+                1,
+            )
 
     def test_overlay_before_text_is_not_text_under_overlay(self):
         with tempfile.TemporaryDirectory(
@@ -234,6 +247,10 @@ class PdfStructureTests(unittest.TestCase):
             self.assertEqual(
                 result["summary"]["text_overlay_overlaps"],
                 0,
+            )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"]["status"],
+                "no_recoverable_content_detected",
             )
 
     def test_text_without_overlay_has_no_candidate(self):
@@ -257,6 +274,10 @@ class PdfStructureTests(unittest.TestCase):
                 result["summary"]["overlay_candidates"],
                 0,
             )
+            self.assertEqual(
+                result["pages"][0]["pdf_recoverability"]["status"],
+                "no_recoverable_content_detected",
+            )
 
     def test_extracted_text_is_not_stored(self):
         with tempfile.TemporaryDirectory(
@@ -278,8 +299,76 @@ class PdfStructureTests(unittest.TestCase):
                 SECRET_TEXT,
                 serialized,
             )
+            self.assertNotIn(
+                "raw_text",
+                serialized,
+            )
             self.assertIn(
                 '"extracted_text_stored": false',
+                serialized,
+            )
+            self.assertIn(
+                '"recovered_text_stored": false',
+                serialized,
+            )
+
+    def test_opt_in_export_writes_recovered_text(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-recoverability-"
+        ) as temporary:
+            root = Path(temporary)
+            source = root / "overlay.pdf"
+            target = root / "reports" / "recovered.txt"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            default_payload = json.dumps(
+                analyze_pdf_structure(source),
+                ensure_ascii=False,
+            )
+            written = write_recovered_pdf_text(
+                source,
+                target,
+            )
+
+            self.assertEqual(written, target.resolve())
+            self.assertIn(
+                SECRET_TEXT,
+                written.read_text(encoding="utf-8"),
+            )
+            self.assertNotIn(
+                SECRET_TEXT,
+                default_payload,
+            )
+
+    def test_explicit_raw_capture_is_opt_in(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-recoverability-"
+        ) as temporary:
+            source = Path(temporary) / "overlay.pdf"
+            create_pdf(
+                source,
+                overlay=True,
+                overlay_after_text=True,
+            )
+
+            result = analyze_pdf_structure(
+                source,
+                include_recovered_text=True,
+            )
+
+            serialized = json.dumps(
+                result,
+                ensure_ascii=False,
+            )
+
+            self.assertIn(SECRET_TEXT, serialized)
+            self.assertIn('"raw_text"', serialized)
+            self.assertIn(
+                '"recovered_text_stored": true',
                 serialized,
             )
 

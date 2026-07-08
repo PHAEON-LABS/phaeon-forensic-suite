@@ -42,6 +42,7 @@ UNKNOWN_METADATA_KEYS = (
     "source_path",
     "extracted_text",
     "ocr_text",
+    "raw_text",
 )
 
 
@@ -181,6 +182,35 @@ def make_pdf_document(
                         "not proof of manipulation"
                     ),
                 },
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "page_number": 2,
+                    "status": "recoverable_text_confirmed",
+                    "fragment_count": 1,
+                    "character_count": 27,
+                    "sample_count": 1,
+                    "samples": [
+                        {
+                            "text_sha256": "b" * 64,
+                            "masked_preview": "SY*************************",
+                            "character_count": 27,
+                            "confidence": "high",
+                            "reason": (
+                                "Textfragment überschneidet "
+                                "späteres deckendes "
+                                "Rechteck-Overlay."
+                            ),
+                            "raw_text": RAW_TEXT_SENTINELS[2],
+                        }
+                    ],
+                    "reason": (
+                        "Textoperatoren bleiben vorhanden."
+                    ),
+                    "notice": (
+                        "PDF-Recoverability bewertet nur "
+                        "technisch vorhandene PDF-Textobjekte."
+                    ),
+                },
             },
         ),
         PageAnalysisResult(
@@ -204,6 +234,22 @@ def make_pdf_document(
                     "form_xobject_count": 0,
                     "transparency_state_count": 0,
                     "warning_count": 0,
+                },
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "page_number": 4,
+                    "status": (
+                        "no_recoverable_content_detected"
+                    ),
+                    "fragment_count": 0,
+                    "character_count": 0,
+                    "sample_count": 0,
+                    "samples": [],
+                    "reason": "Keine Überdeckung erkannt.",
+                    "notice": (
+                        "PDF-Recoverability bewertet nur "
+                        "technisch vorhandene PDF-Textobjekte."
+                    ),
                 },
             },
         ),
@@ -251,6 +297,37 @@ def make_pdf_document(
                     }
                 ],
             },
+            "pdf_recoverability": {
+                "schema": "pdf_recoverability_document_v1",
+                "status": "recoverable_text_confirmed",
+                "page_count": 2,
+                "recoverable_page_count": 1,
+                "possible_page_count": 0,
+                "recoverable_pages": [2],
+                "possible_pages": [],
+                "fragment_count": 1,
+                "character_count": 27,
+                "pages": [
+                    {
+                        "page_number": 2,
+                        "status": "recoverable_text_confirmed",
+                        "fragment_count": 1,
+                        "character_count": 27,
+                    },
+                    {
+                        "page_number": 4,
+                        "status": (
+                            "no_recoverable_content_detected"
+                        ),
+                        "fragment_count": 0,
+                        "character_count": 0,
+                    },
+                ],
+                "notice": (
+                    "PDF-Recoverability bewertet nur technisch "
+                    "vorhandene PDF-Textobjekte."
+                ),
+            },
             "unknown_secret": LEAK_SENTINEL,
         },
     )
@@ -296,6 +373,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "missing_pages",
                 "error_pages",
                 "pdf_structure",
+                "pdf_recoverability",
                 "pdf_structure_risk",
                 "pdf_candidate_notice",
                 "cross_page_findings",
@@ -397,6 +475,42 @@ class ResultPresentationTests(unittest.TestCase):
                     ),
                     "pages": [],
                 },
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "status": "recoverable_text_confirmed",
+                    "page_number": 2,
+                    "page_count": 0,
+                    "recoverable_page_count": 0,
+                    "possible_page_count": 0,
+                    "recoverable_pages": [],
+                    "possible_pages": [],
+                    "fragment_count": 1,
+                    "character_count": 27,
+                    "sample_count": 1,
+                    "samples": [
+                        {
+                            "text_sha256": "b" * 64,
+                            "masked_preview": (
+                                "SY*************************"
+                            ),
+                            "character_count": 27,
+                            "confidence": "high",
+                            "reason": (
+                                "Textfragment überschneidet "
+                                "späteres deckendes "
+                                "Rechteck-Overlay."
+                            ),
+                        }
+                    ],
+                    "reason": (
+                        "Textoperatoren bleiben vorhanden."
+                    ),
+                    "notice": (
+                        "PDF-Recoverability bewertet nur "
+                        "technisch vorhandene PDF-Textobjekte."
+                    ),
+                    "pages": [],
+                },
             },
         )
 
@@ -428,6 +542,72 @@ class ResultPresentationTests(unittest.TestCase):
                     "warning_count": 0,
                 },
                 "pdf_structure_risk": None,
+                "pdf_recoverability": {
+                    "schema": "pdf_recoverability_page_v1",
+                    "status": (
+                        "no_recoverable_content_detected"
+                    ),
+                    "page_number": 4,
+                    "page_count": 0,
+                    "recoverable_page_count": 0,
+                    "possible_page_count": 0,
+                    "recoverable_pages": [],
+                    "possible_pages": [],
+                    "fragment_count": 0,
+                    "character_count": 0,
+                    "sample_count": 0,
+                    "samples": [],
+                    "reason": "Keine Überdeckung erkannt.",
+                    "notice": (
+                        "PDF-Recoverability bewertet nur "
+                        "technisch vorhandene PDF-Textobjekte."
+                    ),
+                    "pages": [],
+                },
+            },
+        )
+
+    def test_pdf_recoverability_schema_snapshot_is_stable(self):
+        presentation = document_presentation(
+            make_pdf_document()
+        )
+
+        self.assertEqual(
+            presentation["pdf_recoverability"],
+            {
+                "schema": "pdf_recoverability_document_v1",
+                "status": "recoverable_text_confirmed",
+                "page_number": 0,
+                "page_count": 2,
+                "recoverable_page_count": 1,
+                "possible_page_count": 0,
+                "recoverable_pages": [2],
+                "possible_pages": [],
+                "fragment_count": 1,
+                "character_count": 27,
+                "sample_count": 0,
+                "samples": [],
+                "reason": "",
+                "notice": (
+                    "PDF-Recoverability bewertet nur technisch "
+                    "vorhandene PDF-Textobjekte."
+                ),
+                "pages": [
+                    {
+                        "page_number": 2,
+                        "status": "recoverable_text_confirmed",
+                        "fragment_count": 1,
+                        "character_count": 27,
+                    },
+                    {
+                        "page_number": 4,
+                        "status": (
+                            "no_recoverable_content_detected"
+                        ),
+                        "fragment_count": 0,
+                        "character_count": 0,
+                    },
+                ],
             },
         )
 
@@ -720,6 +900,15 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertIn("renderPdfRisk", DASHBOARD_HTML)
         self.assertIn(
             "escapeHtml(risk.certainty_notice)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(recoverability.status)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(sample.masked_preview)",
             DASHBOARD_HTML,
         )
 

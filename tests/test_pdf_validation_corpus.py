@@ -51,6 +51,10 @@ class PdfValidationCorpusTests(unittest.TestCase):
                 "expected_summary",
                 item,
             )
+            self.assertIn(
+                "expected_recoverability",
+                item,
+            )
 
     def test_default_location_is_safe_generated_fixture_path(self):
         self.assertEqual(
@@ -128,11 +132,23 @@ class PdfValidationCorpusTests(unittest.TestCase):
             ]["text_overlay_overlaps"],
             1,
         )
+        self.assertEqual(
+            by_name["black_overlay_redaction"][
+                "observed_recoverability"
+            ]["status"],
+            "recoverable_text_confirmed",
+        )
         self.assertGreaterEqual(
             by_name["white_overlay_redaction"][
                 "observed_summary"
             ]["text_overlay_overlaps"],
             1,
+        )
+        self.assertEqual(
+            by_name["white_overlay_redaction"][
+                "observed_recoverability"
+            ]["status"],
+            "recoverable_text_confirmed",
         )
         self.assertEqual(
             by_name["rectangle_before_text"][
@@ -141,10 +157,22 @@ class PdfValidationCorpusTests(unittest.TestCase):
             0,
         )
         self.assertEqual(
+            by_name["rectangle_before_text"][
+                "observed_recoverability"
+            ]["status"],
+            "no_recoverable_content_detected",
+        )
+        self.assertEqual(
             by_name["transparent_rectangle"][
                 "observed_summary"
             ]["overlay_candidates"],
             0,
+        )
+        self.assertEqual(
+            by_name["transparent_rectangle"][
+                "observed_recoverability"
+            ]["status"],
+            "possible_recoverable_text",
         )
         self.assertGreaterEqual(
             by_name["alpha_blending"]["observed_summary"][
@@ -169,6 +197,15 @@ class PdfValidationCorpusTests(unittest.TestCase):
                 "observed_pages"
             ],
             3,
+        )
+        self.assertEqual(
+            by_name["multi_page_repeated_overlay"][
+                "observed_recoverability"
+            ],
+            {
+                "status": "recoverable_text_confirmed",
+                "fragment_count": 3,
+            },
         )
         self.assertGreaterEqual(
             by_name["rotated_text_overlay"][

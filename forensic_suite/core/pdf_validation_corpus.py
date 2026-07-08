@@ -51,6 +51,7 @@ class CorpusCase:
     builder: Callable[[Path], None]
     expected_summary: Mapping[str, int]
     minimum_summary: Mapping[str, int]
+    expected_recoverability: Mapping[str, int | str]
     expected_pages: int = 1
 
 
@@ -360,6 +361,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
         },
     ),
     CorpusCase(
@@ -371,6 +377,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
         },
     ),
     CorpusCase(
@@ -384,6 +395,10 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "overlay_candidates": 1,
         },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
     ),
     CorpusCase(
         name="rectangle_after_text",
@@ -394,6 +409,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
         },
     ),
     CorpusCase(
@@ -407,6 +427,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         minimum_summary={
             "text_fragments": 1,
             "transparency_states": 1,
+            "possible_recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "possible_recoverable_text",
+            "fragment_count": 1,
         },
     ),
     CorpusCase(
@@ -419,6 +444,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
             "transparency_states": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
         },
     ),
     CorpusCase(
@@ -430,6 +460,10 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "form_xobjects": 1,
         },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
     ),
     CorpusCase(
         name="square_annotation",
@@ -439,6 +473,10 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         minimum_summary={
             "text_fragments": 1,
             "annotations": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
         },
     ),
     CorpusCase(
@@ -450,6 +488,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 3,
             "overlay_candidates": 3,
             "text_overlay_overlaps": 3,
+            "recoverable_text_fragments": 3,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 3,
         },
         expected_pages=3,
     ),
@@ -462,6 +505,11 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
         },
     ),
 )
@@ -475,6 +523,9 @@ def expected_case_metadata() -> list[dict[str, object]]:
             "expected_pages": case.expected_pages,
             "expected_summary": dict(case.expected_summary),
             "minimum_summary": dict(case.minimum_summary),
+            "expected_recoverability": dict(
+                case.expected_recoverability
+            ),
         }
         for case in CORPUS_CASES
     ]
@@ -508,6 +559,9 @@ def generate_corpus(
                 "minimum_summary": dict(
                     case.minimum_summary
                 ),
+                "expected_recoverability": dict(
+                    case.expected_recoverability
+                ),
             }
         )
 
@@ -520,6 +574,8 @@ def _check_result(
     summary: Mapping[str, int],
     expected_summary: Mapping[str, int],
     minimum_summary: Mapping[str, int],
+    expected_recoverability: Mapping[str, int | str],
+    observed_recoverability: Mapping[str, int | str],
     page_count: int,
 ) -> list[str]:
     failures = []
@@ -549,7 +605,73 @@ def _check_result(
                 f"{key} expected >= {minimum}, got {actual}"
             )
 
+    for key, expected in sorted(
+        expected_recoverability.items()
+    ):
+        actual = observed_recoverability.get(key)
+
+        if actual != expected:
+            failures.append(
+                f"recoverability {key} expected {expected}, got {actual}"
+            )
+
     return failures
+
+
+def _case_recoverability(
+    result: Mapping[str, object],
+) -> dict[str, int | str]:
+    pages = result.get("pages")
+
+    if not isinstance(pages, list):
+        return {
+            "status": "recovery_not_attempted",
+            "fragment_count": 0,
+        }
+
+    statuses = []
+    fragment_count = 0
+
+    for page in pages:
+        if not isinstance(page, Mapping):
+            continue
+
+        recoverability = page.get("pdf_recoverability")
+
+        if not isinstance(recoverability, Mapping):
+            continue
+
+        status = str(
+            recoverability.get(
+                "status",
+                "recovery_unsupported",
+            )
+        )
+        statuses.append(status)
+
+        if status in {
+            "recoverable_text_confirmed",
+            "possible_recoverable_text",
+        }:
+            fragment_count += int(
+                recoverability.get("fragment_count", 0)
+            )
+
+    if "recoverable_text_confirmed" in statuses:
+        status = "recoverable_text_confirmed"
+    elif "possible_recoverable_text" in statuses:
+        status = "possible_recoverable_text"
+    elif "recovery_not_attempted" in statuses:
+        status = "recovery_not_attempted"
+    elif "recovery_unsupported" in statuses:
+        status = "recovery_unsupported"
+    else:
+        status = "no_recoverable_content_detected"
+
+    return {
+        "status": status,
+        "fragment_count": fragment_count,
+    }
 
 
 def run_validation_corpus(
@@ -576,11 +698,14 @@ def run_validation_corpus(
             key: int(value)
             for key, value in result["summary"].items()
         }
+        observed_recoverability = _case_recoverability(result)
         failures = _check_result(
             expected_pages=case.expected_pages,
             summary=summary,
             expected_summary=case.expected_summary,
             minimum_summary=case.minimum_summary,
+            expected_recoverability=case.expected_recoverability,
+            observed_recoverability=observed_recoverability,
             page_count=int(result["page_count"]),
         )
         cases.append(
@@ -598,7 +723,11 @@ def run_validation_corpus(
                 "minimum_summary": dict(
                     case.minimum_summary
                 ),
+                "expected_recoverability": dict(
+                    case.expected_recoverability
+                ),
                 "observed_summary": summary,
+                "observed_recoverability": observed_recoverability,
                 "status": "ok" if not failures else "fail",
                 "failures": failures,
             }
@@ -708,6 +837,22 @@ def _format_text_report(
                     "Expected minimum: "
                     + json.dumps(
                         item["minimum_summary"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Observed recoverability: "
+                    + json.dumps(
+                        item["observed_recoverability"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Expected recoverability: "
+                    + json.dumps(
+                        item["expected_recoverability"],
                         ensure_ascii=False,
                         sort_keys=True,
                     )

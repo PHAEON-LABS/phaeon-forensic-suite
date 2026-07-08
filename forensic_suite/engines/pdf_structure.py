@@ -10,6 +10,10 @@ from typing import Any
 import pikepdf
 from pypdf import PdfReader
 
+from forensic_suite.core.pdf_recoverability import (
+    page_recoverability_payload,
+)
+
 
 MAX_PDF_FILE_BYTES = 256 * 1024 * 1024
 MAX_PDF_PAGES = 1000
@@ -283,6 +287,7 @@ def _pypdf_page_inventory(
     page: Any,
     *,
     page_number: int,
+    include_recovered_text: bool = False,
 ) -> dict[str, Any]:
     media_box = page.mediabox
     page_width = float(media_box.width)
@@ -310,6 +315,11 @@ def _pypdf_page_inventory(
             "text_overlay_overlap_count": 0,
             "overlay_candidates": [],
             "text_overlay_overlaps": [],
+            "pdf_recoverability": page_recoverability_payload(
+                page_number=page_number,
+                analysis_skipped=True,
+                text_fragment_count=0,
+            ),
             "warnings": [
                 "Dekodierter Content-Stream überschreitet "
                 "die Analysegrenze."
@@ -499,6 +509,7 @@ def _pypdf_page_inventory(
                     3,
                 ),
                 "font_name": font_name,
+                "_text": stripped,
             }
         )
 
@@ -520,8 +531,12 @@ def _pypdf_page_inventory(
     ]
     overlaps: list[dict[str, Any]] = []
 
+    all_later_rectangle_overlaps: list[dict[str, Any]] = []
+    confirmed_fragments_by_index: dict[int, dict[str, Any]] = {}
+    possible_fragments_by_index: dict[int, dict[str, Any]] = {}
+
     for rectangle_index, rectangle in enumerate(
-        overlay_candidates,
+        rectangles,
         start=1,
     ):
         rectangle_box = tuple(
@@ -557,18 +572,80 @@ def _pypdf_page_inventory(
                 )
                 or overlap_ratio >= 0.35
             ):
-                overlaps.append(
-                    {
-                        "rectangle_index": rectangle_index,
-                        "text_fragment_index": text_index,
-                        "overlap_ratio": round(
-                            overlap_ratio,
-                            4,
-                        ),
-                        "rectangle_painted_after_text": True,
-                        "geometry_estimated": True,
-                    }
-                )
+                overlap = {
+                    "rectangle_index": rectangle_index,
+                    "text_fragment_index": text_index,
+                    "overlap_ratio": round(
+                        overlap_ratio,
+                        4,
+                    ),
+                    "rectangle_painted_after_text": True,
+                    "geometry_estimated": True,
+                    "overlay_candidate": bool(
+                        rectangle["overlay_candidate"]
+                    ),
+                    "fill_alpha": rectangle.get(
+                        "fill_alpha",
+                        1.0,
+                    ),
+                }
+                all_later_rectangle_overlaps.append(overlap)
+
+                if rectangle["overlay_candidate"]:
+                    overlaps.append(
+                        {
+                            key: value
+                            for key, value in overlap.items()
+                            if key
+                            not in {
+                                "overlay_candidate",
+                                "fill_alpha",
+                            }
+                        }
+                    )
+                    confirmed_fragments_by_index.setdefault(
+                        text_index,
+                        {
+                            "text": str(
+                                fragment.get("_text", "")
+                            ),
+                            "character_count": int(
+                                fragment.get("characters", 0)
+                            ),
+                            "confidence": "high",
+                            "reason": (
+                                "Textfragment überschneidet "
+                                "späteres deckendes "
+                                "Rechteck-Overlay."
+                            ),
+                        },
+                    )
+                else:
+                    possible_fragments_by_index.setdefault(
+                        text_index,
+                        {
+                            "text": str(
+                                fragment.get("_text", "")
+                            ),
+                            "character_count": int(
+                                fragment.get("characters", 0)
+                            ),
+                            "confidence": "medium",
+                            "reason": (
+                                "Textfragment überschneidet "
+                                "ein späteres Rechteck, das "
+                                "Phase 1 nicht als deckendes "
+                                "Overlay bestätigt."
+                            ),
+                        },
+                    )
+
+    if confirmed_fragments_by_index:
+        possible_fragments = []
+    else:
+        possible_fragments = list(
+            possible_fragments_by_index.values()
+        )
 
     if len(text_fragments) >= MAX_TEXT_FRAGMENTS:
         warnings.append(
@@ -578,6 +655,38 @@ def _pypdf_page_inventory(
     if len(rectangles) >= MAX_RECTANGLES:
         warnings.append(
             "Maximale Zahl an Rechtecken erreicht."
+        )
+
+    recoverability = page_recoverability_payload(
+        page_number=page_number,
+        analysis_skipped=False,
+        text_fragment_count=len(text_fragments),
+        confirmed_fragments=list(
+            confirmed_fragments_by_index.values()
+        ),
+        possible_fragments=possible_fragments,
+        include_raw_text=include_recovered_text,
+    )
+
+    for overlap in all_later_rectangle_overlaps:
+        if not include_recovered_text:
+            continue
+
+        fragment_index = int(
+            overlap.get("text_fragment_index", 0)
+        )
+
+        if 1 <= fragment_index <= len(text_fragments):
+            overlap["text"] = str(
+                text_fragments[fragment_index - 1].get(
+                    "_text",
+                    "",
+                )
+            )
+
+    if include_recovered_text:
+        recoverability["raw_overlap_debug"] = (
+            all_later_rectangle_overlaps
         )
 
     return {
@@ -599,6 +708,7 @@ def _pypdf_page_inventory(
         "text_overlay_overlap_count": len(overlaps),
         "overlay_candidates": overlay_candidates,
         "text_overlay_overlaps": overlaps,
+        "pdf_recoverability": recoverability,
         "warnings": warnings,
         "analysis_skipped": False,
     }
@@ -759,6 +869,8 @@ def _pikepdf_page_inventory(
 
 def analyze_pdf_structure(
     path: Path,
+    *,
+    include_recovered_text: bool = False,
 ) -> dict[str, Any]:
     source = path.expanduser().resolve()
 
@@ -803,6 +915,7 @@ def analyze_pdf_structure(
             _pypdf_page_inventory(
                 page,
                 page_number=index,
+                include_recovered_text=include_recovered_text,
             )
             for index, page in enumerate(
                 reader.pages,
@@ -866,6 +979,9 @@ def analyze_pdf_structure(
         "privacy": {
             "extracted_text_stored": False,
             "text_geometry_is_estimated": True,
+            "recovered_text_stored": bool(
+                include_recovered_text
+            ),
         },
         "limits": {
             "max_file_bytes": MAX_PDF_FILE_BYTES,
@@ -886,6 +1002,36 @@ def analyze_pdf_structure(
             "text_overlay_overlaps": sum(
                 page["text_overlay_overlap_count"]
                 for page in pages
+            ),
+            "recoverable_text_fragments": sum(
+                page.get(
+                    "pdf_recoverability",
+                    {},
+                ).get(
+                    "fragment_count",
+                    0,
+                )
+                for page in pages
+                if page.get(
+                    "pdf_recoverability",
+                    {},
+                ).get("status")
+                == "recoverable_text_confirmed"
+            ),
+            "possible_recoverable_text_fragments": sum(
+                page.get(
+                    "pdf_recoverability",
+                    {},
+                ).get(
+                    "fragment_count",
+                    0,
+                )
+                for page in pages
+                if page.get(
+                    "pdf_recoverability",
+                    {},
+                ).get("status")
+                == "possible_recoverable_text"
             ),
             "annotations": sum(
                 page.get(

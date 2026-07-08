@@ -442,6 +442,53 @@ function renderPdfRisk(risk) {
     return html;
 }
 
+function renderPdfRecoverability(recoverability) {
+    if (!recoverability) {
+        return "";
+    }
+
+    let html = "<h4>PDF-Recoverability</h4>"
+        + "<p><b>"
+        + escapeHtml(recoverability.status)
+        + "</b> | Fragmente "
+        + escapeHtml(recoverability.fragment_count || 0)
+        + " | Zeichen "
+        + escapeHtml(recoverability.character_count || 0)
+        + "</p>";
+
+    if (Array.isArray(recoverability.recoverable_pages)
+            && recoverability.recoverable_pages.length) {
+        html += "<p>Bestätigte Seiten: "
+            + escapeHtml(pageList(recoverability.recoverable_pages))
+            + "</p>";
+    }
+
+    if (Array.isArray(recoverability.samples)
+            && recoverability.samples.length) {
+        html += "<ul>";
+
+        for (const sample of recoverability.samples) {
+            html += "<li>"
+                + escapeHtml(sample.masked_preview)
+                + " | "
+                + escapeHtml(sample.character_count)
+                + " Zeichen | "
+                + escapeHtml(sample.confidence)
+                + "</li>";
+        }
+
+        html += "</ul>";
+    }
+
+    if (recoverability.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(recoverability.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -479,7 +526,8 @@ function renderPages(pages) {
 
     let html = "<h4>Seiten</h4><table>"
         + "<tr><th>Seite</th><th>Urteil</th>"
-        + "<th>Status</th><th>PDF-Risiko</th><th>Befunde</th>"
+        + "<th>Status</th><th>PDF-Risiko</th>"
+        + "<th>Recoverability</th><th>Befunde</th>"
         + "<th>Warnungen</th><th>Fehler</th></tr>";
 
     for (const page of pages) {
@@ -489,12 +537,19 @@ function renderPages(pages) {
                 + " "
                 + String(risk.score || 0)
             : "keine";
+        const recovery = page.pdf_recoverability;
+        const recoveryText = recovery
+            ? String(recovery.status || "recovery_unsupported")
+                + " "
+                + String(recovery.fragment_count || 0)
+            : "keine";
 
         html += "<tr>"
             + "<td>" + escapeHtml(page.page_number) + "</td>"
             + "<td>" + escapeHtml(page.verdict_label_de) + "</td>"
             + "<td>" + escapeHtml(page.status) + "</td>"
             + "<td>" + escapeHtml(riskText) + "</td>"
+            + "<td>" + escapeHtml(recoveryText) + "</td>"
             + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
             + "<td>" + escapeHtml(page.warning_count) + "</td>"
             + "<td>" + escapeHtml(page.error_count) + "</td>"
@@ -536,6 +591,9 @@ async function refreshDocumentResults() {
                 + "</p>"
                 + renderPdfStructure(documentResult.pdf_structure)
                 + renderPdfRisk(documentResult.pdf_structure_risk)
+                + renderPdfRecoverability(
+                    documentResult.pdf_recoverability
+                )
                 + "<p class='small'>"
                 + escapeHtml(documentResult.pdf_candidate_notice || "")
                 + "</p>"

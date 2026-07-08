@@ -78,7 +78,18 @@ PDF_RISK_FIELDS = (
     "form_xobjects",
     "warning_count",
     "analysis_skipped",
+    "recoverable_text_fragments",
+    "recoverable_text_pages",
+    "possible_recoverable_text_pages",
 )
+
+PDF_RECOVERABILITY_STATUSES = {
+    "no_recoverable_content_detected",
+    "possible_recoverable_text",
+    "recoverable_text_confirmed",
+    "recovery_not_attempted",
+    "recovery_unsupported",
+}
 
 
 def _safe_document_name(value: str) -> str:
@@ -239,6 +250,128 @@ def _page_pdf_structure(
     return structure
 
 
+def _pdf_recoverability_presentation(
+    recoverability: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(recoverability, Mapping):
+        return None
+
+    status = str(
+        recoverability.get(
+            "status",
+            "recovery_unsupported",
+        )
+    )
+
+    if status not in PDF_RECOVERABILITY_STATUSES:
+        status = "recovery_unsupported"
+
+    samples = recoverability.get("samples")
+
+    if not isinstance(samples, list):
+        samples = []
+
+    safe_samples = []
+
+    for sample in samples[:5]:
+        if not isinstance(sample, Mapping):
+            continue
+
+        safe_samples.append(
+            {
+                "text_sha256": str(
+                    sample.get("text_sha256", "")
+                ),
+                "masked_preview": str(
+                    sample.get("masked_preview", "")
+                ),
+                "character_count": _non_negative_int(
+                    sample.get("character_count")
+                ),
+                "confidence": str(
+                    sample.get("confidence", "medium")
+                ),
+                "reason": str(sample.get("reason", "")),
+            }
+        )
+
+    pages = recoverability.get("pages")
+    presented_pages = []
+
+    if isinstance(pages, list):
+        for page in pages:
+            if not isinstance(page, Mapping):
+                continue
+
+            page_status = str(page.get("status", ""))
+
+            if page_status not in PDF_RECOVERABILITY_STATUSES:
+                page_status = "recovery_unsupported"
+
+            presented_pages.append(
+                {
+                    "page_number": _non_negative_int(
+                        page.get("page_number")
+                    ),
+                    "status": page_status,
+                    "fragment_count": _non_negative_int(
+                        page.get("fragment_count")
+                    ),
+                    "character_count": _non_negative_int(
+                        page.get("character_count")
+                    ),
+                }
+            )
+
+    return {
+        "schema": str(
+            recoverability.get(
+                "schema",
+                "pdf_recoverability_page_v1",
+            )
+        ),
+        "status": status,
+        "page_number": _non_negative_int(
+            recoverability.get("page_number")
+        ),
+        "page_count": _non_negative_int(
+            recoverability.get("page_count")
+        ),
+        "recoverable_page_count": _non_negative_int(
+            recoverability.get("recoverable_page_count")
+        ),
+        "possible_page_count": _non_negative_int(
+            recoverability.get("possible_page_count")
+        ),
+        "recoverable_pages": _summary_pages(
+            recoverability,
+            "recoverable_pages",
+        ),
+        "possible_pages": _summary_pages(
+            recoverability,
+            "possible_pages",
+        ),
+        "fragment_count": _non_negative_int(
+            recoverability.get("fragment_count")
+        ),
+        "character_count": _non_negative_int(
+            recoverability.get("character_count")
+        ),
+        "sample_count": len(safe_samples),
+        "samples": safe_samples,
+        "reason": str(recoverability.get("reason", "")),
+        "notice": str(recoverability.get("notice", "")),
+        "pages": sorted(
+            [
+                page
+                for page in presented_pages
+                if page["page_number"] >= 1
+            ],
+            key=lambda page: page["page_number"],
+        ),
+    }
+
+
 def _pdf_risk_presentation(
     risk: Any,
 ) -> dict[str, Any] | None:
@@ -331,6 +464,9 @@ def _page_presentation(
         "warning_count": len(page.warnings),
         "error_count": len(page.errors),
         "pdf_structure": _page_pdf_structure(page),
+        "pdf_recoverability": _pdf_recoverability_presentation(
+            page.metadata.get("pdf_recoverability")
+        ),
         "pdf_structure_risk": _pdf_risk_presentation(
             page.metadata.get("pdf_structure_risk")
         ),
@@ -366,6 +502,9 @@ def document_presentation(
         "missing_pages": list(document.missing_pages),
         "error_pages": error_pages,
         "pdf_structure": pdf_summary,
+        "pdf_recoverability": _pdf_recoverability_presentation(
+            document.metadata.get("pdf_recoverability")
+        ),
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
         ),
@@ -478,6 +617,20 @@ def format_document_presentation(
         if certainty_notice:
             lines.append(str(certainty_notice))
 
+    pdf_recoverability = presentation.get("pdf_recoverability")
+
+    if isinstance(pdf_recoverability, Mapping):
+        lines.append(
+            "PDF-Recoverability: "
+            f"{pdf_recoverability.get('status')} "
+            f"auf Seiten "
+            f"{pdf_recoverability.get('recoverable_pages', [])}"
+        )
+        notice = pdf_recoverability.get("notice")
+
+        if notice:
+            lines.append(str(notice))
+
     findings = presentation.get("cross_page_findings") or []
 
     if findings:
@@ -511,6 +664,16 @@ def format_document_presentation(
                 f"{risk.get('score')}"
             )
 
+        recoverability = page.get("pdf_recoverability")
+        recoverability_text = ""
+
+        if isinstance(recoverability, Mapping):
+            recoverability_text = (
+                ", PDF-Recoverability "
+                f"{recoverability.get('status')} "
+                f"{recoverability.get('fragment_count')}"
+            )
+
         lines.append(
             "- Seite "
             f"{page.get('page_number')}: "
@@ -519,7 +682,8 @@ def format_document_presentation(
             f"Befunde {page.get('finding_codes')}, "
             f"Warnungen {page.get('warning_count')}, "
             f"Fehler {page.get('error_count')}"
-            f"{risk_text})"
+            f"{risk_text}"
+            f"{recoverability_text})"
         )
 
     return "\n".join(lines)

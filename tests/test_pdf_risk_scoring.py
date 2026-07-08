@@ -115,6 +115,12 @@ class PdfRiskScoringTests(unittest.TestCase):
             page_risk["signals"]["text_overlay_overlaps"],
             0,
         )
+        self.assertEqual(
+            page_risk["signals"][
+                "recoverable_text_fragments"
+            ],
+            0,
+        )
 
     def test_transparent_rectangle_is_review_not_unsafe(self):
         with tempfile.TemporaryDirectory(
@@ -126,6 +132,12 @@ class PdfRiskScoringTests(unittest.TestCase):
 
         self.assertEqual(page_risk["level"], "review")
         self.assertNotEqual(page_risk["level"], "unsafe")
+        self.assertEqual(
+            page_risk["signals"][
+                "recoverable_text_fragments"
+            ],
+            1,
+        )
         self.assertGreaterEqual(
             page_risk["signals"]["transparency_states"],
             1,
@@ -163,6 +175,12 @@ class PdfRiskScoringTests(unittest.TestCase):
         self.assertGreater(
             repeated["document"]["score"],
             max_page_score,
+        )
+        self.assertEqual(
+            repeated["document"]["signals"][
+                "recoverable_text_pages"
+            ],
+            3,
         )
         self.assertIn(
             repeated["document"]["level"],
