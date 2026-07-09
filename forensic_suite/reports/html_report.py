@@ -205,6 +205,62 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         )
                     )
                     + "</li>"
+                    "<li>Clipping-Pfade: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "clipping_path_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Masken: "
+                    + escape(
+                        str(
+                            {
+                                "soft": pdf_summary.get(
+                                    "soft_mask_pages",
+                                    [],
+                                ),
+                                "image": pdf_summary.get(
+                                    "image_mask_pages",
+                                    [],
+                                ),
+                            }
+                        )
+                    )
+                    + "</li>"
+                    "<li>Layer/OCG: "
+                    + escape(
+                        str(
+                            pdf_summary.get(
+                                "optional_content_pages",
+                                [],
+                            )
+                        )
+                    )
+                    + "</li>"
+                    "<li>Historie/Objektstruktur: "
+                    + escape(
+                        str(
+                            {
+                                "incremental": pdf_summary.get(
+                                    "incremental_update_pages",
+                                    [],
+                                ),
+                                "object_stream": pdf_summary.get(
+                                    "object_stream_pages",
+                                    [],
+                                ),
+                                "xref": pdf_summary.get(
+                                    "xref_anomaly_pages",
+                                    [],
+                                ),
+                            }
+                        )
+                    )
+                    + "</li>"
                     "</ul>"
                 )
 
@@ -352,6 +408,36 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         )
 
                     html.append("</ul>")
+
+                context = pdf_recoverability.get(
+                    "structure_context",
+                    {},
+                )
+                signals = (
+                    context.get("signals", [])
+                    if isinstance(context, dict)
+                    else []
+                )
+
+                if signals:
+                    html.append(
+                        "<table>"
+                        "<tr><th>Struktursignal</th>"
+                        "<th>Anzahl</th><th>Status</th>"
+                        "<th>Reason-Code</th></tr>"
+                    )
+
+                    for signal in signals:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(signal.get('id')))}</td>"
+                            f"<td>{escape(str(signal.get('count')))}</td>"
+                            f"<td>{escape(str(signal.get('status')))}</td>"
+                            f"<td>{escape(str(signal.get('reason_code')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
 
                 pages = pdf_recoverability.get("pages", [])
 

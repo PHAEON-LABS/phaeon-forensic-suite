@@ -104,6 +104,37 @@ def score_pdf_page_structure(
     form_count = _non_negative_int(
         structure.get("form_xobject_count")
     )
+    clipping_count = _non_negative_int(
+        structure.get("clipping_path_count")
+    )
+    soft_mask_count = _non_negative_int(
+        structure.get("soft_mask_count")
+    )
+    image_mask_count = _non_negative_int(
+        structure.get("image_mask_count")
+    )
+    nested_form_count = _non_negative_int(
+        structure.get("nested_form_xobject_count")
+    )
+    optional_content_count = (
+        _non_negative_int(
+            structure.get("optional_content_group_count")
+        )
+        + _non_negative_int(
+            structure.get(
+                "optional_content_marked_content_count"
+            )
+        )
+    )
+    incremental_update_count = _non_negative_int(
+        structure.get("incremental_update_count")
+    )
+    object_stream_count = _non_negative_int(
+        structure.get("object_stream_count")
+    )
+    xref_anomaly_count = _non_negative_int(
+        structure.get("xref_anomaly_count")
+    )
     warning_count = _non_negative_int(
         structure.get("warning_count")
     )
@@ -149,6 +180,62 @@ def score_pdf_page_structure(
             "Prüfsignal für ausgelagerte PDF-Zeicheninhalte."
         )
 
+    if clipping_count:
+        score += min(20, 10 + (clipping_count - 1) * 5)
+        reasons.append(
+            "Clipping-Pfade wurden gezählt; sie sind ein "
+            "Prüfsignal für verdeckte oder begrenzte PDF-Inhalte."
+        )
+
+    if soft_mask_count:
+        score += min(25, 15 + (soft_mask_count - 1) * 5)
+        reasons.append(
+            "Soft-Masken wurden gezählt; sie sind ein "
+            "Prüfsignal für visuelle Maskierung."
+        )
+
+    if image_mask_count:
+        score += min(20, 10 + (image_mask_count - 1) * 5)
+        reasons.append(
+            "Image-Masken wurden gezählt; sie sind ein "
+            "Prüfsignal für maskierte Bild-/PDF-Inhalte."
+        )
+
+    if nested_form_count:
+        score += min(20, 10 + (nested_form_count - 1) * 5)
+        reasons.append(
+            "Verschachtelte Form-XObjects wurden gezählt; "
+            "dies erfordert Strukturprüfung."
+        )
+
+    if optional_content_count:
+        score += min(25, 15 + (optional_content_count - 1) * 5)
+        reasons.append(
+            "Optionale PDF-Inhaltsgruppen oder Layer wurden "
+            "gezählt; dies ist ein Prüfsignal."
+        )
+
+    if incremental_update_count:
+        score += min(20, 10 + (incremental_update_count - 1) * 5)
+        reasons.append(
+            "Inkrementelle PDF-Updates wurden erkannt; "
+            "Dokumenthistorie sollte geprüft werden."
+        )
+
+    if object_stream_count:
+        score += min(15, 5 + object_stream_count * 5)
+        reasons.append(
+            "Objekt-Streams wurden gezählt; dies ist ein "
+            "Strukturprüfsignal."
+        )
+
+    if xref_anomaly_count:
+        score += min(25, 15 + (xref_anomaly_count - 1) * 5)
+        reasons.append(
+            "Xref- oder Parser-Anomalien wurden gezählt; "
+            "die PDF-Struktur erfordert Prüfung."
+        )
+
     if warning_count:
         score += min(10, warning_count * 2)
         reasons.append(
@@ -179,6 +266,14 @@ def score_pdf_page_structure(
         "transparency_states": transparency_count,
         "annotations": annotation_count,
         "form_xobjects": form_count,
+        "clipping_paths": clipping_count,
+        "soft_masks": soft_mask_count,
+        "image_masks": image_mask_count,
+        "nested_form_xobjects": nested_form_count,
+        "optional_content_groups": optional_content_count,
+        "incremental_updates": incremental_update_count,
+        "object_streams": object_stream_count,
+        "xref_anomalies": xref_anomaly_count,
         "warning_count": warning_count,
         "recoverable_text_fragments": recoverable_text_fragments,
     }
@@ -303,6 +398,30 @@ def score_pdf_document_structure(
         form_pages = _non_negative_int(
             summary.get("form_xobject_page_count")
         )
+        clipping_pages = _non_negative_int(
+            summary.get("clipping_path_page_count")
+        )
+        soft_mask_pages = _non_negative_int(
+            summary.get("soft_mask_page_count")
+        )
+        image_mask_pages = _non_negative_int(
+            summary.get("image_mask_page_count")
+        )
+        nested_form_pages = _non_negative_int(
+            summary.get("nested_form_xobject_page_count")
+        )
+        optional_content_pages = _non_negative_int(
+            summary.get("optional_content_page_count")
+        )
+        incremental_update_pages = _non_negative_int(
+            summary.get("incremental_update_page_count")
+        )
+        object_stream_pages = _non_negative_int(
+            summary.get("object_stream_page_count")
+        )
+        xref_anomaly_pages = _non_negative_int(
+            summary.get("xref_anomaly_page_count")
+        )
         incomplete_pages = _non_negative_int(
             summary.get("coverage_incomplete_page_count")
         )
@@ -313,6 +432,14 @@ def score_pdf_document_structure(
                 "transparency_pages": transparency_pages,
                 "annotation_pages": annotation_pages,
                 "form_xobject_pages": form_pages,
+                "clipping_path_pages": clipping_pages,
+                "soft_mask_pages": soft_mask_pages,
+                "image_mask_pages": image_mask_pages,
+                "nested_form_xobject_pages": nested_form_pages,
+                "optional_content_pages": optional_content_pages,
+                "incremental_update_pages": incremental_update_pages,
+                "object_stream_pages": object_stream_pages,
+                "xref_anomaly_pages": xref_anomaly_pages,
                 "coverage_incomplete_pages": incomplete_pages,
             }
         )
@@ -350,6 +477,57 @@ def score_pdf_document_structure(
             reasons.append(
                 "Form-XObjects im Dokument sind ein "
                 "Review-Signal."
+            )
+
+        if clipping_pages:
+            score += min(15, clipping_pages * 5)
+            reasons.append(
+                "Clipping-Pfade im Dokument sind ein "
+                "Review-Signal."
+            )
+
+        if soft_mask_pages or image_mask_pages:
+            score += min(
+                20,
+                (soft_mask_pages + image_mask_pages) * 10,
+            )
+            reasons.append(
+                "Maskierungsstrukturen im Dokument erfordern "
+                "Prüfung."
+            )
+
+        if nested_form_pages:
+            score += min(15, nested_form_pages * 5)
+            reasons.append(
+                "Verschachtelte Form-XObjects im Dokument "
+                "erfordern Prüfung."
+            )
+
+        if optional_content_pages:
+            score += min(20, optional_content_pages * 10)
+            reasons.append(
+                "Optionale Inhaltsgruppen oder Layer im "
+                "Dokument erfordern Prüfung."
+            )
+
+        if incremental_update_pages:
+            score += 10
+            reasons.append(
+                "Inkrementelle PDF-Updates sind ein "
+                "Dokumenthistorie-Prüfsignal."
+            )
+
+        if object_stream_pages:
+            score += min(10, object_stream_pages * 5)
+            reasons.append(
+                "Objekt-Streams im Dokument sind ein "
+                "Strukturprüfsignal."
+            )
+
+        if xref_anomaly_pages:
+            score += min(20, xref_anomaly_pages * 10)
+            reasons.append(
+                "Xref-Anomalien im Dokument erfordern Prüfung."
             )
 
         if incomplete_pages:

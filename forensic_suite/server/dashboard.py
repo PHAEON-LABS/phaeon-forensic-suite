@@ -438,6 +438,27 @@ function renderPdfStructure(summary) {
         + "<li>Form-XObjects: "
         + escapeHtml(pageList(summary.form_xobject_pages))
         + "</li>"
+        + "<li>Clipping-Pfade: "
+        + escapeHtml(pageList(summary.clipping_path_pages))
+        + "</li>"
+        + "<li>Soft-Masken: "
+        + escapeHtml(pageList(summary.soft_mask_pages))
+        + "</li>"
+        + "<li>Image-Masken: "
+        + escapeHtml(pageList(summary.image_mask_pages))
+        + "</li>"
+        + "<li>Layer/OCG: "
+        + escapeHtml(pageList(summary.optional_content_pages))
+        + "</li>"
+        + "<li>Inkrementelle Updates: "
+        + escapeHtml(pageList(summary.incremental_update_pages))
+        + "</li>"
+        + "<li>Objekt-Streams: "
+        + escapeHtml(pageList(summary.object_stream_pages))
+        + "</li>"
+        + "<li>Xref-Anomalien: "
+        + escapeHtml(pageList(summary.xref_anomaly_pages))
+        + "</li>"
         + "</ul>"
         + truncated;
 }
@@ -520,6 +541,28 @@ function renderPdfRecoverability(recoverability) {
         }
 
         html += "</ul>";
+    }
+
+    const context = recoverability.structure_context || {};
+    const signals = Array.isArray(context.signals)
+        ? context.signals
+        : [];
+
+    if (signals.length) {
+        html += "<table><tr><th>Struktursignal</th>"
+            + "<th>Anzahl</th><th>Status</th>"
+            + "<th>Reason-Code</th></tr>";
+
+        for (const signal of signals) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(signal.id) + "</td>"
+                + "<td>" + escapeHtml(signal.count) + "</td>"
+                + "<td>" + escapeHtml(signal.status) + "</td>"
+                + "<td>" + escapeHtml(signal.reason_code) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
     }
 
     if (Array.isArray(recoverability.pages)

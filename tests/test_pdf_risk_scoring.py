@@ -160,6 +160,37 @@ class PdfRiskScoringTests(unittest.TestCase):
             1,
         )
 
+    def test_expanded_structure_signals_are_conservative(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-risk-"
+        ) as temporary:
+            risks = corpus_risks(Path(temporary))
+
+        mask_risk = risks[
+            "soft_mask_image_mask_marker"
+        ]["pages"][0]
+        layer_risk = risks[
+            "optional_content_group_marker"
+        ]["pages"][0]
+
+        self.assertIn(
+            mask_risk["level"],
+            {"review", "suspicious"},
+        )
+        self.assertNotEqual(mask_risk["level"], "unsafe")
+        self.assertGreaterEqual(
+            mask_risk["signals"]["soft_masks"],
+            1,
+        )
+        self.assertGreaterEqual(
+            mask_risk["signals"]["image_masks"],
+            1,
+        )
+        self.assertGreaterEqual(
+            layer_risk["signals"]["optional_content_groups"],
+            1,
+        )
+
     def test_repeated_overlay_escalates_document_risk(self):
         with tempfile.TemporaryDirectory(
             prefix="forensic-pdf-risk-"

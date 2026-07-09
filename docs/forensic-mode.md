@@ -30,6 +30,10 @@ The 2.10 foundation adds:
   - `unified_workspace`
 - Safe integration into document aggregation and result presentation.
 - CLI opt-in with `--forensic-mode`.
+- Count-only PDF structure context for clipping paths, masks,
+  optional content groups, nested forms, incremental updates, object
+  streams, and xref anomalies. These are supporting review signals, not
+  proof of recovered content.
 
 The current implementation is architecture and policy plumbing only.
 It does not add heavy image-forensics dependencies, does not render full
@@ -39,14 +43,14 @@ PDF pages, and does not expose recovered raw text by default.
 
 PDF recoverability expansion:
 
-- clipping paths
-- soft masks
-- image masks
-- nested Form XObjects
-- optional content groups and layers
-- incremental updates
-- object streams
-- xref anomalies
+- clipping paths: count-only review signal
+- soft masks: count-only review signal
+- image masks: count-only review signal
+- nested Form XObjects: count-only review signal
+- optional content groups and layers: count-only review signal
+- incremental updates: count-only document-history signal
+- object streams: count-only structure signal
+- xref anomalies: count-only structure signal
 
 Image recoverability and image forensics:
 

@@ -9,6 +9,7 @@ from typing import Callable, Mapping
 from pypdf import PdfWriter
 from pypdf.generic import (
     ArrayObject,
+    BooleanObject,
     DecodedStreamObject,
     DictionaryObject,
     FloatObject,
@@ -351,6 +352,107 @@ def _rotated_text_overlay(path: Path) -> None:
     _write_pdf(writer, path)
 
 
+def _clipping_path_marker(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        (
+            PDF_TEXT_COMMAND
+            + b"95 688 210 28 re W n\n"
+            + b"0 g 95 688 210 28 re f\n"
+        ),
+    )
+    _write_pdf(writer, path)
+
+
+def _soft_mask_image_mask_marker(path: Path) -> None:
+    writer = PdfWriter()
+    image = DecodedStreamObject()
+    image.set_data(b"\xff")
+    image.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Image"),
+            NameObject("/Width"): NumberObject(1),
+            NameObject("/Height"): NumberObject(1),
+            NameObject("/BitsPerComponent"): NumberObject(1),
+            NameObject("/ImageMask"): BooleanObject(True),
+        }
+    )
+    image_reference = writer._add_object(image)
+    state_reference = _extgstate_reference(
+        writer,
+        alpha=1.0,
+    )
+    state_reference.get_object()[NameObject("/SMask")] = (
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Mask"),
+                NameObject("/S"): NameObject("/Alpha"),
+            }
+        )
+    )
+    resources = DictionaryObject(
+        {
+            NameObject("/ExtGState"): DictionaryObject(
+                {
+                    NameObject("/GS1"): state_reference,
+                }
+            ),
+            NameObject("/XObject"): DictionaryObject(
+                {
+                    NameObject("/Im1"): image_reference,
+                }
+            ),
+        }
+    )
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND
+        + b"/GS1 gs\nq 210 0 0 28 95 688 cm /Im1 Do Q\n",
+        resources=resources,
+    )
+    _write_pdf(writer, path)
+
+
+def _optional_content_group_marker(path: Path) -> None:
+    writer = PdfWriter()
+    ocg = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/OCG"),
+            NameObject("/Name"): NameObject("/Layer1"),
+        }
+    )
+    ocg_reference = writer._add_object(ocg)
+    resources = DictionaryObject(
+        {
+            NameObject("/Properties"): DictionaryObject(
+                {
+                    NameObject("/OC1"): ocg_reference,
+                }
+            )
+        }
+    )
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND
+        + b"/OC /OC1 BDC\n0 g 95 688 210 28 re f\nEMC\n",
+        resources=resources,
+    )
+    writer._root_object[NameObject("/OCProperties")] = (
+        DictionaryObject(
+            {
+                NameObject("/OCGs"): ArrayObject(
+                    [
+                        ocg_reference,
+                    ]
+                )
+            }
+        )
+    )
+    _write_pdf(writer, path)
+
+
 CORPUS_CASES: tuple[CorpusCase, ...] = (
     CorpusCase(
         name="black_overlay_redaction",
@@ -503,6 +605,57 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         expected_summary={},
         minimum_summary={
             "text_fragments": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="clipping_path_marker",
+        description="Clipping path and later rectangle.",
+        builder=_clipping_path_marker,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "clipping_paths": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="soft_mask_image_mask_marker",
+        description="Soft mask and image mask resources.",
+        builder=_soft_mask_image_mask_marker,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "images": 1,
+            "soft_masks": 1,
+            "image_masks": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+    ),
+    CorpusCase(
+        name="optional_content_group_marker",
+        description="Optional content group / layer marker.",
+        builder=_optional_content_group_marker,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "optional_content_groups": 1,
+            "optional_content_marks": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
             "recoverable_text_fragments": 1,

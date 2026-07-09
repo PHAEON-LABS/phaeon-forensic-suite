@@ -129,6 +129,22 @@ def make_pdf_document(
         "transparency_state_pages": [],
         "form_xobject_page_count": 1,
         "form_xobject_pages": [2],
+        "clipping_path_page_count": 0,
+        "clipping_path_pages": [],
+        "soft_mask_page_count": 0,
+        "soft_mask_pages": [],
+        "image_mask_page_count": 0,
+        "image_mask_pages": [],
+        "nested_form_xobject_page_count": 0,
+        "nested_form_xobject_pages": [],
+        "optional_content_page_count": 0,
+        "optional_content_pages": [],
+        "incremental_update_page_count": 0,
+        "incremental_update_pages": [],
+        "object_stream_page_count": 0,
+        "object_stream_pages": [],
+        "xref_anomaly_page_count": 0,
+        "xref_anomaly_pages": [],
         "skipped_or_unavailable_page_count": 0,
         "skipped_or_unavailable_pages": [],
         "coverage_incomplete_page_count": 0 if complete else 1,
@@ -482,6 +498,14 @@ class ResultPresentationTests(unittest.TestCase):
                 "annotation_page_count": 1,
                 "transparency_state_page_count": 0,
                 "form_xobject_page_count": 1,
+                "clipping_path_page_count": 0,
+                "soft_mask_page_count": 0,
+                "image_mask_page_count": 0,
+                "nested_form_xobject_page_count": 0,
+                "optional_content_page_count": 0,
+                "incremental_update_page_count": 0,
+                "object_stream_page_count": 0,
+                "xref_anomaly_page_count": 0,
                 "skipped_or_unavailable_page_count": 0,
                 "coverage_incomplete_page_count": 0,
                 "page_reference_limit": 200,
@@ -493,6 +517,14 @@ class ResultPresentationTests(unittest.TestCase):
                 "annotation_pages": [4],
                 "transparency_state_pages": [],
                 "form_xobject_pages": [2],
+                "clipping_path_pages": [],
+                "soft_mask_pages": [],
+                "image_mask_pages": [],
+                "nested_form_xobject_pages": [],
+                "optional_content_pages": [],
+                "incremental_update_pages": [],
+                "object_stream_pages": [],
+                "xref_anomaly_pages": [],
                 "skipped_or_unavailable_pages": [],
                 "coverage_incomplete_pages": [],
             },
@@ -532,6 +564,15 @@ class ResultPresentationTests(unittest.TestCase):
                     "image_xobject_count": 0,
                     "form_xobject_count": 1,
                     "transparency_state_count": 0,
+                    "clipping_path_count": 0,
+                    "soft_mask_count": 0,
+                    "image_mask_count": 0,
+                    "nested_form_xobject_count": 0,
+                    "optional_content_group_count": 0,
+                    "optional_content_marked_content_count": 0,
+                    "incremental_update_count": 0,
+                    "object_stream_count": 0,
+                    "xref_anomaly_count": 0,
                     "warning_count": 0,
                 },
                 "pdf_structure_risk": {
@@ -611,6 +652,10 @@ class ResultPresentationTests(unittest.TestCase):
                             "page_height": 792.0,
                         }
                     ],
+                    "structure_context": {
+                        "signal_count": 0,
+                        "signals": [],
+                    },
                     "visual_trace_count": 1,
                     "visual_traces": [
                         {
@@ -677,6 +722,15 @@ class ResultPresentationTests(unittest.TestCase):
                     "image_xobject_count": 0,
                     "form_xobject_count": 0,
                     "transparency_state_count": 0,
+                    "clipping_path_count": 0,
+                    "soft_mask_count": 0,
+                    "image_mask_count": 0,
+                    "nested_form_xobject_count": 0,
+                    "optional_content_group_count": 0,
+                    "optional_content_marked_content_count": 0,
+                    "incremental_update_count": 0,
+                    "object_stream_count": 0,
+                    "xref_anomaly_count": 0,
                     "warning_count": 0,
                 },
                 "pdf_structure_risk": None,
@@ -697,6 +751,10 @@ class ResultPresentationTests(unittest.TestCase):
                     "samples": [],
                     "trace_count": 0,
                     "traces": [],
+                    "structure_context": {
+                        "signal_count": 0,
+                        "signals": [],
+                    },
                     "visual_trace_count": 0,
                     "visual_traces": [],
                     "reason": "Keine Überdeckung erkannt.",
@@ -780,6 +838,10 @@ class ResultPresentationTests(unittest.TestCase):
                         "page_height": 792.0,
                     }
                 ],
+                "structure_context": {
+                    "signal_count": 0,
+                    "signals": [],
+                },
                 "visual_trace_count": 1,
                 "visual_traces": [
                     {
@@ -1088,6 +1150,18 @@ class ResultPresentationTests(unittest.TestCase):
                 ),
             )
         )
+        document.metadata["pdf_recoverability"][
+            "structure_context"
+        ] = {
+            "signals": [
+                {
+                    "id": "soft_mask",
+                    "count": 1,
+                    "status": "review",
+                    "reason_code": "soft_mask",
+                }
+            ]
+        }
 
         with tempfile.TemporaryDirectory(
             prefix="forensic-report-presentation-"
@@ -1143,6 +1217,9 @@ class ResultPresentationTests(unittest.TestCase):
         self.assertIn("Forensic Workspace", content)
         self.assertIn("Modus: forensic", content)
         self.assertIn("pdf_recoverability", content)
+        self.assertIn("Clipping-Pfade", content)
+        self.assertIn("Layer/OCG", content)
+        self.assertIn("Struktursignal", content)
         for sentinel in (
             *RAW_TEXT_SENTINELS,
             *PRIVATE_PATH_SENTINELS,
@@ -1219,6 +1296,14 @@ class ResultPresentationTests(unittest.TestCase):
             "escapeHtml(workspace.notice)",
             DASHBOARD_HTML,
         )
+        self.assertIn(
+            "escapeHtml(pageList(summary.clipping_path_pages))",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(pageList(summary.optional_content_pages))",
+            DASHBOARD_HTML,
+        )
         self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)
         self.assertIn(
             "escapeHtml(recoverability.status)",
@@ -1234,6 +1319,10 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(sample.reason)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(signal.reason_code)",
             DASHBOARD_HTML,
         )
         self.assertIn(

@@ -29,6 +29,9 @@ EXPECTED_CASES = {
     "square_annotation",
     "multi_page_repeated_overlay",
     "rotated_text_overlay",
+    "clipping_path_marker",
+    "soft_mask_image_mask_marker",
+    "optional_content_group_marker",
 }
 
 

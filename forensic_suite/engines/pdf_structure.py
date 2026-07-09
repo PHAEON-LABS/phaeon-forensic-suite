@@ -5,7 +5,7 @@ import json
 import math
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import pikepdf
 from pypdf import PdfReader
@@ -20,6 +20,16 @@ MAX_PDF_PAGES = 1000
 MAX_DECODED_CONTENT_BYTES = 32 * 1024 * 1024
 MAX_TEXT_FRAGMENTS = 20_000
 MAX_RECTANGLES = 10_000
+PDF_STRUCTURE_SIGNAL_KEYS = (
+    "clipping_path_count",
+    "soft_mask_count",
+    "image_mask_count",
+    "nested_form_xobject_count",
+    "optional_content_group_count",
+    "incremental_update_count",
+    "object_stream_count",
+    "xref_anomaly_count",
+)
 
 _FILL_OPERATORS = {
     b"f",
@@ -281,6 +291,40 @@ def _extgstate_alpha_map(page: Any) -> dict[str, float]:
             continue
 
     return mapping
+
+
+def _non_negative_count(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+    return max(0, number)
+
+
+def _recoverability_structure_context(
+    counts: Mapping[str, Any],
+) -> dict[str, Any]:
+    signals = []
+
+    for key in PDF_STRUCTURE_SIGNAL_KEYS:
+        count = _non_negative_count(counts.get(key))
+
+        if count <= 0:
+            continue
+
+        signals.append(
+            {
+                "id": key.removesuffix("_count"),
+                "count": count,
+                "status": "review",
+                "reason_code": key.removesuffix("_count"),
+            }
+        )
+
+    return {
+        "signals": signals,
+    }
 
 
 def _pypdf_page_inventory(
@@ -775,6 +819,221 @@ def _direct_form_xobjects(
     return forms
 
 
+def _resource_dictionary(value: Any) -> Any:
+    try:
+        resources = value.get("/Resources")
+    except Exception:
+        return {}
+
+    if not hasattr(resources, "get"):
+        return {}
+
+    return resources
+
+
+def _xobject_dictionary(
+    resources: Any,
+) -> Any:
+    try:
+        xobjects = resources.get("/XObject")
+    except Exception:
+        return {}
+
+    if not hasattr(xobjects, "items"):
+        return {}
+
+    return xobjects
+
+
+def _xobject_subtype(value: Any) -> str:
+    try:
+        return str(value.get("/Subtype"))
+    except Exception:
+        return ""
+
+
+def _form_has_nested_form(
+    form: Any,
+    *,
+    depth: int = 0,
+) -> bool:
+    if depth > 8:
+        return False
+
+    resources = _resource_dictionary(form)
+
+    for nested in _xobject_dictionary(resources).values():
+        if _xobject_subtype(nested) != "/Form":
+            continue
+
+        return True
+
+    return False
+
+
+def _nested_form_xobject_count(
+    forms: Mapping[str, Any],
+) -> int:
+    count = 0
+
+    for form in forms.values():
+        if _form_has_nested_form(form):
+            count += 1
+
+    return count
+
+
+def _image_xobject_counts(
+    page: pikepdf.Page,
+) -> tuple[int, int]:
+    image_count = 0
+    image_mask_count = 0
+
+    for value in _xobject_dictionary(page.resources).values():
+        if _xobject_subtype(value) != "/Image":
+            continue
+
+        image_count += 1
+
+        try:
+            image_mask = bool(value.get("/ImageMask", False))
+        except Exception:
+            image_mask = False
+
+        if image_mask:
+            image_mask_count += 1
+
+    return image_count, image_mask_count
+
+
+def _extgstate_signal_counts(
+    page: pikepdf.Page,
+) -> tuple[int, int]:
+    transparency_state_count = 0
+    soft_mask_count = 0
+
+    try:
+        extgstate = page.resources.get(
+            "/ExtGState"
+        )
+    except Exception:
+        return transparency_state_count, soft_mask_count
+
+    if extgstate is None:
+        return transparency_state_count, soft_mask_count
+
+    for state in extgstate.values():
+        try:
+            fill_alpha = state.get("/ca")
+            stroke_alpha = state.get("/CA")
+            soft_mask = state.get("/SMask")
+
+            if (
+                fill_alpha is not None
+                and float(fill_alpha) < 0.999
+            ) or (
+                stroke_alpha is not None
+                and float(stroke_alpha) < 0.999
+            ):
+                transparency_state_count += 1
+
+            if soft_mask is not None and str(soft_mask) != "/None":
+                soft_mask_count += 1
+        except Exception:
+            continue
+
+    return transparency_state_count, soft_mask_count
+
+
+def _optional_content_resource_count(
+    page: pikepdf.Page,
+) -> int:
+    try:
+        properties = page.resources.get("/Properties")
+    except Exception:
+        return 0
+
+    if not hasattr(properties, "items"):
+        return 0
+
+    count = 0
+
+    for value in properties.values():
+        try:
+            if str(value.get("/Type")) in {
+                "/OCG",
+                "/OCMD",
+            }:
+                count += 1
+        except Exception:
+            continue
+
+    return count
+
+
+def _file_structure_signals(
+    data: bytes,
+    *,
+    pike_warning_count: int = 0,
+    object_stream_count: int = 0,
+    optional_content_group_count: int = 0,
+) -> dict[str, int]:
+    eof_count = data.count(b"%%EOF")
+    startxref_count = data.count(b"startxref")
+    anomaly_count = int(eof_count == 0 or startxref_count == 0)
+
+    if eof_count and startxref_count and eof_count != startxref_count:
+        anomaly_count += 1
+
+    anomaly_count += max(0, int(pike_warning_count))
+
+    return {
+        "incremental_update_count": max(0, eof_count - 1),
+        "object_stream_count": max(0, int(object_stream_count)),
+        "xref_anomaly_count": anomaly_count,
+        "optional_content_group_count": max(
+            0,
+            int(optional_content_group_count),
+        ),
+    }
+
+
+def _pdf_document_object_signals(
+    pdf: pikepdf.Pdf,
+) -> dict[str, int]:
+    object_stream_count = 0
+    optional_content_group_count = 0
+
+    try:
+        for obj in pdf.objects:
+            try:
+                if str(obj.get("/Type")) == "/ObjStm":
+                    object_stream_count += 1
+            except Exception:
+                continue
+    except Exception:
+        object_stream_count = 0
+
+    try:
+        root = pdf.Root
+        oc_properties = root.get("/OCProperties")
+        ocgs = (
+            oc_properties.get("/OCGs")
+            if hasattr(oc_properties, "get")
+            else None
+        )
+
+        if ocgs is not None:
+            optional_content_group_count = len(ocgs)
+    except Exception:
+        optional_content_group_count = 0
+
+    return {
+        "object_stream_count": object_stream_count,
+        "optional_content_group_count": optional_content_group_count,
+    }
+
+
 def _pikepdf_page_inventory(
     page: pikepdf.Page,
     *,
@@ -819,7 +1078,7 @@ def _pikepdf_page_inventory(
             f"{type(exc).__name__}: {exc}"
         )
 
-    image_count = 0
+    image_count, image_mask_count = _image_xobject_counts(page)
     direct_forms = _direct_form_xobjects(
         page
     )
@@ -849,39 +1108,36 @@ def _pikepdf_page_inventory(
             f"{type(exc).__name__}: {exc}"
         )
 
-    transparency_state_count = 0
-
     try:
-        extgstate = page.resources.get(
-            "/ExtGState"
+        transparency_state_count, soft_mask_count = (
+            _extgstate_signal_counts(page)
         )
-
-        if extgstate is not None:
-            for state in extgstate.values():
-                fill_alpha = state.get("/ca")
-                stroke_alpha = state.get("/CA")
-
-                if (
-                    fill_alpha is not None
-                    and float(fill_alpha) < 0.999
-                ) or (
-                    stroke_alpha is not None
-                    and float(stroke_alpha) < 0.999
-                ):
-                    transparency_state_count += 1
     except Exception as exc:
+        transparency_state_count = 0
+        soft_mask_count = 0
         warnings.append(
             f"Transparenzzustände konnten nicht gelesen werden: "
             f"{type(exc).__name__}: {exc}"
         )
+    clipping_path_count = (
+        operator_counts.get("W", 0)
+        + operator_counts.get("W*", 0)
+    )
+    optional_content_marked_content_count = (
+        operator_counts.get("BDC", 0)
+        + operator_counts.get("DP", 0)
+    )
+    optional_content_group_count = (
+        _optional_content_resource_count(page)
+    )
+    nested_form_xobject_count = _nested_form_xobject_count(
+        direct_forms
+    )
 
     return {
         "page_number": page_number,
         "content_operator_count": sum(
             operator_counts.values()
-        ),
-        "content_operator_counts": dict(
-            sorted(operator_counts.items())
         ),
         "annotation_count": sum(
             annotation_subtypes.values()
@@ -890,10 +1146,22 @@ def _pikepdf_page_inventory(
             sorted(annotation_subtypes.items())
         ),
         "image_xobject_count": image_count,
+        "image_mask_count": image_mask_count,
         "form_xobject_count": form_xobject_count,
         "form_xobject_names": form_xobject_names,
+        "nested_form_xobject_count": (
+            nested_form_xobject_count
+        ),
         "transparency_state_count": (
             transparency_state_count
+        ),
+        "soft_mask_count": soft_mask_count,
+        "clipping_path_count": clipping_path_count,
+        "optional_content_group_count": (
+            optional_content_group_count
+        ),
+        "optional_content_marked_content_count": (
+            optional_content_marked_content_count
         ),
         "warnings": warnings,
     }
@@ -910,6 +1178,7 @@ def analyze_pdf_structure(
         raise FileNotFoundError(source)
 
     file_size = source.stat().st_size
+    source_bytes = source.read_bytes()
 
     if file_size > MAX_PDF_FILE_BYTES:
         raise PdfStructureError(
@@ -960,11 +1229,18 @@ def analyze_pdf_structure(
 
     pike_pages: list[dict[str, Any]] = []
     pike_warnings: list[str] = []
+    document_object_signals = {
+        "object_stream_count": 0,
+        "optional_content_group_count": 0,
+    }
 
     with pikepdf.Pdf.open(
         source,
         attempt_recovery=False,
     ) as pdf:
+        document_object_signals = _pdf_document_object_signals(
+            pdf
+        )
         for index, page in enumerate(
             pdf.pages,
             start=1,
@@ -985,6 +1261,18 @@ def analyze_pdf_structure(
         page["page_number"]: page
         for page in pike_pages
     }
+    file_signals = _file_structure_signals(
+        source_bytes,
+        pike_warning_count=len(pike_warnings),
+        object_stream_count=document_object_signals.get(
+            "object_stream_count",
+            0,
+        ),
+        optional_content_group_count=document_object_signals.get(
+            "optional_content_group_count",
+            0,
+        ),
+    )
     pages: list[dict[str, Any]] = []
 
     for page in pypdf_pages:
@@ -992,18 +1280,33 @@ def analyze_pdf_structure(
             page["page_number"],
             {},
         )
-        pages.append(
-            {
-                **page,
-                "structure": pike,
-            }
-        )
+        page_structure = {
+            **pike,
+            **file_signals,
+        }
+        merged_page = {
+            **page,
+            "structure": page_structure,
+        }
+        recoverability = merged_page.get("pdf_recoverability")
+
+        if isinstance(recoverability, dict):
+            recoverability["structure_context"] = (
+                _recoverability_structure_context(
+                    {
+                        **page_structure,
+                        **file_signals,
+                    }
+                )
+            )
+
+        pages.append(merged_page)
 
     return {
         "schema_version": 1,
         "source_name": source.name,
         "source_sha256": hashlib.sha256(
-            source.read_bytes()
+            source_bytes
         ).hexdigest(),
         "file_size_bytes": file_size,
         "pdf_header": pdf_header,
@@ -1104,6 +1407,84 @@ def analyze_pdf_structure(
                     0,
                 )
                 for page in pages
+            ),
+            "clipping_paths": sum(
+                page.get(
+                    "structure",
+                    {},
+                ).get(
+                    "clipping_path_count",
+                    0,
+                )
+                for page in pages
+            ),
+            "soft_masks": sum(
+                page.get(
+                    "structure",
+                    {},
+                ).get(
+                    "soft_mask_count",
+                    0,
+                )
+                for page in pages
+            ),
+            "image_masks": sum(
+                page.get(
+                    "structure",
+                    {},
+                ).get(
+                    "image_mask_count",
+                    0,
+                )
+                for page in pages
+            ),
+            "nested_form_xobjects": sum(
+                page.get(
+                    "structure",
+                    {},
+                ).get(
+                    "nested_form_xobject_count",
+                    0,
+                )
+                for page in pages
+            ),
+            "optional_content_groups": (
+                file_signals.get(
+                    "optional_content_group_count",
+                    0,
+                )
+                + sum(
+                    page.get(
+                        "structure",
+                        {},
+                    ).get(
+                        "optional_content_group_count",
+                        0,
+                    )
+                    for page in pages
+                )
+            ),
+            "optional_content_marks": sum(
+                page.get(
+                    "structure",
+                    {},
+                ).get(
+                    "optional_content_marked_content_count",
+                    0,
+                )
+                for page in pages
+            ),
+            "incremental_updates": file_signals.get(
+                "incremental_update_count",
+                0,
+            ),
+            "object_streams": file_signals.get(
+                "object_stream_count",
+                0,
+            ),
+            "xref_anomalies": file_signals.get(
+                "xref_anomaly_count",
+                0,
             ),
         },
         "pages": pages,

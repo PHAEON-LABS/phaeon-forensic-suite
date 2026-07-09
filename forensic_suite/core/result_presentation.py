@@ -30,6 +30,14 @@ PDF_SUMMARY_PAGE_LIST_FIELDS = (
     "annotation_pages",
     "transparency_state_pages",
     "form_xobject_pages",
+    "clipping_path_pages",
+    "soft_mask_pages",
+    "image_mask_pages",
+    "nested_form_xobject_pages",
+    "optional_content_pages",
+    "incremental_update_pages",
+    "object_stream_pages",
+    "xref_anomaly_pages",
     "skipped_or_unavailable_pages",
     "coverage_incomplete_pages",
 )
@@ -44,6 +52,14 @@ PDF_SUMMARY_COUNT_FIELDS = (
     "annotation_page_count",
     "transparency_state_page_count",
     "form_xobject_page_count",
+    "clipping_path_page_count",
+    "soft_mask_page_count",
+    "image_mask_page_count",
+    "nested_form_xobject_page_count",
+    "optional_content_page_count",
+    "incremental_update_page_count",
+    "object_stream_page_count",
+    "xref_anomaly_page_count",
     "skipped_or_unavailable_page_count",
     "coverage_incomplete_page_count",
     "page_reference_limit",
@@ -60,6 +76,15 @@ PDF_PAGE_COUNT_FIELDS = (
     "image_xobject_count",
     "form_xobject_count",
     "transparency_state_count",
+    "clipping_path_count",
+    "soft_mask_count",
+    "image_mask_count",
+    "nested_form_xobject_count",
+    "optional_content_group_count",
+    "optional_content_marked_content_count",
+    "incremental_update_count",
+    "object_stream_count",
+    "xref_anomaly_count",
     "warning_count",
 )
 
@@ -79,12 +104,29 @@ PDF_RISK_FIELDS = (
     "transparency_pages",
     "annotation_pages",
     "form_xobject_pages",
+    "clipping_path_pages",
+    "soft_mask_pages",
+    "image_mask_pages",
+    "nested_form_xobject_pages",
+    "optional_content_pages",
+    "incremental_update_pages",
+    "object_stream_pages",
+    "xref_anomaly_pages",
     "coverage_incomplete_pages",
     "text_overlay_overlaps",
     "overlay_candidates",
     "transparency_states",
     "annotations",
     "form_xobjects",
+    "clipping_paths",
+    "soft_masks",
+    "image_masks",
+    "nested_form_xobjects",
+    "optional_content_groups",
+    "optional_content_marks",
+    "incremental_updates",
+    "object_streams",
+    "xref_anomalies",
     "warning_count",
     "analysis_skipped",
     "recoverable_text_fragments",
@@ -543,6 +585,41 @@ def _pdf_recoverability_presentation(
             if presented["page_number"] >= 1:
                 presented_traces.append(presented)
 
+    raw_context = recoverability.get("structure_context")
+    context_signals = []
+
+    if isinstance(raw_context, Mapping):
+        raw_signals = raw_context.get("signals")
+
+        if isinstance(raw_signals, list):
+            for signal in raw_signals[:16]:
+                if not isinstance(signal, Mapping):
+                    continue
+
+                context_signals.append(
+                    {
+                        "id": str(signal.get("id", "")),
+                        "count": _non_negative_int(
+                            signal.get("count")
+                        ),
+                        "status": str(
+                            signal.get("status", "review")
+                        ),
+                        "reason_code": str(
+                            signal.get("reason_code", "")
+                        ),
+                    }
+                )
+
+    context_signals = sorted(
+        [
+            signal
+            for signal in context_signals
+            if signal["id"]
+        ],
+        key=lambda signal: signal["id"],
+    )
+
     visual_traces = []
 
     for index, trace in enumerate(
@@ -608,6 +685,10 @@ def _pdf_recoverability_presentation(
                 trace["overlay_id"],
             ),
         ),
+        "structure_context": {
+            "signal_count": len(context_signals),
+            "signals": context_signals,
+        },
         "visual_trace_count": len(visual_traces),
         "visual_traces": visual_traces,
         "reason": str(recoverability.get("reason", "")),
@@ -895,6 +976,21 @@ def format_document_presentation(
             f"{pdf_recoverability.get('recoverable_pages', [])}, "
             f"Traces {pdf_recoverability.get('trace_count', 0)}"
         )
+        context = pdf_recoverability.get("structure_context")
+
+        if isinstance(context, Mapping):
+            signals = context.get("signals")
+
+            if isinstance(signals, list) and signals:
+                lines.append(
+                    "PDF-Recoverability-Struktursignale: "
+                    + ", ".join(
+                        f"{signal.get('id')}={signal.get('count')}"
+                        for signal in signals[:8]
+                        if isinstance(signal, Mapping)
+                    )
+                )
+
         notice = pdf_recoverability.get("notice")
 
         if notice:

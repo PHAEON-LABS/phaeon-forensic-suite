@@ -18,6 +18,9 @@ from forensic_suite.engines.pdf_structure import (
     analyze_pdf_structure,
     write_pdf_structure_json,
 )
+from forensic_suite.core.pdf_validation_corpus import (
+    generate_corpus,
+)
 from forensic_suite.core.pdf_recoverability import (
     RECOVERABILITY_EXPORT_CAUTION,
     write_recovered_pdf_text,
@@ -594,6 +597,62 @@ class PdfStructureTests(unittest.TestCase):
                 "/Fm1",
                 structure["form_xobject_names"],
             )
+
+    def test_recoverability_structure_signals_are_safe_context(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-structure-signals-"
+        ) as temporary:
+            root = Path(temporary)
+            corpus_dir = root / "corpus"
+            generate_corpus(corpus_dir)
+
+            clipping = analyze_pdf_structure(
+                corpus_dir / "clipping_path_marker.pdf"
+            )
+            mask = analyze_pdf_structure(
+                corpus_dir / "soft_mask_image_mask_marker.pdf"
+            )
+            layer = analyze_pdf_structure(
+                corpus_dir / "optional_content_group_marker.pdf"
+            )
+
+        self.assertGreaterEqual(
+            clipping["summary"]["clipping_paths"],
+            1,
+        )
+        self.assertGreaterEqual(
+            mask["summary"]["soft_masks"],
+            1,
+        )
+        self.assertGreaterEqual(
+            mask["summary"]["image_masks"],
+            1,
+        )
+        self.assertGreaterEqual(
+            layer["summary"]["optional_content_groups"],
+            1,
+        )
+        self.assertGreaterEqual(
+            layer["summary"]["optional_content_marks"],
+            1,
+        )
+
+        context = layer["pages"][0]["pdf_recoverability"][
+            "structure_context"
+        ]
+        signal_ids = {
+            item["id"]
+            for item in context["signals"]
+        }
+
+        self.assertIn("optional_content_group", signal_ids)
+        serialized = json.dumps(
+            context,
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        self.assertNotIn(SECRET_TEXT, serialized)
+        self.assertNotIn("stream", serialized.lower())
 
 
 

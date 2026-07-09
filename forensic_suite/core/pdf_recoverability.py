@@ -38,6 +38,7 @@ RECOVERABILITY_EXPORT_CAUTION = (
 
 MAX_SAFE_SAMPLES = 5
 MAX_SAFE_TRACES = 10
+MAX_SAFE_STRUCTURE_SIGNALS = 16
 MAX_ABSOLUTE_TRACE_VALUE = 1_000_000_000.0
 
 
@@ -196,6 +197,56 @@ def _safe_trace(
     return trace
 
 
+def _safe_structure_context(
+    value: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        return {
+            "signals": [],
+            "signal_count": 0,
+        }
+
+    raw_signals = value.get("signals")
+
+    if not isinstance(raw_signals, list):
+        raw_signals = []
+
+    signals = []
+
+    for item in raw_signals[:MAX_SAFE_STRUCTURE_SIGNALS]:
+        if not isinstance(item, Mapping):
+            continue
+
+        signal_id = str(item.get("id", "")).strip()
+
+        if not signal_id:
+            continue
+
+        signals.append(
+            {
+                "id": signal_id,
+                "count": _non_negative_int(
+                    item.get("count")
+                ),
+                "status": str(
+                    item.get("status", "review")
+                ),
+                "reason_code": str(
+                    item.get("reason_code", signal_id)
+                ),
+            }
+        )
+
+    signals.sort(
+        key=lambda item: item["id"]
+    )
+
+    return {
+        "signals": signals,
+        "signal_count": len(signals),
+    }
+
+
 def page_recoverability_payload(
     *,
     page_number: int,
@@ -204,6 +255,7 @@ def page_recoverability_payload(
     confirmed_fragments: Sequence[Mapping[str, Any]] = (),
     possible_fragments: Sequence[Mapping[str, Any]] = (),
     traces: Sequence[Mapping[str, Any]] = (),
+    structure_context: Mapping[str, Any] | None = None,
     include_raw_text: bool = False,
 ) -> dict[str, Any]:
     if analysis_skipped:
@@ -273,6 +325,9 @@ def page_recoverability_payload(
         "samples": safe_samples,
         "trace_count": len(safe_traces),
         "traces": safe_traces,
+        "structure_context": _safe_structure_context(
+            structure_context
+        ),
         "reason": reason,
         "notice": RECOVERABILITY_NOTICE,
     }
@@ -353,6 +408,16 @@ def sanitized_page_recoverability(
         "samples": safe_samples,
         "trace_count": len(safe_traces),
         "traces": safe_traces,
+        "structure_context": _safe_structure_context(
+            (
+                payload.get("structure_context")
+                if isinstance(
+                    payload.get("structure_context"),
+                    Mapping,
+                )
+                else None
+            )
+        ),
         "reason": str(payload.get("reason", "")),
         "notice": RECOVERABILITY_NOTICE,
     }
@@ -363,6 +428,7 @@ def document_recoverability_summary(
 ) -> dict[str, Any] | None:
     page_items: list[dict[str, Any]] = []
     document_traces: list[dict[str, Any]] = []
+    signal_counts: dict[str, int] = {}
 
     for page in pages:
         recoverability = sanitized_page_recoverability(
@@ -383,6 +449,25 @@ def document_recoverability_summary(
         )
 
         document_traces.extend(recoverability["traces"])
+        context = recoverability.get("structure_context")
+
+        if isinstance(context, Mapping):
+            signals = context.get("signals")
+
+            if isinstance(signals, list):
+                for signal in signals:
+                    if not isinstance(signal, Mapping):
+                        continue
+
+                    signal_id = str(signal.get("id", ""))
+
+                    if not signal_id:
+                        continue
+
+                    signal_counts[signal_id] = (
+                        signal_counts.get(signal_id, 0)
+                        + _non_negative_int(signal.get("count"))
+                    )
 
     if not page_items:
         return None
@@ -456,6 +541,27 @@ def document_recoverability_summary(
                 ),
             )[:MAX_SAFE_TRACES]
         ],
+        "structure_context": {
+            "signal_count": len(
+                [
+                    value
+                    for value in signal_counts.values()
+                    if value > 0
+                ]
+            ),
+            "signals": [
+                {
+                    "id": key,
+                    "count": value,
+                    "status": "review",
+                    "reason_code": key,
+                }
+                for key, value in sorted(
+                    signal_counts.items()
+                )
+                if value > 0
+            ][:MAX_SAFE_STRUCTURE_SIGNALS],
+        },
         "notice": RECOVERABILITY_NOTICE,
     }
 

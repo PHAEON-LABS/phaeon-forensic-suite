@@ -42,6 +42,14 @@ class _PdfStructurePageSets:
     annotation_pages: frozenset[int]
     transparency_state_pages: frozenset[int]
     form_xobject_pages: frozenset[int]
+    clipping_path_pages: frozenset[int]
+    soft_mask_pages: frozenset[int]
+    image_mask_pages: frozenset[int]
+    nested_form_xobject_pages: frozenset[int]
+    optional_content_pages: frozenset[int]
+    incremental_update_pages: frozenset[int]
+    object_stream_pages: frozenset[int]
+    xref_anomaly_pages: frozenset[int]
 
     @property
     def missing_inventory_pages(self) -> frozenset[int]:
@@ -283,6 +291,28 @@ def sanitized_pdf_page_structure(
         "transparency_state_count": _non_negative_int(
             structure.get("transparency_state_count")
         ),
+        "clipping_path_count": _non_negative_int(
+            structure.get("clipping_path_count")
+        ),
+        "soft_mask_count": _non_negative_int(
+            structure.get("soft_mask_count")
+        ),
+        "image_mask_count": _non_negative_int(
+            structure.get("image_mask_count")
+        ),
+        "nested_form_xobject_count": _non_negative_int(
+            structure.get("nested_form_xobject_count")
+        ),
+        "optional_content_group_count": _non_negative_int(
+            structure.get("optional_content_group_count")
+        ),
+        "optional_content_marked_content_count": (
+            _non_negative_int(
+                structure.get(
+                    "optional_content_marked_content_count"
+                )
+            )
+        ),
         "warning_count": (
             _warning_count(page_structure.get("warnings"))
             + _warning_count(structure.get("warnings"))
@@ -387,6 +417,33 @@ def sanitized_pdf_document_inventory(
             "transparency_states": _non_negative_int(
                 summary.get("transparency_states")
             ),
+            "clipping_paths": _non_negative_int(
+                summary.get("clipping_paths")
+            ),
+            "soft_masks": _non_negative_int(
+                summary.get("soft_masks")
+            ),
+            "image_masks": _non_negative_int(
+                summary.get("image_masks")
+            ),
+            "nested_form_xobjects": _non_negative_int(
+                summary.get("nested_form_xobjects")
+            ),
+            "optional_content_groups": _non_negative_int(
+                summary.get("optional_content_groups")
+            ),
+            "optional_content_marks": _non_negative_int(
+                summary.get("optional_content_marks")
+            ),
+            "incremental_updates": _non_negative_int(
+                summary.get("incremental_updates")
+            ),
+            "object_streams": _non_negative_int(
+                summary.get("object_streams")
+            ),
+            "xref_anomalies": _non_negative_int(
+                summary.get("xref_anomalies")
+            ),
         },
         "warning_count": _warning_count(
             structure_result.get("warnings")
@@ -415,6 +472,14 @@ def _pdf_structure_page_sets(
     annotation_pages: set[int] = set()
     transparency_pages: set[int] = set()
     form_xobject_pages: set[int] = set()
+    clipping_path_pages: set[int] = set()
+    soft_mask_pages: set[int] = set()
+    image_mask_pages: set[int] = set()
+    nested_form_xobject_pages: set[int] = set()
+    optional_content_pages: set[int] = set()
+    incremental_update_pages: set[int] = set()
+    object_stream_pages: set[int] = set()
+    xref_anomaly_pages: set[int] = set()
 
     for page in pages:
         summary = page.metadata.get("pdf_structure")
@@ -450,6 +515,43 @@ def _pdf_structure_page_sets(
         if _non_negative_int(summary.get("form_xobject_count")):
             form_xobject_pages.add(page.page_number)
 
+        if _non_negative_int(summary.get("clipping_path_count")):
+            clipping_path_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("soft_mask_count")):
+            soft_mask_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("image_mask_count")):
+            image_mask_pages.add(page.page_number)
+
+        if _non_negative_int(
+            summary.get("nested_form_xobject_count")
+        ):
+            nested_form_xobject_pages.add(page.page_number)
+
+        if (
+            _non_negative_int(
+                summary.get("optional_content_group_count")
+            )
+            or _non_negative_int(
+                summary.get(
+                    "optional_content_marked_content_count"
+                )
+            )
+        ):
+            optional_content_pages.add(page.page_number)
+
+        if _non_negative_int(
+            summary.get("incremental_update_count")
+        ):
+            incremental_update_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("object_stream_count")):
+            object_stream_pages.add(page.page_number)
+
+        if _non_negative_int(summary.get("xref_anomaly_count")):
+            xref_anomaly_pages.add(page.page_number)
+
     return _PdfStructurePageSets(
         selected_pages=frozenset(selected_pages),
         pages_with_inventory=frozenset(pages_with_inventory),
@@ -461,6 +563,18 @@ def _pdf_structure_page_sets(
         annotation_pages=frozenset(annotation_pages),
         transparency_state_pages=frozenset(transparency_pages),
         form_xobject_pages=frozenset(form_xobject_pages),
+        clipping_path_pages=frozenset(clipping_path_pages),
+        soft_mask_pages=frozenset(soft_mask_pages),
+        image_mask_pages=frozenset(image_mask_pages),
+        nested_form_xobject_pages=frozenset(
+            nested_form_xobject_pages
+        ),
+        optional_content_pages=frozenset(optional_content_pages),
+        incremental_update_pages=frozenset(
+            incremental_update_pages
+        ),
+        object_stream_pages=frozenset(object_stream_pages),
+        xref_anomaly_pages=frozenset(xref_anomaly_pages),
     )
 
 
@@ -484,6 +598,14 @@ def pdf_structure_document_summary(
         page_sets.annotation_pages,
         page_sets.transparency_state_pages,
         page_sets.form_xobject_pages,
+        page_sets.clipping_path_pages,
+        page_sets.soft_mask_pages,
+        page_sets.image_mask_pages,
+        page_sets.nested_form_xobject_pages,
+        page_sets.optional_content_pages,
+        page_sets.incremental_update_pages,
+        page_sets.object_stream_pages,
+        page_sets.xref_anomaly_pages,
         page_sets.coverage_incomplete_pages,
     )
 
@@ -537,6 +659,50 @@ def pdf_structure_document_summary(
         ),
         "form_xobject_pages": _page_reference_list(
             page_sets.form_xobject_pages
+        ),
+        "clipping_path_page_count": len(
+            page_sets.clipping_path_pages
+        ),
+        "clipping_path_pages": _page_reference_list(
+            page_sets.clipping_path_pages
+        ),
+        "soft_mask_page_count": len(page_sets.soft_mask_pages),
+        "soft_mask_pages": _page_reference_list(
+            page_sets.soft_mask_pages
+        ),
+        "image_mask_page_count": len(page_sets.image_mask_pages),
+        "image_mask_pages": _page_reference_list(
+            page_sets.image_mask_pages
+        ),
+        "nested_form_xobject_page_count": len(
+            page_sets.nested_form_xobject_pages
+        ),
+        "nested_form_xobject_pages": _page_reference_list(
+            page_sets.nested_form_xobject_pages
+        ),
+        "optional_content_page_count": len(
+            page_sets.optional_content_pages
+        ),
+        "optional_content_pages": _page_reference_list(
+            page_sets.optional_content_pages
+        ),
+        "incremental_update_page_count": len(
+            page_sets.incremental_update_pages
+        ),
+        "incremental_update_pages": _page_reference_list(
+            page_sets.incremental_update_pages
+        ),
+        "object_stream_page_count": len(
+            page_sets.object_stream_pages
+        ),
+        "object_stream_pages": _page_reference_list(
+            page_sets.object_stream_pages
+        ),
+        "xref_anomaly_page_count": len(
+            page_sets.xref_anomaly_pages
+        ),
+        "xref_anomaly_pages": _page_reference_list(
+            page_sets.xref_anomaly_pages
         ),
         "skipped_or_unavailable_page_count": len(
             page_sets.skipped_or_unavailable_pages
