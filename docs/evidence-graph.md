@@ -21,6 +21,7 @@ Node categories include:
 - `pdf_structure_signal`
 - `recoverability_signal`
 - `document_history_signal`
+- `image_forensics_signal`
 - `risk_signal`
 - `cross_page_signal`
 - `ocr_signal`
@@ -32,6 +33,7 @@ Edges link related evidence, for example:
 - page to PDF structure signals
 - PDF overlay/text-overlay signals to recoverability signals
 - page/document history signals to risk signals
+- page to image-forensics review signals
 - recoverability signals to risk signals
 - cross-page findings to affected pages
 
@@ -40,7 +42,7 @@ Edges link related evidence, for example:
 The graph uses stable IDs, counts, reason codes, confidence values, and
 page numbers. It does not include raw recovered text, raw OCR text, raw
 PDF streams or operators, embedded file contents, raw JavaScript, raw
-metadata values, or private paths.
+metadata values, raw pixels, embedded source images, or private paths.
 
 Standard mode is privacy-safe by default. Forensic mode may include
 extra safe references such as fragment/overlay IDs where already

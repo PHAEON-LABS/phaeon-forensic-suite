@@ -27,6 +27,10 @@ from forensic_suite.core.forensic_mode import (
 from forensic_suite.core.forensic_workspace import (
     build_forensic_workspace_metadata,
 )
+from forensic_suite.core.image_forensics import (
+    IMAGE_FORENSICS_REVIEW,
+    sanitized_image_forensics,
+)
 from forensic_suite.core.pdf_recoverability import (
     RECOVERY_CONFIRMED,
     document_recoverability_summary,
@@ -181,6 +185,38 @@ def _findings_from_result(
             )
         )
 
+    image_forensics = sanitized_image_forensics(
+        (
+            result.get("image_forensics")
+            if isinstance(result, Mapping)
+            else None
+        )
+    )
+
+    if (
+        isinstance(image_forensics, Mapping)
+        and image_forensics.get("status") == IMAGE_FORENSICS_REVIEW
+    ):
+        findings.append(
+            Finding(
+                code="image_forensics_review_signal",
+                title="Image-forensische Review-Signale",
+                message=(
+                    "Klassische Bildstatistiken enthalten "
+                    "Review-Signale. Dies ist kein Nachweis "
+                    "einer Manipulation."
+                ),
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.POSSIBLE,
+                source="image_forensics",
+                metadata={
+                    "signal_count": int(
+                        image_forensics.get("signal_count", 0)
+                    ),
+                },
+            )
+        )
+
     return tuple(findings)
 
 
@@ -234,6 +270,13 @@ def page_result_from_job_record(
 
     if raw_result is not None:
         metadata["raw_result"] = dict(raw_result)
+
+        image_forensics = sanitized_image_forensics(
+            raw_result.get("image_forensics")
+        )
+
+        if image_forensics is not None:
+            metadata["image_forensics"] = image_forensics
 
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page

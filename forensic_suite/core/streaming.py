@@ -13,6 +13,9 @@ from forensic_suite.core.analysis_settings import (
 from forensic_suite.core.analyzer import (
     detect_dark_regions,
 )
+from forensic_suite.engines.image_forensics import (
+    analyze_image_forensics,
+)
 from forensic_suite.engines.exporter import (
     atomic_write_image,
 )
@@ -149,6 +152,10 @@ def process_item_streaming(
     )
 
     regions = detect_dark_regions(image)
+    image_forensics = analyze_image_forensics(
+        image,
+        source_path=item.path if item.kind == "image" else None,
+    )
     best = ocr[0] if ocr else None
 
     shape = [
@@ -167,5 +174,6 @@ def process_item_streaming(
         "ocr": ocr,
         "best": best,
         "regions": regions,
+        "image_forensics": image_forensics,
         "analysis_preset": settings.preset,
     }

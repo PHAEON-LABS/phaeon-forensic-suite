@@ -34,6 +34,9 @@ from forensic_suite.core.forensic_mode import (
 )
 from forensic_suite.core.streaming import process_item_streaming
 from forensic_suite.engines.exporter import export_filters
+from forensic_suite.engines.image_forensics import (
+    analyze_image_forensics,
+)
 from forensic_suite.engines.loader import load_item, scan_inputs
 from forensic_suite.engines.pdf_structure import analyze_pdf_structure
 from forensic_suite.utils.files import ensure_dir, reset_dir
@@ -121,7 +124,7 @@ def resize_for_analysis(image, maximum_dimension):
 
 
 def make_serializable(analysis, paths):
-    return {
+    result = {
         "name": analysis["name"],
         "shape": analysis["shape"],
         "filters": list(analysis["filters"].keys()),
@@ -136,6 +139,11 @@ def make_serializable(analysis, paths):
             "analysis_preset"
         ),
     }
+
+    if "image_forensics" in analysis:
+        result["image_forensics"] = analysis["image_forensics"]
+
+    return result
 
 
 def process_item(
@@ -164,6 +172,10 @@ def process_item(
         governor=governor,
         progress=progress,
         settings=settings,
+    )
+    analysis["image_forensics"] = analyze_image_forensics(
+        image,
+        source_path=item.path if item.kind == "image" else None,
     )
 
     paths = export_filters(

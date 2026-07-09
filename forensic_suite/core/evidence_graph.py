@@ -27,6 +27,7 @@ NODE_CATEGORIES = {
     "pdf_structure_signal",
     "recoverability_signal",
     "document_history_signal",
+    "image_forensics_signal",
     "risk_signal",
     "cross_page_signal",
     "ocr_signal",
@@ -62,6 +63,16 @@ PAGE_HISTORY_FIELDS = (
     ("file_attachment_annotation_count", "file_attachment"),
     ("page_action_count", "page_action"),
     ("page_javascript_action_count", "page_javascript_action"),
+)
+
+IMAGE_FORENSICS_SIGNAL_FIELDS = (
+    "alpha_channel_present",
+    "very_low_entropy",
+    "extreme_contrast",
+    "low_contrast",
+    "channel_imbalance",
+    "high_edge_density",
+    "jpeg_compression_metadata",
 )
 
 DOCUMENT_HISTORY_FIELDS = (
@@ -470,6 +481,56 @@ def _add_page_nodes(
                 recoverability_id=node,
             )
 
+    image_forensics = page.metadata.get("image_forensics")
+
+    if isinstance(image_forensics, Mapping):
+        raw_signals = image_forensics.get("signals")
+        signals = raw_signals if isinstance(raw_signals, list) else []
+
+        for signal in signals[:MAX_SAFE_NODE_REFERENCES]:
+            if not isinstance(signal, Mapping):
+                continue
+
+            signal_id = str(signal.get("id", "")).strip()
+
+            if signal_id not in IMAGE_FORENSICS_SIGNAL_FIELDS:
+                continue
+
+            node = builder.add_node(
+                f"page:{page.page_number}:image_forensics:{signal_id}",
+                category="image_forensics_signal",
+                source="image_forensics",
+                reason_code=str(
+                    signal.get("reason_code", signal_id)
+                ),
+                confidence=str(signal.get("confidence", "low")),
+                severity=str(signal.get("severity", "review")),
+                pages=[page.page_number],
+                count=1,
+                references=(
+                    [
+                        f"entropy:{image_forensics.get('entropy', 0)}",
+                        (
+                            "edge_density:"
+                            f"{image_forensics.get('edge_density', 0)}"
+                        ),
+                    ]
+                    if builder.policy.enabled
+                    else []
+                ),
+            )
+            builder.add_edge(
+                page_node,
+                node,
+                relation="has_signal",
+                reason_code="page_has_image_forensics_signal",
+                confidence="medium",
+            )
+            builder.add_page_group(
+                page.page_number,
+                signal_id=node,
+            )
+
     for finding in page.findings:
         category = (
             "ocr_signal"
@@ -638,6 +699,7 @@ def _add_risk_nodes(
                 ":recoverability:" in evidence_id
                 or ":history:" in evidence_id
                 or ":pdf_structure:" in evidence_id
+                or ":image_forensics:" in evidence_id
             ):
                 builder.add_edge(
                     evidence_id,

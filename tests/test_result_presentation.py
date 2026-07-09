@@ -746,6 +746,7 @@ class ResultPresentationTests(unittest.TestCase):
                     ),
                     "pages": [],
                 },
+                "image_forensics": None,
             },
         )
 
@@ -819,6 +820,7 @@ class ResultPresentationTests(unittest.TestCase):
                     ),
                     "pages": [],
                 },
+                "image_forensics": None,
             },
         )
 
@@ -1372,6 +1374,14 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(pageList(group.signal_ids))",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "const imageForensics = page.image_forensics",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(imageForensicsText)",
             DASHBOARD_HTML,
         )
         self.assertIn(

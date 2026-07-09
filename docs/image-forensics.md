@@ -1,0 +1,47 @@
+# Image Forensics Phase 1
+
+Image Forensics Phase 1 adds deterministic, classical image statistics
+for forensic review. It does not use AI, does not attempt recovery, and
+does not claim that a statistic proves manipulation.
+
+## Signals
+
+Current privacy-safe signals include:
+
+- image dimensions and pixel count
+- color mode and channel count
+- bit depth
+- alpha channel presence
+- coarse luminance histogram
+- luminance mean, standard deviation, minimum, and maximum
+- contrast range and standard deviation
+- entropy estimate
+- sharpness/focus estimate using Laplacian variance
+- edge density estimate
+- basic channel statistics and channel imbalance
+- saturation mean and standard deviation
+- safe compression metadata indicators such as detected JPEG format
+
+Derived review signals may include very low entropy, extreme contrast,
+low contrast, high edge density, alpha channel presence, channel
+imbalance, or JPEG compression metadata. These are image forensic
+signals that require review; they are not proof of manipulation.
+
+## Privacy Rules
+
+The analyzer outputs counts and statistics only. It does not include raw
+pixels, image embeddings, private paths, raw OCR text, or source image
+content in JSON, API payloads, dashboard views, or default reports.
+
+Forensic mode may add safe numeric references in the evidence graph,
+such as entropy or edge density values associated with a signal. It
+still must not expose raw pixels or embed source images unless a future
+explicit export/debug option is added.
+
+## Current Limits
+
+Phase 1 is a foundation for later image recoverability work. It does
+not perform ELA, clone detection, camera model attribution, resampling
+classification, or manipulation verdicts. Risk handling remains
+conservative: image statistics can create review signals, but they do
+not mark a document unsafe by themselves.

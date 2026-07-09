@@ -44,6 +44,11 @@ The 2.10 foundation adds:
   recoverability, document history, risk scoring, page findings, OCR
   availability, and cross-page findings using stable node IDs, edge
   reason codes, safe counts, and page references.
+- Image Forensics Phase 1, which records deterministic classical image
+  statistics such as dimensions, color/channel counts, luminance
+  summary, entropy, contrast, sharpness, edge density, channel
+  imbalance, saturation, alpha presence, and safe compression metadata.
+  These are review signals only, not proof of manipulation.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -64,11 +69,13 @@ PDF recoverability expansion:
 
 Image recoverability and image forensics:
 
-- ELA
-- noise analysis
-- clone detection
-- histogram and channel analysis
-- resampling indicators
+- deterministic classical statistics: implemented as Phase 1
+- histogram and channel analysis: basic privacy-safe summaries
+- alpha/compression indicators: safe review signals
+- ELA: planned
+- noise analysis: planned
+- clone detection: planned
+- resampling indicators: planned
 
 Document history analysis:
 
@@ -107,5 +114,7 @@ Unified Forensic Workspace:
   included in default output.
 - Evidence graph nodes and edges must use stable IDs, counts, hashes,
   reason codes, and page numbers rather than raw content.
+- Image-forensics output must not include raw pixels or embedded source
+  images in API, dashboard, CLI, or default report output.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.

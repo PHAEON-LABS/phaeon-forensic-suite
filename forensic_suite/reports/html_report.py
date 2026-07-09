@@ -718,6 +718,19 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"{escape(str(recoverability.get('trace_count', 0)))}"
                     )
 
+                image_forensics = page.get("image_forensics")
+                image_forensics_text = ""
+
+                if image_forensics:
+                    image_forensics_text = (
+                        ", Image-Forensics "
+                        f"{escape(str(image_forensics.get('status')))} "
+                        "Signale "
+                        f"{escape(str(image_forensics.get('signal_count', 0)))} "
+                        "Entropy "
+                        f"{escape(str(image_forensics.get('entropy', 0)))}"
+                    )
+
                 html.append(
                     "<li>"
                     f"Seite {page['page_number']}: "
@@ -728,8 +741,26 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     f"Warnungen {page['warning_count']}, "
                     f"Fehler {page['error_count']}"
                     f"{recoverability_text}"
+                    f"{image_forensics_text}"
                     "</li>"
                 )
+
+                if image_forensics and image_forensics.get("signals"):
+                    html.append("<ul>")
+
+                    for signal in image_forensics.get("signals", []):
+                        html.append(
+                            "<li>"
+                            "Image-forensisches Signal: "
+                            f"{escape(str(signal.get('id')))}; "
+                            "Reason "
+                            f"{escape(str(signal.get('reason_code')))}; "
+                            "Konfidenz "
+                            f"{escape(str(signal.get('confidence')))}"
+                            "</li>"
+                        )
+
+                    html.append("</ul>")
 
                 if recoverability and recoverability.get("samples"):
                     html.append("<ul>")

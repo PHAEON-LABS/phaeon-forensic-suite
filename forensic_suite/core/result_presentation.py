@@ -18,6 +18,9 @@ from forensic_suite.core.document_history import (
 from forensic_suite.core.evidence_graph import (
     sanitized_evidence_graph,
 )
+from forensic_suite.core.image_forensics import (
+    sanitized_image_forensics,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -818,6 +821,15 @@ def _evidence_graph_presentation(
     return sanitized_evidence_graph(graph)
 
 
+def _image_forensics_presentation(
+    value: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+
+    return sanitized_image_forensics(value)
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -843,6 +855,9 @@ def _page_presentation(
         ),
         "pdf_structure_risk": _pdf_risk_presentation(
             page.metadata.get("pdf_structure_risk")
+        ),
+        "image_forensics": _image_forensics_presentation(
+            page.metadata.get("image_forensics")
         ),
     }
 
@@ -1131,6 +1146,16 @@ def format_document_presentation(
                 f"Traces {recoverability.get('trace_count', 0)}"
             )
 
+        image_forensics = page.get("image_forensics")
+        image_forensics_text = ""
+
+        if isinstance(image_forensics, Mapping):
+            image_forensics_text = (
+                ", Image-Forensics "
+                f"{image_forensics.get('status')} "
+                f"Signale {image_forensics.get('signal_count', 0)}"
+            )
+
         lines.append(
             "- Seite "
             f"{page.get('page_number')}: "
@@ -1140,7 +1165,8 @@ def format_document_presentation(
             f"Warnungen {page.get('warning_count')}, "
             f"Fehler {page.get('error_count')}"
             f"{risk_text}"
-            f"{recoverability_text})"
+            f"{recoverability_text}"
+            f"{image_forensics_text})"
         )
 
     return "\n".join(lines)

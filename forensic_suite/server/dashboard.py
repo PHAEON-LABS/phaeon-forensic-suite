@@ -882,7 +882,8 @@ function renderPages(pages) {
     let html = "<h4>Seiten</h4><table>"
         + "<tr><th>Seite</th><th>Urteil</th>"
         + "<th>Status</th><th>PDF-Risiko</th>"
-        + "<th>Recoverability</th><th>Befunde</th>"
+        + "<th>Recoverability</th><th>Image-Forensics</th>"
+        + "<th>Befunde</th>"
         + "<th>Warnungen</th><th>Fehler</th></tr>";
 
     for (const page of pages) {
@@ -898,6 +899,14 @@ function renderPages(pages) {
                 + " "
                 + String(recovery.fragment_count || 0)
             : "keine";
+        const imageForensics = page.image_forensics;
+        const imageForensicsText = imageForensics
+            ? String(imageForensics.status || "unknown")
+                + " Signale "
+                + String(imageForensics.signal_count || 0)
+                + " Entropy "
+                + String(imageForensics.entropy || 0)
+            : "keine";
 
         html += "<tr>"
             + "<td>" + escapeHtml(page.page_number) + "</td>"
@@ -905,6 +914,7 @@ function renderPages(pages) {
             + "<td>" + escapeHtml(page.status) + "</td>"
             + "<td>" + escapeHtml(riskText) + "</td>"
             + "<td>" + escapeHtml(recoveryText) + "</td>"
+            + "<td>" + escapeHtml(imageForensicsText) + "</td>"
             + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
             + "<td>" + escapeHtml(page.warning_count) + "</td>"
             + "<td>" + escapeHtml(page.error_count) + "</td>"
