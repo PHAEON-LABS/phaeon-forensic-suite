@@ -8,6 +8,9 @@ from pathlib import Path
 from forensic_suite.core.document_results import (
     PageAnalysisResult,
 )
+from forensic_suite.core.document_history import (
+    sanitized_document_history,
+)
 from forensic_suite.core.pdf_risk_scoring import (
     score_pdf_document_structure,
     score_pdf_page_structure,
@@ -80,6 +83,12 @@ def corpus_risks(root: Path) -> dict[str, dict]:
             "document": score_pdf_document_structure(
                 summary=summary,
                 pages=tuple(pages),
+                document_history=sanitized_document_history(
+                    analysis.get("document_history")
+                ),
+            ),
+            "document_history": sanitized_document_history(
+                analysis.get("document_history")
             ),
         }
 
@@ -188,6 +197,46 @@ class PdfRiskScoringTests(unittest.TestCase):
         )
         self.assertGreaterEqual(
             layer_risk["signals"]["optional_content_groups"],
+            1,
+        )
+
+    def test_document_history_signals_are_conservative(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-risk-"
+        ) as temporary:
+            risks = corpus_risks(Path(temporary))
+
+        embedded = risks["embedded_file_marker"]
+        javascript = risks["document_javascript_action_marker"]
+        metadata = risks["metadata_timestamp_inconsistency"]
+
+        for item in (embedded, javascript, metadata):
+            self.assertIn(
+                item["document"]["level"],
+                {"review", "suspicious"},
+            )
+            self.assertNotEqual(item["document"]["level"], "unsafe")
+            self.assertGreaterEqual(
+                item["document"]["signals"][
+                    "document_history_signals"
+                ],
+                1,
+            )
+
+        self.assertGreaterEqual(
+            embedded["document"]["signals"]["embedded_files"],
+            1,
+        )
+        self.assertGreaterEqual(
+            javascript["document"]["signals"][
+                "javascript_actions"
+            ],
+            1,
+        )
+        self.assertEqual(
+            metadata["document"]["signals"][
+                "timestamp_inconsistencies"
+            ],
             1,
         )
 

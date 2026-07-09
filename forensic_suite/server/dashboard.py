@@ -690,6 +690,54 @@ function renderPdfRecoverability(recoverability) {
     return html;
 }
 
+function renderDocumentHistory(history) {
+    if (!history) {
+        return "";
+    }
+
+    let html = "<h4>PDF-Dokumenthistorie</h4>"
+        + "<p><b>"
+        + escapeHtml(history.status)
+        + "</b> | Signale "
+        + escapeHtml(history.signal_count || 0)
+        + " | Embedded files "
+        + escapeHtml(history.embedded_file_count || 0)
+        + " | Actions "
+        + escapeHtml(history.document_action_count || 0)
+        + "/"
+        + escapeHtml(history.page_action_count || 0)
+        + "</p>";
+
+    const signals = Array.isArray(history.signals)
+        ? history.signals
+        : [];
+
+    if (signals.length) {
+        html += "<table><tr><th>Signal</th>"
+            + "<th>Anzahl</th><th>Status</th>"
+            + "<th>Reason-Code</th></tr>";
+
+        for (const signal of signals) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(signal.id) + "</td>"
+                + "<td>" + escapeHtml(signal.count) + "</td>"
+                + "<td>" + escapeHtml(signal.status) + "</td>"
+                + "<td>" + escapeHtml(signal.reason_code) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (history.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(history.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderForensicWorkspace(workspace) {
     if (!workspace) {
         return "";
@@ -834,6 +882,9 @@ async function refreshDocumentResults() {
                 + "</p>"
                 + renderPdfStructure(documentResult.pdf_structure)
                 + renderPdfRisk(documentResult.pdf_structure_risk)
+                + renderDocumentHistory(
+                    documentResult.document_history
+                )
                 + renderForensicWorkspace(
                     documentResult.forensic_workspace
                 )

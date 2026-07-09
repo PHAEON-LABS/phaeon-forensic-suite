@@ -177,6 +177,9 @@ def make_pdf_document(
                     "overlay_candidate_count": 1,
                     "text_overlay_overlap_count": 1,
                     "annotation_count": 0,
+                    "file_attachment_annotation_count": 0,
+                    "page_action_count": 0,
+                    "page_javascript_action_count": 0,
                     "image_xobject_count": 0,
                     "form_xobject_count": 1,
                     "transparency_state_count": 0,
@@ -270,6 +273,9 @@ def make_pdf_document(
                     "overlay_candidate_count": 0,
                     "text_overlay_overlap_count": 1,
                     "annotation_count": 1,
+                    "file_attachment_annotation_count": 0,
+                    "page_action_count": 0,
+                    "page_javascript_action_count": 0,
                     "image_xobject_count": 0,
                     "form_xobject_count": 0,
                     "transparency_state_count": 0,
@@ -436,6 +442,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "error_pages",
                 "pdf_structure",
                 "pdf_recoverability",
+                "document_history",
                 "pdf_structure_risk",
                 "forensic_workspace",
                 "pdf_candidate_notice",
@@ -445,6 +452,9 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIsNone(
             presentation["forensic_workspace"]
+        )
+        self.assertIsNone(
+            presentation["document_history"]
         )
 
     def test_forensic_workspace_presentation_is_privacy_safe(self):
@@ -476,6 +486,41 @@ class ResultPresentationTests(unittest.TestCase):
                 "raw_content_default_visible"
             ]
         )
+        assert_public_payload_is_sanitized(self, presentation)
+
+    def test_document_history_presentation_is_privacy_safe(self):
+        document = make_pdf_document()
+        document.metadata["document_history"] = {
+            "schema": "pdf_document_history_v1",
+            "status": "document_history_signals_detected",
+            "signal_count": 2,
+            "embedded_file_count": 1,
+            "document_action_count": 1,
+            "document_javascript_action_count": 1,
+            "raw_javascript": "app.alert('secret')",
+            "metadata_value": "D:20300101000000Z",
+            "source_path": PRIVATE_PATH_SENTINELS[0],
+        }
+
+        presentation = document_presentation(document)
+        history = presentation["document_history"]
+
+        self.assertEqual(
+            history["status"],
+            "document_history_signals_detected",
+        )
+        self.assertEqual(history["embedded_file_count"], 1)
+        self.assertEqual(
+            history["document_javascript_action_count"],
+            1,
+        )
+        serialized = json.dumps(
+            presentation,
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        self.assertNotIn("app.alert", serialized)
+        self.assertNotIn("D:20300101000000Z", serialized)
         assert_public_payload_is_sanitized(self, presentation)
 
     def test_pdf_structure_summary_schema_snapshot_is_stable(self):
@@ -561,6 +606,9 @@ class ResultPresentationTests(unittest.TestCase):
                     "overlay_candidate_count": 1,
                     "text_overlay_overlap_count": 1,
                     "annotation_count": 0,
+                    "file_attachment_annotation_count": 0,
+                    "page_action_count": 0,
+                    "page_javascript_action_count": 0,
                     "image_xobject_count": 0,
                     "form_xobject_count": 1,
                     "transparency_state_count": 0,
@@ -719,6 +767,9 @@ class ResultPresentationTests(unittest.TestCase):
                     "overlay_candidate_count": 0,
                     "text_overlay_overlap_count": 1,
                     "annotation_count": 1,
+                    "file_attachment_annotation_count": 0,
+                    "page_action_count": 0,
+                    "page_javascript_action_count": 0,
                     "image_xobject_count": 0,
                     "form_xobject_count": 0,
                     "transparency_state_count": 0,
@@ -1305,6 +1356,15 @@ class ResultPresentationTests(unittest.TestCase):
             DASHBOARD_HTML,
         )
         self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)
+        self.assertIn("renderDocumentHistory", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(history.status)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(signal.reason_code)",
+            DASHBOARD_HTML,
+        )
         self.assertIn(
             "escapeHtml(recoverability.status)",
             DASHBOARD_HTML,

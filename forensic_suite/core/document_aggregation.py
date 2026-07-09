@@ -14,6 +14,9 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.document_history import (
+    sanitized_document_history,
+)
 from forensic_suite.core.forensic_mode import (
     ForensicModePolicy,
     forensic_mode_policy,
@@ -387,11 +390,21 @@ def build_document_results(
         structure_inventory = sanitized_pdf_document_inventory(
             structure_result
         )
+        document_history = sanitized_document_history(
+            (
+                structure_result.get("document_history")
+                if isinstance(structure_result, Mapping)
+                else None
+            )
+        )
 
         if structure_inventory is not None:
             document_metadata["pdf_structure_inventory"] = (
                 structure_inventory
             )
+
+        if document_history is not None:
+            document_metadata["document_history"] = document_history
 
         if structure_error:
             document_metadata["pdf_structure_error"] = (
@@ -435,6 +448,7 @@ def build_document_results(
                 score_pdf_document_structure(
                     summary=structure_summary,
                     pages=pages,
+                    document_history=document_history,
                 )
             )
 

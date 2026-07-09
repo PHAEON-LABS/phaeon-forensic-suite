@@ -282,6 +282,17 @@ def sanitized_pdf_page_structure(
         "annotation_count": _non_negative_int(
             structure.get("annotation_count")
         ),
+        "file_attachment_annotation_count": (
+            _non_negative_int(
+                structure.get("file_attachment_annotation_count")
+            )
+        ),
+        "page_action_count": _non_negative_int(
+            structure.get("page_action_count")
+        ),
+        "page_javascript_action_count": _non_negative_int(
+            structure.get("page_javascript_action_count")
+        ),
         "image_xobject_count": _non_negative_int(
             structure.get("image_xobject_count")
         ),
@@ -443,6 +454,33 @@ def sanitized_pdf_document_inventory(
             ),
             "xref_anomalies": _non_negative_int(
                 summary.get("xref_anomalies")
+            ),
+            "embedded_files": _non_negative_int(
+                summary.get("embedded_files")
+            ),
+            "file_attachments": _non_negative_int(
+                summary.get("file_attachments")
+            ),
+            "document_actions": _non_negative_int(
+                summary.get("document_actions")
+            ),
+            "document_javascript_actions": _non_negative_int(
+                summary.get("document_javascript_actions")
+            ),
+            "page_actions": _non_negative_int(
+                summary.get("page_actions")
+            ),
+            "page_javascript_actions": _non_negative_int(
+                summary.get("page_javascript_actions")
+            ),
+            "previous_xref_pointers": _non_negative_int(
+                summary.get("previous_xref_pointers")
+            ),
+            "metadata_revision_markers": _non_negative_int(
+                summary.get("metadata_revision_markers")
+            ),
+            "timestamp_inconsistencies": _non_negative_int(
+                summary.get("timestamp_inconsistencies")
             ),
         },
         "warning_count": _warning_count(

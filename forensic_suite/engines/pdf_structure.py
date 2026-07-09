@@ -10,6 +10,9 @@ from typing import Any, Mapping
 import pikepdf
 from pypdf import PdfReader
 
+from forensic_suite.core.document_history import (
+    document_history_payload,
+)
 from forensic_suite.core.pdf_recoverability import (
     page_recoverability_payload,
 )
@@ -29,6 +32,15 @@ PDF_STRUCTURE_SIGNAL_KEYS = (
     "incremental_update_count",
     "object_stream_count",
     "xref_anomaly_count",
+)
+PDF_HISTORY_FILE_MARKERS = (
+    b"/EmbeddedFiles",
+    b"/FileAttachment",
+    b"/JavaScript",
+    b"/OpenAction",
+    b"/AA",
+    b"/ModDate",
+    b"/CreationDate",
 )
 
 _FILL_OPERATORS = {
@@ -300,6 +312,10 @@ def _non_negative_count(value: Any) -> int:
         return 0
 
     return max(0, number)
+
+
+def _dict_like(value: Any) -> bool:
+    return hasattr(value, "get") and hasattr(value, "items")
 
 
 def _recoverability_structure_context(
@@ -971,6 +987,135 @@ def _optional_content_resource_count(
     return count
 
 
+def _action_counts(value: Any) -> tuple[int, int]:
+    if value is None:
+        return 0, 0
+
+    if (
+        not isinstance(value, (str, bytes, bytearray))
+        and isinstance(value, (list, tuple))
+    ) or (
+        not isinstance(value, (str, bytes, bytearray))
+        and
+        hasattr(value, "__iter__") and not _dict_like(value)
+    ):
+        action_count = 0
+        javascript_count = 0
+
+        try:
+            iterator = iter(value)
+        except TypeError:
+            return 0, 0
+
+        for item in iterator:
+            nested_actions, nested_javascript = _action_counts(
+                item
+            )
+            action_count += nested_actions
+            javascript_count += nested_javascript
+
+        return action_count, javascript_count
+
+    if not _dict_like(value):
+        return 0, 0
+
+    action_count = 1
+    javascript_count = 0
+
+    try:
+        if str(value.get("/S")) == "/JavaScript":
+            javascript_count = 1
+    except Exception:
+        javascript_count = 0
+
+    try:
+        next_action = value.get("/Next")
+    except Exception:
+        next_action = None
+
+    nested_actions, nested_javascript = _action_counts(
+        next_action
+    )
+    return (
+        action_count + nested_actions,
+        javascript_count + nested_javascript,
+    )
+
+
+def _additional_action_counts(value: Any) -> tuple[int, int]:
+    if not _dict_like(value):
+        return 0, 0
+
+    action_count = 0
+    javascript_count = 0
+
+    try:
+        items = list(value.items())
+    except Exception:
+        return 0, 0
+
+    for _name, action in items:
+        nested_actions, nested_javascript = _action_counts(
+            action
+        )
+        action_count += nested_actions
+        javascript_count += nested_javascript
+
+    return action_count, javascript_count
+
+
+def _name_tree_leaf_count(value: Any) -> int:
+    if not _dict_like(value):
+        return 0
+
+    count = 0
+
+    try:
+        names = value.get("/Names")
+    except Exception:
+        names = None
+
+    if names is not None:
+        try:
+            count += len(names) // 2
+        except Exception:
+            count += 0
+
+    try:
+        kids = value.get("/Kids")
+    except Exception:
+        kids = None
+
+    if kids is not None:
+        try:
+            for kid in kids:
+                count += _name_tree_leaf_count(kid)
+        except Exception:
+            return count
+
+    return count
+
+
+def _document_name_tree_count(
+    root: Any,
+    name: str,
+) -> int:
+    try:
+        names = root.get("/Names")
+    except Exception:
+        return 0
+
+    if not _dict_like(names):
+        return 0
+
+    try:
+        tree = names.get(name)
+    except Exception:
+        return 0
+
+    return _name_tree_leaf_count(tree)
+
+
 def _file_structure_signals(
     data: bytes,
     *,
@@ -989,6 +1134,8 @@ def _file_structure_signals(
 
     return {
         "incremental_update_count": max(0, eof_count - 1),
+        "multiple_eof_marker_count": max(0, eof_count - 1),
+        "previous_xref_pointer_count": data.count(b"/Prev"),
         "object_stream_count": max(0, int(object_stream_count)),
         "xref_anomaly_count": anomaly_count,
         "optional_content_group_count": max(
@@ -1003,12 +1150,15 @@ def _pdf_document_object_signals(
 ) -> dict[str, int]:
     object_stream_count = 0
     optional_content_group_count = 0
+    embedded_file_object_count = 0
 
     try:
         for obj in pdf.objects:
             try:
                 if str(obj.get("/Type")) == "/ObjStm":
                     object_stream_count += 1
+                if str(obj.get("/Type")) == "/EmbeddedFile":
+                    embedded_file_object_count += 1
             except Exception:
                 continue
     except Exception:
@@ -1031,6 +1181,194 @@ def _pdf_document_object_signals(
     return {
         "object_stream_count": object_stream_count,
         "optional_content_group_count": optional_content_group_count,
+        "embedded_file_object_count": embedded_file_object_count,
+    }
+
+
+def _parse_pdf_date_tuple(value: Any) -> tuple[int, ...] | None:
+    text = str(value or "")
+
+    if text.startswith("D:"):
+        text = text[2:]
+
+    digits = "".join(character for character in text if character.isdigit())
+
+    if len(digits) < 4:
+        return None
+
+    fields = [
+        digits[0:4],
+        digits[4:6] or "01",
+        digits[6:8] or "01",
+        digits[8:10] or "00",
+        digits[10:12] or "00",
+        digits[12:14] or "00",
+    ]
+
+    try:
+        return tuple(int(field) for field in fields)
+    except ValueError:
+        return None
+
+
+def _metadata_history_counts(reader: PdfReader) -> dict[str, int]:
+    try:
+        metadata = reader.metadata
+    except Exception:
+        metadata = None
+
+    if not metadata:
+        return {
+            "metadata_revision_marker_count": 0,
+            "timestamp_inconsistency_count": 0,
+        }
+
+    try:
+        creation = _parse_pdf_date_tuple(
+            metadata.get("/CreationDate")
+        )
+        modification = _parse_pdf_date_tuple(
+            metadata.get("/ModDate")
+        )
+    except Exception:
+        creation = None
+        modification = None
+
+    marker_count = int(
+        bool(
+            creation is not None
+            and modification is not None
+            and modification != creation
+        )
+    )
+
+    return {
+        "metadata_revision_marker_count": marker_count,
+        "timestamp_inconsistency_count": int(
+            bool(
+                creation is not None
+                and modification is not None
+                and modification < creation
+            )
+        ),
+    }
+
+
+def _pdf_catalog_history_counts(
+    root: Any,
+) -> dict[str, int]:
+    embedded_name_count = _document_name_tree_count(
+        root,
+        "/EmbeddedFiles",
+    )
+    javascript_name_count = _document_name_tree_count(
+        root,
+        "/JavaScript",
+    )
+    document_action_count = 0
+    document_javascript_action_count = javascript_name_count
+
+    try:
+        open_action = root.get("/OpenAction")
+    except Exception:
+        open_action = None
+
+    open_action_count, open_javascript_count = _action_counts(
+        open_action
+    )
+    document_action_count += open_action_count
+    document_javascript_action_count += open_javascript_count
+
+    try:
+        additional_actions = root.get("/AA")
+    except Exception:
+        additional_actions = None
+
+    aa_count, aa_javascript_count = _additional_action_counts(
+        additional_actions
+    )
+    document_action_count += aa_count
+    document_javascript_action_count += aa_javascript_count
+
+    return {
+        "embedded_name_count": embedded_name_count,
+        "document_action_count": document_action_count,
+        "document_javascript_action_count": (
+            document_javascript_action_count
+        ),
+    }
+
+
+def _pdf_document_history_signals(
+    *,
+    catalog_history_counts: Mapping[str, int],
+    file_signals: Mapping[str, int],
+    document_object_signals: Mapping[str, int],
+    page_structures: list[Mapping[str, Any]],
+    metadata_counts: Mapping[str, int],
+) -> dict[str, int]:
+    file_attachment_count = sum(
+        _non_negative_count(
+            page.get("file_attachment_annotation_count")
+        )
+        for page in page_structures
+    )
+    page_action_count = sum(
+        _non_negative_count(page.get("page_action_count"))
+        for page in page_structures
+    )
+    page_javascript_action_count = sum(
+        _non_negative_count(
+            page.get("page_javascript_action_count")
+        )
+        for page in page_structures
+    )
+
+    return {
+        "incremental_revision_count": _non_negative_count(
+            file_signals.get("incremental_update_count")
+        ),
+        "multiple_eof_marker_count": _non_negative_count(
+            file_signals.get("multiple_eof_marker_count")
+        ),
+        "previous_xref_pointer_count": _non_negative_count(
+            file_signals.get("previous_xref_pointer_count")
+        ),
+        "object_stream_count": _non_negative_count(
+            file_signals.get("object_stream_count")
+        ),
+        "unused_object_count": 0,
+        "embedded_file_count": max(
+            _non_negative_count(
+                catalog_history_counts.get("embedded_name_count")
+            ),
+            _non_negative_count(
+                document_object_signals.get(
+                    "embedded_file_object_count"
+                )
+            ),
+        ),
+        "file_attachment_count": file_attachment_count,
+        "document_action_count": _non_negative_count(
+            catalog_history_counts.get("document_action_count")
+        ),
+        "document_javascript_action_count": (
+            _non_negative_count(
+                catalog_history_counts.get(
+                    "document_javascript_action_count"
+                )
+            )
+        ),
+        "page_action_count": page_action_count,
+        "page_javascript_action_count": (
+            page_javascript_action_count
+        ),
+        "metadata_revision_marker_count": _non_negative_count(
+            metadata_counts.get("metadata_revision_marker_count")
+        ),
+        "timestamp_inconsistency_count": _non_negative_count(
+            metadata_counts.get("timestamp_inconsistency_count")
+        ),
     }
 
 
@@ -1055,6 +1393,9 @@ def _pikepdf_page_inventory(
         )
 
     annotation_subtypes: Counter[str] = Counter()
+    file_attachment_annotation_count = 0
+    page_action_count = 0
+    page_javascript_action_count = 0
 
     try:
         annotations = page.obj.get("/Annots")
@@ -1068,6 +1409,26 @@ def _pikepdf_page_inventory(
                     annotation_subtypes[
                         str(subtype or "unknown")
                     ] += 1
+                    if str(subtype) == "/FileAttachment":
+                        file_attachment_annotation_count += 1
+
+                    action_count, javascript_count = _action_counts(
+                        annotation.get("/A")
+                    )
+                    page_action_count += action_count
+                    page_javascript_action_count += (
+                        javascript_count
+                    )
+                    (
+                        additional_action_count,
+                        additional_javascript_count,
+                    ) = _additional_action_counts(
+                        annotation.get("/AA")
+                    )
+                    page_action_count += additional_action_count
+                    page_javascript_action_count += (
+                        additional_javascript_count
+                    )
                 except Exception:
                     annotation_subtypes[
                         "unreadable"
@@ -1075,6 +1436,21 @@ def _pikepdf_page_inventory(
     except Exception as exc:
         warnings.append(
             f"Annotationen konnten nicht gelesen werden: "
+            f"{type(exc).__name__}: {exc}"
+        )
+
+    try:
+        (
+            page_additional_action_count,
+            page_additional_javascript_count,
+        ) = _additional_action_counts(page.obj.get("/AA"))
+        page_action_count += page_additional_action_count
+        page_javascript_action_count += (
+            page_additional_javascript_count
+        )
+    except Exception as exc:
+        warnings.append(
+            f"Page-Actions konnten nicht gelesen werden: "
             f"{type(exc).__name__}: {exc}"
         )
 
@@ -1144,6 +1520,13 @@ def _pikepdf_page_inventory(
         ),
         "annotation_subtypes": dict(
             sorted(annotation_subtypes.items())
+        ),
+        "file_attachment_annotation_count": (
+            file_attachment_annotation_count
+        ),
+        "page_action_count": page_action_count,
+        "page_javascript_action_count": (
+            page_javascript_action_count
         ),
         "image_xobject_count": image_count,
         "image_mask_count": image_mask_count,
@@ -1224,6 +1607,9 @@ def analyze_pdf_structure(
             )
         ]
         pdf_header = reader.pdf_header
+        metadata_history_counts = _metadata_history_counts(
+            reader
+        )
     finally:
         reader.close()
 
@@ -1232,6 +1618,12 @@ def analyze_pdf_structure(
     document_object_signals = {
         "object_stream_count": 0,
         "optional_content_group_count": 0,
+        "embedded_file_object_count": 0,
+    }
+    catalog_history_counts = {
+        "embedded_name_count": 0,
+        "document_action_count": 0,
+        "document_javascript_action_count": 0,
     }
 
     with pikepdf.Pdf.open(
@@ -1240,6 +1632,9 @@ def analyze_pdf_structure(
     ) as pdf:
         document_object_signals = _pdf_document_object_signals(
             pdf
+        )
+        catalog_history_counts = _pdf_catalog_history_counts(
+            pdf.Root
         )
         for index, page in enumerate(
             pdf.pages,
@@ -1272,6 +1667,13 @@ def analyze_pdf_structure(
             "optional_content_group_count",
             0,
         ),
+    )
+    document_history_counts = _pdf_document_history_signals(
+        catalog_history_counts=catalog_history_counts,
+        file_signals=file_signals,
+        document_object_signals=document_object_signals,
+        page_structures=pike_pages,
+        metadata_counts=metadata_history_counts,
     )
     pages: list[dict[str, Any]] = []
 
@@ -1486,7 +1888,52 @@ def analyze_pdf_structure(
                 "xref_anomaly_count",
                 0,
             ),
+            "embedded_files": document_history_counts.get(
+                "embedded_file_count",
+                0,
+            ),
+            "file_attachments": document_history_counts.get(
+                "file_attachment_count",
+                0,
+            ),
+            "document_actions": document_history_counts.get(
+                "document_action_count",
+                0,
+            ),
+            "document_javascript_actions": (
+                document_history_counts.get(
+                    "document_javascript_action_count",
+                    0,
+                )
+            ),
+            "page_actions": document_history_counts.get(
+                "page_action_count",
+                0,
+            ),
+            "page_javascript_actions": document_history_counts.get(
+                "page_javascript_action_count",
+                0,
+            ),
+            "previous_xref_pointers": document_history_counts.get(
+                "previous_xref_pointer_count",
+                0,
+            ),
+            "metadata_revision_markers": (
+                document_history_counts.get(
+                    "metadata_revision_marker_count",
+                    0,
+                )
+            ),
+            "timestamp_inconsistencies": (
+                document_history_counts.get(
+                    "timestamp_inconsistency_count",
+                    0,
+                )
+            ),
         },
+        "document_history": document_history_payload(
+            document_history_counts
+        ),
         "pages": pages,
         "warnings": pike_warnings,
     }

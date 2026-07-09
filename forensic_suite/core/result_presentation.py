@@ -12,6 +12,9 @@ from forensic_suite.core.document_results import (
 from forensic_suite.core.forensic_workspace import (
     sanitized_forensic_workspace,
 )
+from forensic_suite.core.document_history import (
+    sanitized_document_history,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -73,6 +76,9 @@ PDF_PAGE_COUNT_FIELDS = (
     "overlay_candidate_count",
     "text_overlay_overlap_count",
     "annotation_count",
+    "file_attachment_annotation_count",
+    "page_action_count",
+    "page_javascript_action_count",
     "image_xobject_count",
     "form_xobject_count",
     "transparency_state_count",
@@ -127,11 +133,26 @@ PDF_RISK_FIELDS = (
     "incremental_updates",
     "object_streams",
     "xref_anomalies",
+    "embedded_files",
+    "file_attachments",
+    "document_actions",
+    "document_javascript_actions",
+    "page_actions",
+    "page_javascript_actions",
+    "previous_xref_pointers",
+    "metadata_revision_markers",
+    "timestamp_inconsistencies",
     "warning_count",
     "analysis_skipped",
     "recoverable_text_fragments",
     "recoverable_text_pages",
     "possible_recoverable_text_pages",
+    "document_history_signals",
+    "embedded_files",
+    "document_actions",
+    "javascript_actions",
+    "timestamp_inconsistencies",
+    "previous_xref_pointers",
 )
 
 PDF_RECOVERABILITY_STATUSES = {
@@ -776,6 +797,15 @@ def _pdf_risk_presentation(
     }
 
 
+def _pdf_document_history_presentation(
+    history: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(history, Mapping):
+        return None
+
+    return sanitized_document_history(history)
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -836,6 +866,9 @@ def document_presentation(
         "pdf_structure": pdf_summary,
         "pdf_recoverability": _pdf_recoverability_presentation(
             document.metadata.get("pdf_recoverability")
+        ),
+        "document_history": _pdf_document_history_presentation(
+            document.metadata.get("document_history")
         ),
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
@@ -948,6 +981,31 @@ def format_document_presentation(
             lines.append(str(notice))
 
     pdf_risk = presentation.get("pdf_structure_risk")
+    document_history = presentation.get("document_history")
+
+    if isinstance(document_history, Mapping):
+        lines.append(
+            "PDF-Dokumenthistorie: "
+            f"{document_history.get('status')} "
+            f"Signale {document_history.get('signal_count', 0)}"
+        )
+        signals = document_history.get("signals")
+
+        if isinstance(signals, list) and signals:
+            lines.append(
+                "PDF-Dokumenthistorie-Signale: "
+                + ", ".join(
+                    f"{signal.get('id')}={signal.get('count')}"
+                    for signal in signals[:8]
+                    if isinstance(signal, Mapping)
+                    and signal.get("status") == "review"
+                )
+            )
+
+        notice = document_history.get("notice")
+
+        if notice:
+            lines.append(str(notice))
 
     if isinstance(pdf_risk, Mapping):
         lines.append(

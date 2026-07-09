@@ -34,10 +34,16 @@ The 2.10 foundation adds:
   optional content groups, nested forms, incremental updates, object
   streams, and xref anomalies. These are supporting review signals, not
   proof of recovered content.
+- PDF Document History Analysis Phase 1 for safe counts of incremental
+  revision markers, multiple EOF markers, previous xref pointers,
+  object streams, embedded-file references, file-attachment annotations,
+  document/page actions, JavaScript action markers, and metadata
+  timestamp inconsistency. Embedded file contents, JavaScript bodies,
+  raw metadata values, and raw PDF streams are not exposed.
 
-The current implementation is architecture and policy plumbing only.
-It does not add heavy image-forensics dependencies, does not render full
-PDF pages, and does not expose recovered raw text by default.
+The current implementation does not add heavy image-forensics
+dependencies, does not render full PDF pages, and does not expose
+recovered raw text by default.
 
 ## Roadmap Areas
 
@@ -62,12 +68,14 @@ Image recoverability and image forensics:
 
 Document history analysis:
 
-- embedded files
-- metadata revisions
-- incremental PDF revisions
-- deleted or unused objects
-- JavaScript and actions
-- attachment inventory
+- embedded files: count-only reference signal
+- metadata revisions: safe revision/timestamp indicators only
+- incremental PDF revisions: EOF and previous-xref count signals
+- deleted or unused objects: explicit unsupported placeholder where
+  robust inventory is not yet available
+- JavaScript and actions: count-only type signals, no script bodies
+- attachment inventory: count-only annotations and embedded-file
+  references
 
 Unified Forensic Workspace:
 

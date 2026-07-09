@@ -289,6 +289,7 @@ def score_pdf_document_structure(
     *,
     summary: Mapping[str, Any] | None,
     pages: Sequence[PageAnalysisResult] = (),
+    document_history: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     page_scores = []
     page_levels: dict[str, int] = {
@@ -535,6 +536,84 @@ def score_pdf_document_structure(
             reasons.append(
                 "Unvollständige PDF-Strukturabdeckung begrenzt "
                 "die Aussagekraft und erfordert Review."
+            )
+
+    if isinstance(document_history, Mapping):
+        history_signal_count = _non_negative_int(
+            document_history.get("signal_count")
+        )
+        embedded_file_count = _non_negative_int(
+            document_history.get("embedded_file_count")
+        )
+        action_count = (
+            _non_negative_int(
+                document_history.get("document_action_count")
+            )
+            + _non_negative_int(
+                document_history.get("page_action_count")
+            )
+        )
+        javascript_action_count = (
+            _non_negative_int(
+                document_history.get(
+                    "document_javascript_action_count"
+                )
+            )
+            + _non_negative_int(
+                document_history.get(
+                    "page_javascript_action_count"
+                )
+            )
+        )
+        timestamp_inconsistency_count = _non_negative_int(
+            document_history.get("timestamp_inconsistency_count")
+        )
+        previous_xref_pointer_count = _non_negative_int(
+            document_history.get("previous_xref_pointer_count")
+        )
+
+        signals.update(
+            {
+                "document_history_signals": history_signal_count,
+                "embedded_files": embedded_file_count,
+                "document_actions": action_count,
+                "javascript_actions": javascript_action_count,
+                "timestamp_inconsistencies": (
+                    timestamp_inconsistency_count
+                ),
+                "previous_xref_pointers": (
+                    previous_xref_pointer_count
+                ),
+            }
+        )
+
+        if history_signal_count:
+            score += min(20, 5 + history_signal_count * 3)
+            reasons.append(
+                "PDF-Dokumenthistorie-Signale wurden gezählt; "
+                "sie sind ein Review-Hinweis, kein Nachweis "
+                "einer Manipulation."
+            )
+
+        if embedded_file_count:
+            score += min(15, embedded_file_count * 5)
+            reasons.append(
+                "Eingebettete Dateien oder Datei-Anhänge wurden "
+                "gezählt und erfordern forensische Prüfung."
+            )
+
+        if action_count or javascript_action_count:
+            score += min(20, 10 + javascript_action_count * 5)
+            reasons.append(
+                "Dokument- oder Seitenaktionen wurden gezählt; "
+                "JavaScript-Inhalte werden dabei nicht offengelegt."
+            )
+
+        if timestamp_inconsistency_count:
+            score += 10
+            reasons.append(
+                "Metadaten-Zeitstempel wirken inkonsistent; "
+                "Rohwerte werden standardmäßig nicht angezeigt."
             )
 
     payload = _risk_payload(

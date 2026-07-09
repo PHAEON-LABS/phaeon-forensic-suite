@@ -15,6 +15,7 @@ from pypdf.generic import (
     FloatObject,
     NameObject,
     NumberObject,
+    TextStringObject,
 )
 
 from forensic_suite.config import REPORT_DIR
@@ -53,6 +54,7 @@ class CorpusCase:
     expected_summary: Mapping[str, int]
     minimum_summary: Mapping[str, int]
     expected_recoverability: Mapping[str, int | str]
+    expected_document_history: Mapping[str, int | str] | None = None
     expected_pages: int = 1
 
 
@@ -126,6 +128,22 @@ def _add_basic_page(
 
 def _write_pdf(writer: PdfWriter, path: Path) -> None:
     _fixed_metadata(writer)
+    path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    with path.open("wb") as handle:
+        writer.write(handle)
+
+
+def _write_pdf_with_metadata(
+    writer: PdfWriter,
+    path: Path,
+    metadata: Mapping[str, str],
+) -> None:
+    _fixed_metadata(writer)
+    writer.add_metadata(dict(metadata))
     path.parent.mkdir(
         parents=True,
         exist_ok=True,
@@ -453,6 +471,56 @@ def _optional_content_group_marker(path: Path) -> None:
     _write_pdf(writer, path)
 
 
+def _embedded_file_marker(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND,
+    )
+    writer.add_attachment(
+        "synthetic-attachment.txt",
+        b"synthetic attachment content",
+    )
+    _write_pdf(writer, path)
+
+
+def _document_javascript_action_marker(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND,
+    )
+    action = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Action"),
+            NameObject("/S"): NameObject("/JavaScript"),
+            NameObject("/JS"): TextStringObject(
+                "app.alert('synthetic')"
+            ),
+        }
+    )
+    writer._root_object[NameObject("/OpenAction")] = (
+        writer._add_object(action)
+    )
+    _write_pdf(writer, path)
+
+
+def _metadata_timestamp_inconsistency(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND,
+    )
+    _write_pdf_with_metadata(
+        writer,
+        path,
+        {
+            "/CreationDate": "D:20300101000000Z",
+            "/ModDate": "D:20200101000000Z",
+        },
+    )
+
+
 CORPUS_CASES: tuple[CorpusCase, ...] = (
     CorpusCase(
         name="black_overlay_redaction",
@@ -665,6 +733,63 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "fragment_count": 1,
         },
     ),
+    CorpusCase(
+        name="embedded_file_marker",
+        description="Embedded file name tree marker.",
+        builder=_embedded_file_marker,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "embedded_files": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+        expected_document_history={
+            "status": "document_history_signals_detected",
+            "embedded_file_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="document_javascript_action_marker",
+        description="Document-level JavaScript action marker.",
+        builder=_document_javascript_action_marker,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "document_actions": 1,
+            "document_javascript_actions": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+        expected_document_history={
+            "status": "document_history_signals_detected",
+            "document_action_count": 1,
+            "document_javascript_action_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="metadata_timestamp_inconsistency",
+        description="Metadata dates with modification before creation.",
+        builder=_metadata_timestamp_inconsistency,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "metadata_revision_markers": 1,
+            "timestamp_inconsistencies": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+        expected_document_history={
+            "status": "document_history_signals_detected",
+            "timestamp_inconsistency_count": 1,
+        },
+    ),
 )
 
 
@@ -678,6 +803,9 @@ def expected_case_metadata() -> list[dict[str, object]]:
             "minimum_summary": dict(case.minimum_summary),
             "expected_recoverability": dict(
                 case.expected_recoverability
+            ),
+            "expected_document_history": dict(
+                case.expected_document_history or {}
             ),
         }
         for case in CORPUS_CASES
@@ -715,6 +843,9 @@ def generate_corpus(
                 "expected_recoverability": dict(
                     case.expected_recoverability
                 ),
+                "expected_document_history": dict(
+                    case.expected_document_history or {}
+                ),
             }
         )
 
@@ -729,6 +860,8 @@ def _check_result(
     minimum_summary: Mapping[str, int],
     expected_recoverability: Mapping[str, int | str],
     observed_recoverability: Mapping[str, int | str],
+    expected_document_history: Mapping[str, int | str],
+    observed_document_history: Mapping[str, int | str],
     page_count: int,
 ) -> list[str]:
     failures = []
@@ -766,6 +899,16 @@ def _check_result(
         if actual != expected:
             failures.append(
                 f"recoverability {key} expected {expected}, got {actual}"
+            )
+
+    for key, expected in sorted(
+        expected_document_history.items()
+    ):
+        actual = observed_document_history.get(key)
+
+        if actual != expected:
+            failures.append(
+                f"document_history {key} expected {expected}, got {actual}"
             )
 
     return failures
@@ -827,6 +970,44 @@ def _case_recoverability(
     }
 
 
+def _case_document_history(
+    result: Mapping[str, object],
+) -> dict[str, int | str]:
+    history = result.get("document_history")
+
+    if not isinstance(history, Mapping):
+        return {
+            "status": "document_history_analysis_not_attempted",
+            "signal_count": 0,
+        }
+
+    return {
+        "status": str(history.get("status", "")),
+        "signal_count": int(history.get("signal_count", 0)),
+        "embedded_file_count": int(
+            history.get("embedded_file_count", 0)
+        ),
+        "file_attachment_count": int(
+            history.get("file_attachment_count", 0)
+        ),
+        "document_action_count": int(
+            history.get("document_action_count", 0)
+        ),
+        "document_javascript_action_count": int(
+            history.get("document_javascript_action_count", 0)
+        ),
+        "page_action_count": int(
+            history.get("page_action_count", 0)
+        ),
+        "page_javascript_action_count": int(
+            history.get("page_javascript_action_count", 0)
+        ),
+        "timestamp_inconsistency_count": int(
+            history.get("timestamp_inconsistency_count", 0)
+        ),
+    }
+
+
 def run_validation_corpus(
     *,
     corpus_dir: Path = DEFAULT_CORPUS_DIR,
@@ -852,6 +1033,9 @@ def run_validation_corpus(
             for key, value in result["summary"].items()
         }
         observed_recoverability = _case_recoverability(result)
+        observed_document_history = _case_document_history(
+            result
+        )
         failures = _check_result(
             expected_pages=case.expected_pages,
             summary=summary,
@@ -859,6 +1043,10 @@ def run_validation_corpus(
             minimum_summary=case.minimum_summary,
             expected_recoverability=case.expected_recoverability,
             observed_recoverability=observed_recoverability,
+            expected_document_history=(
+                case.expected_document_history or {}
+            ),
+            observed_document_history=observed_document_history,
             page_count=int(result["page_count"]),
         )
         cases.append(
@@ -879,8 +1067,14 @@ def run_validation_corpus(
                 "expected_recoverability": dict(
                     case.expected_recoverability
                 ),
+                "expected_document_history": dict(
+                    case.expected_document_history or {}
+                ),
                 "observed_summary": summary,
                 "observed_recoverability": observed_recoverability,
+                "observed_document_history": (
+                    observed_document_history
+                ),
                 "status": "ok" if not failures else "fail",
                 "failures": failures,
             }
@@ -1006,6 +1200,22 @@ def _format_text_report(
                     "Expected recoverability: "
                     + json.dumps(
                         item["expected_recoverability"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Observed document history: "
+                    + json.dumps(
+                        item["observed_document_history"],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    )
+                ),
+                (
+                    "Expected document history: "
+                    + json.dumps(
+                        item["expected_document_history"],
                         ensure_ascii=False,
                         sort_keys=True,
                     )

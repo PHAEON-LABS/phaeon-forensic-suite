@@ -303,6 +303,56 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            document_history = document.get("document_history")
+
+            if document_history:
+                html.append(
+                    "<h4>PDF-Dokumenthistorie</h4>"
+                    "<p>"
+                    f"<span class='badge'>"
+                    f"{escape(str(document_history.get('status')))}"
+                    "</span>"
+                    f"<span class='badge'>Signale: "
+                    f"{escape(str(document_history.get('signal_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Embedded files: "
+                    f"{escape(str(document_history.get('embedded_file_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Actions: "
+                    f"{escape(str(document_history.get('document_action_count', 0)))}"
+                    "/"
+                    f"{escape(str(document_history.get('page_action_count', 0)))}"
+                    "</span>"
+                    "</p>"
+                )
+                signals = document_history.get("signals", [])
+
+                if signals:
+                    html.append(
+                        "<table><tr><th>Signal</th>"
+                        "<th>Anzahl</th><th>Status</th>"
+                        "<th>Reason-Code</th></tr>"
+                    )
+
+                    for signal in signals:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(signal.get('id')))}</td>"
+                            f"<td>{escape(str(signal.get('count')))}</td>"
+                            f"<td>{escape(str(signal.get('status')))}</td>"
+                            f"<td>{escape(str(signal.get('reason_code')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                notice = document_history.get("notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
             workspace = document.get("forensic_workspace")
 
             if workspace:

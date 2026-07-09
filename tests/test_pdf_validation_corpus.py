@@ -32,6 +32,9 @@ EXPECTED_CASES = {
     "clipping_path_marker",
     "soft_mask_image_mask_marker",
     "optional_content_group_marker",
+    "embedded_file_marker",
+    "document_javascript_action_marker",
+    "metadata_timestamp_inconsistency",
 }
 
 
@@ -59,6 +62,10 @@ class PdfValidationCorpusTests(unittest.TestCase):
             )
             self.assertIn(
                 "expected_recoverability",
+                item,
+            )
+            self.assertIn(
+                "expected_document_history",
                 item,
             )
 
@@ -219,6 +226,24 @@ class PdfValidationCorpusTests(unittest.TestCase):
             ]["text_overlay_overlaps"],
             1,
         )
+        self.assertGreaterEqual(
+            by_name["embedded_file_marker"][
+                "observed_document_history"
+            ]["embedded_file_count"],
+            1,
+        )
+        self.assertEqual(
+            by_name["document_javascript_action_marker"][
+                "observed_document_history"
+            ]["document_javascript_action_count"],
+            1,
+        )
+        self.assertEqual(
+            by_name["metadata_timestamp_inconsistency"][
+                "observed_document_history"
+            ]["timestamp_inconsistency_count"],
+            1,
+        )
 
     def test_reports_are_created_and_privacy_safe(self):
         with tempfile.TemporaryDirectory(
@@ -258,6 +283,12 @@ class PdfValidationCorpusTests(unittest.TestCase):
         self.assertEqual(parsed, payload)
         self.assertNotIn(PDF_TEXT_MARKER, text_content)
         self.assertNotIn(PDF_TEXT_MARKER, json_content)
+        self.assertNotIn("synthetic attachment content", text_content)
+        self.assertNotIn("synthetic attachment content", json_content)
+        self.assertNotIn("app.alert", text_content)
+        self.assertNotIn("app.alert", json_content)
+        self.assertNotIn("D:20300101000000Z", text_content)
+        self.assertNotIn("D:20300101000000Z", json_content)
         self.assertNotIn(str(root), text_content)
         self.assertNotIn(str(root), json_content)
         self.assertIn(
