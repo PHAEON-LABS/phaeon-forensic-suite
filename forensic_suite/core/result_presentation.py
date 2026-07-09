@@ -15,6 +15,9 @@ from forensic_suite.core.forensic_workspace import (
 from forensic_suite.core.document_history import (
     sanitized_document_history,
 )
+from forensic_suite.core.evidence_graph import (
+    sanitized_evidence_graph,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -806,6 +809,15 @@ def _pdf_document_history_presentation(
     return sanitized_document_history(history)
 
 
+def _evidence_graph_presentation(
+    graph: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(graph, Mapping):
+        return None
+
+    return sanitized_evidence_graph(graph)
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -875,6 +887,9 @@ def document_presentation(
         ),
         "forensic_workspace": sanitized_forensic_workspace(
             document.metadata.get("forensic_workspace")
+        ),
+        "evidence_graph": _evidence_graph_presentation(
+            document.metadata.get("evidence_graph")
         ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
@@ -982,6 +997,24 @@ def format_document_presentation(
 
     pdf_risk = presentation.get("pdf_structure_risk")
     document_history = presentation.get("document_history")
+    evidence_graph = presentation.get("evidence_graph")
+
+    if isinstance(evidence_graph, Mapping):
+        lines.append(
+            "Evidence Graph: "
+            f"{evidence_graph.get('node_count', 0)} Nodes, "
+            f"{evidence_graph.get('edge_count', 0)} Edges"
+        )
+        category_counts = evidence_graph.get("category_counts")
+
+        if isinstance(category_counts, Mapping):
+            lines.append(
+                "Evidence Graph Kategorien: "
+                + ", ".join(
+                    f"{key}={category_counts.get(key)}"
+                    for key in sorted(category_counts)[:8]
+                )
+            )
 
     if isinstance(document_history, Mapping):
         lines.append(

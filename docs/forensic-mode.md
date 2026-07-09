@@ -40,6 +40,10 @@ The 2.10 foundation adds:
   document/page actions, JavaScript action markers, and metadata
   timestamp inconsistency. Embedded file contents, JavaScript bodies,
   raw metadata values, and raw PDF streams are not exposed.
+- Unified Evidence Graph Phase 1, which correlates PDF structure,
+  recoverability, document history, risk scoring, page findings, OCR
+  availability, and cross-page findings using stable node IDs, edge
+  reason codes, safe counts, and page references.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -79,11 +83,15 @@ Document history analysis:
 
 Unified Forensic Workspace:
 
-- unified finding timeline
-- evidence categories
-- page and object references
-- confidence and reason model
-- standard-vs-forensic presentation policy
+- unified finding timeline: planned beyond Phase 1
+- evidence categories: implemented for page, PDF structure,
+  recoverability, document history, risk, cross-page, OCR, and page
+  findings
+- page and object references: safe page references and forensic-mode
+  fragment/overlay IDs where available
+- confidence and reason model: safe confidence strings and reason codes
+- standard-vs-forensic presentation policy: default graph is
+  privacy-safe; forensic mode may add safe references, not raw content
 
 ## Safety Rules
 
@@ -97,5 +105,7 @@ Unified Forensic Workspace:
   payloads.
 - Raw PDF operators, content streams, and debug dumps must not be
   included in default output.
+- Evidence graph nodes and edges must use stable IDs, counts, hashes,
+  reason codes, and page numbers rather than raw content.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.

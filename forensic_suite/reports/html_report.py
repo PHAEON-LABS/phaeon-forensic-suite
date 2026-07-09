@@ -353,6 +353,75 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            evidence_graph = document.get("evidence_graph")
+
+            if evidence_graph:
+                html.append(
+                    "<h4>Evidence Graph</h4>"
+                    "<p>"
+                    f"<span class='badge'>Nodes: "
+                    f"{escape(str(evidence_graph.get('node_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Edges: "
+                    f"{escape(str(evidence_graph.get('edge_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Modus: "
+                    f"{escape(str(evidence_graph.get('mode', 'standard')))}"
+                    "</span>"
+                    "</p>"
+                )
+                category_counts = evidence_graph.get(
+                    "category_counts",
+                    {},
+                )
+
+                if isinstance(category_counts, dict):
+                    html.append("<ul>")
+
+                    for key in sorted(category_counts):
+                        html.append(
+                            "<li>"
+                            f"{escape(str(key))}: "
+                            f"{escape(str(category_counts.get(key)))}"
+                            "</li>"
+                        )
+
+                    html.append("</ul>")
+
+                page_groups = evidence_graph.get(
+                    "page_groups",
+                    [],
+                )
+
+                if page_groups:
+                    html.append(
+                        "<table><tr><th>Seite</th>"
+                        "<th>Signale</th><th>Recoverability</th>"
+                        "<th>Historie</th><th>Risiko</th>"
+                        "<th>Dokumentweit</th></tr>"
+                    )
+
+                    for group in page_groups:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(group.get('page_number')))}</td>"
+                            f"<td>{escape(str(group.get('signal_ids', [])))}</td>"
+                            f"<td>{escape(str(group.get('recoverability_ids', [])))}</td>"
+                            f"<td>{escape(str(group.get('history_ids', [])))}</td>"
+                            f"<td>{escape(str(group.get('risk_ids', [])))}</td>"
+                            f"<td>{escape(str(group.get('cross_page_ids', [])))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                notice = evidence_graph.get("notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
             workspace = document.get("forensic_workspace")
 
             if workspace:

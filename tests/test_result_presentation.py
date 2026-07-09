@@ -445,6 +445,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "document_history",
                 "pdf_structure_risk",
                 "forensic_workspace",
+                "evidence_graph",
                 "pdf_candidate_notice",
                 "cross_page_findings",
                 "pages",
@@ -455,6 +456,9 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIsNone(
             presentation["document_history"]
+        )
+        self.assertIsNone(
+            presentation["evidence_graph"]
         )
 
     def test_forensic_workspace_presentation_is_privacy_safe(self):
@@ -1357,6 +1361,19 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)
         self.assertIn("renderDocumentHistory", DASHBOARD_HTML)
+        self.assertIn("renderEvidenceGraph", DASHBOARD_HTML)
+        self.assertIn(
+            "escapeHtml(graph.mode",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(categories[key])",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(pageList(group.signal_ids))",
+            DASHBOARD_HTML,
+        )
         self.assertIn(
             "escapeHtml(history.status)",
             DASHBOARD_HTML,

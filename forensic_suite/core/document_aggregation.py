@@ -17,6 +17,9 @@ from forensic_suite.core.document_results import (
 from forensic_suite.core.document_history import (
     sanitized_document_history,
 )
+from forensic_suite.core.evidence_graph import (
+    build_evidence_graph,
+)
 from forensic_suite.core.forensic_mode import (
     ForensicModePolicy,
     forensic_mode_policy,
@@ -505,30 +508,33 @@ def build_document_results(
                 ),
             )
 
-        documents.append(
-            DocumentAnalysisResult.build(
-                source_name=source.name or "unbekannte-quelle",
-                pages=pages,
-                expected_pages=_expected_pages(
-                    source_path,
-                    manifest_records,
-                ),
-                metadata=document_metadata,
-                additional_cross_page_findings=(
-                    pdf_structure_cross_page_findings_for_pages(
-                        pages
-                    )
-                    + recoverability_findings
-                    if structure_summary is not None
-                    else ()
-                ),
-                repeated_finding_exclusions=(
-                    PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS
-                    if structure_summary is not None
-                    else ()
-                ),
-            )
+        document = DocumentAnalysisResult.build(
+            source_name=source.name or "unbekannte-quelle",
+            pages=pages,
+            expected_pages=_expected_pages(
+                source_path,
+                manifest_records,
+            ),
+            metadata=document_metadata,
+            additional_cross_page_findings=(
+                pdf_structure_cross_page_findings_for_pages(
+                    pages
+                )
+                + recoverability_findings
+                if structure_summary is not None
+                else ()
+            ),
+            repeated_finding_exclusions=(
+                PDF_STRUCTURE_REPEATED_FINDING_EXCLUSIONS
+                if structure_summary is not None
+                else ()
+            ),
         )
+        document.metadata["evidence_graph"] = build_evidence_graph(
+            document,
+            mode_policy=policy,
+        )
+        documents.append(document)
 
     return tuple(documents)
 

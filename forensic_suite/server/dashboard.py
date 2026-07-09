@@ -738,6 +738,70 @@ function renderDocumentHistory(history) {
     return html;
 }
 
+function renderEvidenceGraph(graph) {
+    if (!graph) {
+        return "";
+    }
+
+    let html = "<h4>Evidence Graph</h4>"
+        + "<p><b>Nodes:</b> "
+        + escapeHtml(graph.node_count || 0)
+        + " | <b>Edges:</b> "
+        + escapeHtml(graph.edge_count || 0)
+        + " | <b>Modus:</b> "
+        + escapeHtml(graph.mode || "standard")
+        + "</p>";
+
+    const categories = graph.category_counts || {};
+    const keys = Object.keys(categories).sort();
+
+    if (keys.length) {
+        html += "<ul>";
+
+        for (const key of keys) {
+            html += "<li>"
+                + escapeHtml(key)
+                + ": "
+                + escapeHtml(categories[key])
+                + "</li>";
+        }
+
+        html += "</ul>";
+    }
+
+    const groups = Array.isArray(graph.page_groups)
+        ? graph.page_groups
+        : [];
+
+    if (groups.length) {
+        html += "<table><tr><th>Seite</th>"
+            + "<th>Signale</th><th>Recoverability</th>"
+            + "<th>Historie</th><th>Risiko</th>"
+            + "<th>Dokumentweit</th></tr>";
+
+        for (const group of groups) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(group.page_number) + "</td>"
+                + "<td>" + escapeHtml(pageList(group.signal_ids)) + "</td>"
+                + "<td>" + escapeHtml(pageList(group.recoverability_ids)) + "</td>"
+                + "<td>" + escapeHtml(pageList(group.history_ids)) + "</td>"
+                + "<td>" + escapeHtml(pageList(group.risk_ids)) + "</td>"
+                + "<td>" + escapeHtml(pageList(group.cross_page_ids)) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (graph.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(graph.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderForensicWorkspace(workspace) {
     if (!workspace) {
         return "";
@@ -884,6 +948,9 @@ async function refreshDocumentResults() {
                 + renderPdfRisk(documentResult.pdf_structure_risk)
                 + renderDocumentHistory(
                     documentResult.document_history
+                )
+                + renderEvidenceGraph(
+                    documentResult.evidence_graph
                 )
                 + renderForensicWorkspace(
                     documentResult.forensic_workspace
