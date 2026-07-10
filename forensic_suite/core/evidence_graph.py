@@ -684,6 +684,31 @@ def _add_page_nodes(
                         recoverability_id=group_node,
                     )
 
+            regional = image_recoverability.get("regional_candidates")
+            if isinstance(regional, list):
+                for item in regional[:MAX_SAFE_NODE_REFERENCES]:
+                    if not isinstance(item, Mapping) or not item.get("region_id"):
+                        continue
+                    region_node = builder.add_node(
+                        f"page:{page.page_number}:regional_recoverability:{item['region_id']}",
+                        category="recoverability_signal", source="image_recoverability",
+                        reason_code=str(item.get("state", "no_candidate")), confidence="low",
+                        severity="review", pages=[page.page_number],
+                        count=_non_negative_int(len(item.get("supporting_pipeline_ids", []))),
+                        references=([f"bbox:{item.get('bbox')}", f"hash:{item.get('candidate_hash', '')}"] if builder.policy.enabled else []),
+                    )
+                    builder.add_edge(region_node, node, relation="supports",
+                        reason_code="regional_candidate_supports_image_recoverability", confidence="low")
+                    for pipeline_id in item.get("supporting_pipeline_ids", [])[:4]:
+                        pipeline_node = builder.add_node(
+                            f"page:{page.page_number}:recoverability_pipeline:{pipeline_id}",
+                            category="recoverability_signal", source="image_recoverability",
+                            reason_code="adaptively_selected_pipeline", confidence="low",
+                            severity="review", pages=[page.page_number], count=1)
+                        builder.add_edge(pipeline_node, region_node, relation="supports",
+                            reason_code="region_evaluated_by_selected_pipeline", confidence="low")
+                    builder.add_page_group(page.page_number, recoverability_id=region_node)
+
     image_manipulation = page.metadata.get("image_manipulation")
 
     if isinstance(image_manipulation, Mapping):

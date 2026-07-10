@@ -962,6 +962,15 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
 
                         html.append("</table>")
 
+                    selection = image_recoverability.get("adaptive_selection", {})
+                    html.append("<p>Adaptive Auswahl: " f"{escape(str(selection.get('preset', '')))}; " f"{escape(str(selection.get('selected_count', 0)))}/" f"{escape(str(selection.get('limit', 0)))} Pipelines; " f"{escape(str(selection.get('reason_codes', [])))}</p>")
+                    regional = image_recoverability.get("regional_candidates", [])
+                    if regional:
+                        html.append("<table><tr><th>Region</th><th>BBox</th><th>Status</th><th>Pipelines/Familien</th><th>Konfidenz</th><th>Stabilität</th><th>Preview/Hash</th><th>Gründe</th></tr>")
+                        for item in regional:
+                            html.append("<tr>" f"<td>{escape(str(item.get('region_id')))}</td>" f"<td>{escape(str(item.get('bbox')))}</td>" f"<td>{escape(str(item.get('state')))}</td>" f"<td>{escape(str(item.get('supporting_pipeline_ids')))} / {escape(str(item.get('transformation_families')))}</td>" f"<td>{escape(str(item.get('mean_confidence')))}</td>" f"<td>{escape(str(item.get('stability_score')))}</td>" f"<td>{escape(str(item.get('masked_preview')))} {escape(str(item.get('candidate_hash')))}</td>" f"<td>{escape(str(item.get('selection_reasons')))}</td></tr>")
+                        html.append("</table>")
+
                 if image_manipulation:
                     ela = image_manipulation.get("ela", {})
                     jpeg = image_manipulation.get("jpeg", {})

@@ -146,3 +146,18 @@ image candidates and links candidate-group nodes to their page-level
 recoverability signal. If image forensic review signals are present,
 the graph may correlate those signals with image recoverability
 candidates.
+
+## Adaptive regional analysis
+
+Pipeline selection is deterministic and signal-driven. Low contrast selects
+contrast/CLAHE/local contrast and gamma; channel imbalance selects channel
+pipelines; dark backgrounds select inverted threshold/bottom-hat; uneven
+backgrounds select adaptive threshold/local contrast; low sharpness selects
+mild unsharp processing unless noise-like edge density argues against it.
+
+The selector caps are `quick=2`, `standard=8`, `deep=16`, and `expert=28`
+pipelines; the production quick preset skips competition entirely to preserve
+its runtime contract. At most four deterministic regions are evaluated and each uses at
+most three selected pipelines. Region output contains only stable IDs, bounded
+bboxes, masked preview/hash, family support, confidence and robustness metrics.
+No OCR consensus is confirmed recovery.

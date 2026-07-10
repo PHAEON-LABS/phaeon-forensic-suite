@@ -35,6 +35,7 @@ IMAGE_RECOVERABILITY_STATUSES = {
 MAX_IMAGE_RECOVERABILITY_PIPELINES = 30
 MAX_IMAGE_RECOVERABILITY_CANDIDATES = 10
 MAX_MASKED_PREVIEW = 80
+MAX_REGIONAL_CANDIDATES = 8
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -135,6 +136,8 @@ def image_recoverability_payload(
     candidates: list[Mapping[str, Any]] | None = None,
     candidate_groups: Mapping[str, Any] | None = None,
     pipelines: list[Mapping[str, Any]] | None = None,
+    adaptive_selection: Mapping[str, Any] | None = None,
+    regional_candidates: list[Mapping[str, Any]] | None = None,
     reason: str = "",
 ) -> dict[str, Any]:
     if status not in IMAGE_RECOVERABILITY_STATUSES:
@@ -185,8 +188,51 @@ def image_recoverability_payload(
             safe_pipelines,
             key=lambda item: item["pipeline_id"],
         ),
+        "adaptive_selection": _safe_selection(adaptive_selection),
+        "regional_candidates": [
+            _safe_regional_candidate(item)
+            for item in (regional_candidates or [])[:MAX_REGIONAL_CANDIDATES]
+            if isinstance(item, Mapping)
+        ],
         "reason": str(reason),
         "notice": IMAGE_RECOVERABILITY_NOTICE,
+    }
+
+
+def _safe_selection(value: Any) -> dict[str, Any]:
+    data = value if isinstance(value, Mapping) else {}
+    return {
+        "preset": str(data.get("preset", "expert"))[:16],
+        "selected_pipeline_ids": [str(item)[:80] for item in data.get("selected_pipeline_ids", [])[:MAX_IMAGE_RECOVERABILITY_PIPELINES]],
+        "pipeline_reasons": {
+            str(key)[:80]: [str(reason)[:80] for reason in reasons[:8]]
+            for key, reasons in list(data.get("pipeline_reasons", {}).items())[:MAX_IMAGE_RECOVERABILITY_PIPELINES]
+            if isinstance(reasons, list)
+        },
+        "selected_count": min(_non_negative_int(data.get("selected_count")), MAX_IMAGE_RECOVERABILITY_PIPELINES),
+        "limit": min(_non_negative_int(data.get("limit")), MAX_IMAGE_RECOVERABILITY_PIPELINES),
+        "reason_codes": [str(item)[:80] for item in data.get("reason_codes", [])[:12]],
+    }
+
+
+def _safe_regional_candidate(value: Mapping[str, Any]) -> dict[str, Any]:
+    bbox = value.get("bbox", [])
+    return {
+        "region_id": str(value.get("region_id", ""))[:80],
+        "bbox": [_non_negative_int(item) for item in bbox[:4]] if isinstance(bbox, (list, tuple)) else [],
+        "state": str(value.get("state", "no_candidate"))[:48],
+        "supporting_pipeline_ids": [str(item)[:80] for item in value.get("supporting_pipeline_ids", [])[:12]],
+        "transformation_families": [str(item)[:48] for item in value.get("transformation_families", [])[:8]],
+        "masked_preview": str(value.get("masked_preview", ""))[:MAX_MASKED_PREVIEW],
+        "candidate_hash": str(value.get("candidate_hash", ""))[:64],
+        "token_count": _non_negative_int(value.get("token_count")),
+        "character_count": _non_negative_int(value.get("character_count")),
+        "mean_confidence": _safe_float(value.get("mean_confidence"), minimum=0.0, maximum=100.0),
+        "max_confidence": _safe_float(value.get("max_confidence"), minimum=0.0, maximum=100.0),
+        "consistency_score": _safe_float(value.get("consistency_score"), minimum=0.0, maximum=100.0),
+        "stability_score": _safe_float(value.get("stability_score"), minimum=0.0, maximum=100.0),
+        "baseline_comparison": _safe_float(value.get("baseline_comparison")),
+        "selection_reasons": [str(item)[:80] for item in value.get("selection_reasons", [])[:8]],
     }
 
 
@@ -326,5 +372,7 @@ def sanitized_image_recoverability(
             if isinstance(value.get("pipelines"), list)
             else []
         ),
+        adaptive_selection=value.get("adaptive_selection") if isinstance(value.get("adaptive_selection"), Mapping) else {},
+        regional_candidates=value.get("regional_candidates") if isinstance(value.get("regional_candidates"), list) else [],
         reason=str(value.get("reason", "")),
     )

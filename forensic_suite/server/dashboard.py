@@ -828,6 +828,23 @@ function renderImageRecoverabilityGroups(recoverability) {
     }
 
     html += "</table>";
+    const selection = recoverability.adaptive_selection || {};
+    html += "<p>Adaptive Auswahl: " + escapeHtml(selection.preset || "")
+        + "; " + escapeHtml(selection.selected_count || 0) + "/"
+        + escapeHtml(selection.limit || 0) + "; Gründe "
+        + escapeHtml(pageList(selection.reason_codes || [])) + "</p>";
+    const regional = Array.isArray(recoverability.regional_candidates) ? recoverability.regional_candidates : [];
+    if (regional.length) {
+        html += "<table><tr><th>Region</th><th>BBox</th><th>Status</th><th>Pipelines</th><th>Konfidenz</th><th>Stabilität</th><th>Preview/Hash</th><th>Gründe</th></tr>";
+        for (const item of regional) {
+            html += "<tr><td>" + escapeHtml(item.region_id) + "</td><td>" + escapeHtml(pageList(item.bbox || []))
+                + "</td><td>" + escapeHtml(item.state) + "</td><td>" + escapeHtml(pageList(item.supporting_pipeline_ids || []))
+                + "</td><td>" + escapeHtml(item.mean_confidence) + "</td><td>" + escapeHtml(item.stability_score)
+                + "</td><td>" + escapeHtml(item.masked_preview || "") + " " + escapeHtml(item.candidate_hash || "")
+                + "</td><td>" + escapeHtml(pageList(item.selection_reasons || [])) + "</td></tr>";
+        }
+        html += "</table>";
+    }
     return html;
 }
 

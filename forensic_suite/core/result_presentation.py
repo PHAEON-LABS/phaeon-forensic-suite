@@ -864,6 +864,8 @@ def _image_recoverability_presentation(
         "candidates": recoverability["candidates"],
         "candidate_groups": recoverability["candidate_groups"],
         "pipelines": recoverability["pipelines"],
+        "adaptive_selection": recoverability["adaptive_selection"],
+        "regional_candidates": recoverability["regional_candidates"],
         "reason": recoverability["reason"],
         "notice": recoverability["notice"],
     }

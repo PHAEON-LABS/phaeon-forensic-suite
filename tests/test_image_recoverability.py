@@ -25,8 +25,10 @@ from forensic_suite.core.result_presentation import (
 )
 from forensic_suite.engines.image_recoverability import (
     PIPELINES,
+    PRESET_PIPELINE_LIMITS,
     analyze_image_recoverability,
     pipeline_ids,
+    select_adaptive_pipelines,
 )
 
 
@@ -218,6 +220,32 @@ def _record(recoverability: dict) -> dict:
 
 
 class ImageRecoverabilityTests(unittest.TestCase):
+    def test_adaptive_selection_is_deterministic_and_preset_bounded(self):
+        image = low_contrast_text_image()
+        first, metadata = select_adaptive_pipelines(image, preset="standard")
+        second, repeated = select_adaptive_pipelines(image, preset="standard")
+        self.assertEqual([item.pipeline_id for item in first], [item.pipeline_id for item in second])
+        self.assertEqual(metadata, repeated)
+        self.assertLessEqual(len(first), PRESET_PIPELINE_LIMITS["standard"])
+        self.assertIn("ir_02_contrast_stretch", metadata["selected_pipeline_ids"])
+
+    def test_all_preset_pipeline_limits_are_enforced(self):
+        for preset, limit in PRESET_PIPELINE_LIMITS.items():
+            selected, metadata = select_adaptive_pipelines(red_channel_text_image(), preset=preset)
+            self.assertLessEqual(len(selected), limit)
+            self.assertEqual(metadata["limit"], limit)
+
+    def test_regional_candidates_have_stable_safe_geometry(self):
+        def runner(_image, *, max_width, timeout):
+            return _metrics("REGIONAL REVIEW TOKEN", 82.0)
+        first = analyze_image_recoverability(low_contrast_text_image(), preset="standard", ocr_runner=runner)
+        second = analyze_image_recoverability(low_contrast_text_image(), preset="standard", ocr_runner=runner)
+        self.assertEqual(first["regional_candidates"], second["regional_candidates"])
+        self.assertLessEqual(len(first["regional_candidates"]), 4)
+        for region in first["regional_candidates"]:
+            self.assertTrue(region["region_id"].startswith("irr_"))
+            self.assertEqual(len(region["bbox"]), 4)
+            self.assertNotIn("REGIONAL REVIEW TOKEN", json.dumps(region))
     def test_pipeline_ordering_and_count_are_deterministic(self):
         ids = pipeline_ids()
 

@@ -198,22 +198,13 @@ def process_item(
         image,
         source_path=item.path if item.kind == "image" else None,
     )
-    if settings.preset not in {"deep", "expert"}:
-        analysis["image_recoverability"] = (
-            image_recoverability_not_attempted(
-                image,
-                reason=(
-                    "Image recoverability runs automatically in deep "
-                    "and expert presets; this preset records a "
-                    "not-attempted payload to keep runtime bounded."
-                ),
-            )
+    if settings.preset == "quick":
+        analysis["image_recoverability"] = image_recoverability_not_attempted(
+            image, reason="Quick preset skips recoverability competition to keep runtime bounded."
         )
     else:
         analysis["image_recoverability"] = analyze_image_recoverability(
-            image,
-            governor=governor,
-            progress=progress,
+            image, governor=governor, progress=progress, preset=settings.preset,
         )
 
     paths = export_filters(

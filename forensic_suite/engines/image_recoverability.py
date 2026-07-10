@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import hashlib
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -296,6 +297,68 @@ BASELINE_PIPELINE_IDS = [
     "ir_00_original_gray",
     "ir_01_original_luminance",
 ]
+PRESET_PIPELINE_LIMITS = {"quick": 2, "standard": 8, "deep": 16, "expert": 28}
+MAX_RECOVERABILITY_REGIONS = 4
+MAX_REGION_PIPELINES = 3
+
+
+def select_adaptive_pipelines(image: np.ndarray, *, preset: str = "standard") -> tuple[list[RecoverabilityPipeline], dict[str, Any]]:
+    preset = preset if preset in PRESET_PIPELINE_LIMITS else "standard"
+    summary = analyze_image_forensics(image)
+    signal_ids = {str(item.get("id", "")) for item in summary.get("signals", [])}
+    luminance = summary.get("luminance", {})
+    contrast = summary.get("contrast", {})
+    sharpness = float(summary.get("sharpness", 0.0))
+    mean = float(luminance.get("mean", 128.0))
+    reasons: dict[str, list[str]] = {pipeline_id: ["baseline_comparison"] for pipeline_id in BASELINE_PIPELINE_IDS}
+    wanted = list(BASELINE_PIPELINE_IDS)
+    def add(ids: tuple[str, ...], reason: str) -> None:
+        for pipeline_id in ids:
+            if pipeline_id not in wanted:
+                wanted.append(pipeline_id)
+            reasons.setdefault(pipeline_id, []).append(reason)
+    if "low_contrast" in signal_ids or float(contrast.get("std", 0.0)) < 18.0:
+        add(("ir_02_contrast_stretch", "ir_04_clahe", "ir_05_local_contrast", "ir_07_gamma_075"), "low_contrast")
+    if "channel_imbalance" in signal_ids:
+        add(("ir_10_red_channel", "ir_11_green_channel", "ir_12_blue_channel"), "channel_imbalance")
+    if mean < 80.0:
+        add(("ir_23_otsu_inverted", "ir_19_bottomhat"), "dark_background_light_text")
+    if float(contrast.get("range", 0.0)) > 60.0:
+        add(("ir_24_adaptive_threshold", "ir_05_local_contrast"), "uneven_background")
+    if sharpness < 30.0 and "high_edge_density" not in signal_ids:
+        add(("ir_27_unsharp",), "low_sharpness")
+    add(("ir_22_otsu", "ir_24_adaptive_threshold", "ir_04_clahe"), "general_bounded_fallback")
+    by_id = {pipeline.pipeline_id: pipeline for pipeline in PIPELINES}
+    if preset == "expert":
+        wanted = pipeline_ids()
+        for pipeline_id in wanted:
+            reasons.setdefault(pipeline_id, []).append("expert_full_bounded_set")
+    selected = [by_id[item] for item in wanted if item in by_id][:PRESET_PIPELINE_LIMITS[preset]]
+    return selected, {"preset": preset, "selected_pipeline_ids": [item.pipeline_id for item in selected],
+        "pipeline_reasons": {item.pipeline_id: sorted(set(reasons.get(item.pipeline_id, ["preset_fill"]))) for item in selected},
+        "selected_count": len(selected), "limit": PRESET_PIPELINE_LIMITS[preset],
+        "reason_codes": sorted(signal_ids)}
+
+
+def _regional_boxes(image: np.ndarray) -> list[tuple[str, tuple[int, int, int, int], list[str]]]:
+    gray_image = gray(image)
+    height, width = gray_image.shape
+    boxes = []
+    for row in range(2):
+        for column in range(2):
+            x, y = column * width // 2, row * height // 2
+            x1, y1 = (column + 1) * width // 2, (row + 1) * height // 2
+            tile = gray_image[y:y1, x:x1]
+            if min(tile.shape) < 48 or float(np.std(tile)) < 1.0:
+                continue
+            reasons = []
+            if float(np.std(tile)) < 20.0: reasons.append("regional_low_contrast")
+            if float(np.var(cv2.Laplacian(tile, cv2.CV_64F))) < 30.0: reasons.append("regional_low_sharpness")
+            if not reasons: continue
+            bbox = (x, y, x1-x, y1-y)
+            digest = hashlib.sha256(f"{bbox}|{'|'.join(reasons)}".encode()).hexdigest()[:12]
+            boxes.append((f"irr_{digest}", bbox, reasons))
+    return boxes[:MAX_RECOVERABILITY_REGIONS]
 
 
 def pipeline_ids() -> list[str]:
@@ -626,6 +689,7 @@ def analyze_image_recoverability(
     governor: Any | None = None,
     progress: Callable[[str], None] | None = None,
     ocr_runner: Callable[..., dict[str, Any]] | None = None,
+    preset: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(image, np.ndarray) or image.size == 0:
         raise ValueError("image must be a non-empty numpy array")
@@ -633,6 +697,9 @@ def analyze_image_recoverability(
     source = _resize_for_recoverability(image)
     height, width = source.shape[:2]
     runner = ocr_runner or _ocr_metrics
+    selected_pipelines, adaptive_selection = select_adaptive_pipelines(
+        source, preset=preset or "expert"
+    )
     max_width = (
         min(
             governor.settings.ocr_max_width,
@@ -652,7 +719,7 @@ def analyze_image_recoverability(
 
     results: list[dict[str, Any]] = []
 
-    for pipeline in PIPELINES:
+    for pipeline in selected_pipelines:
         if governor is not None:
             governor.wait_until_safe(progress=progress)
 
@@ -763,17 +830,49 @@ def analyze_image_recoverability(
         }
         public_results.append(safe_result)
 
+    regional_candidates = []
+    if preset is not None and preset != "quick":
+        for region_id, bbox, selection_reasons in _regional_boxes(source):
+            x, y, region_width, region_height = bbox
+            crop = source[y:y + region_height, x:x + region_width]
+            region_results = []
+            for pipeline in selected_pipelines[:MAX_REGION_PIPELINES]:
+                try:
+                    metrics = runner(pipeline.function(crop), max_width=max_width, timeout=timeout)
+                    region_results.append({"pipeline_id": pipeline.pipeline_id,
+                        "transformation_family": pipeline.transformation_family,
+                        "status": "success", **metrics})
+                except Exception:
+                    continue
+            competition_region = group_pipeline_candidates(region_results, baseline_pipeline_ids=BASELINE_PIPELINE_IDS)
+            groups = competition_region.get("groups", [])
+            best = groups[0] if groups else {}
+            regional_candidates.append({"region_id": region_id, "bbox": list(bbox),
+                "state": str(best.get("state", "no_candidate")),
+                "supporting_pipeline_ids": best.get("supporting_pipeline_ids", []),
+                "transformation_families": best.get("transformation_families", []),
+                "masked_preview": best.get("representative_masked_preview", ""),
+                "candidate_hash": best.get("candidate_hash", ""),
+                "token_count": best.get("token_count", 0), "character_count": best.get("character_count", 0),
+                "mean_confidence": best.get("mean_confidence", 0), "max_confidence": best.get("max_confidence", 0),
+                "consistency_score": best.get("consistency_score", 0),
+                "stability_score": max(0.0, 100.0-float(best.get("confidence_spread", 100.0))) if best else 0.0,
+                "baseline_comparison": float(best.get("ranking_score", 0.0)),
+                "selection_reasons": selection_reasons})
+
     return image_recoverability_payload(
         status=status,
         width=int(width),
         height=int(height),
-        pipeline_count=len(PIPELINES),
+        pipeline_count=len(selected_pipelines),
         baseline_pipeline_ids=BASELINE_PIPELINE_IDS,
         best_pipeline_id=best_pipeline_id,
         best_score=best_score,
         candidates=candidates,
         candidate_groups=competition,
         pipelines=public_results,
+        adaptive_selection=adaptive_selection,
+        regional_candidates=regional_candidates,
         reason=reason,
     )
 
@@ -800,5 +899,7 @@ def image_recoverability_not_attempted(
         candidates=[],
         candidate_groups=None,
         pipelines=[],
+        adaptive_selection={"preset": "not_attempted", "selected_count": 0, "limit": 0},
+        regional_candidates=[],
         reason=reason,
     )

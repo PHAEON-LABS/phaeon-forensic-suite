@@ -58,3 +58,7 @@ details are safe numeric summaries and bbox pairs only. Neither layer performs c
 model attribution or manipulation verdicts. Risk handling remains
 conservative: image statistics can create review signals, but they do
 not mark a document unsafe by themselves.
+
+Image-forensics signals may select bounded recoverability pipelines and
+regional review areas. This context is distinct from OCR recoverability
+evidence and does not prove manipulation.

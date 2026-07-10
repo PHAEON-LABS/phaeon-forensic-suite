@@ -150,3 +150,6 @@ Unified Forensic Workspace:
   images, or private paths.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.
+- Adaptive regional recoverability may expose pipeline IDs, reason codes,
+  bounded bboxes, hashes, masked previews and numeric robustness metrics.
+  Existing policy does not authorize raw OCR text or raw pixels by default.

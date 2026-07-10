@@ -84,3 +84,7 @@ nodes to page-level manipulation signals. Compact report and dashboard
 sections show the state, signal counts, ELA summary, JPEG indicators,
 noise/sharpness inconsistency, alpha indicators, unsupported extension
 states, and region tables.
+
+Manipulation review regions may provide spatial context for bounded regional
+recoverability analysis. OCR enhancement success in such an area raises review
+priority only; it is neither proof of manipulation nor confirmed recovery.

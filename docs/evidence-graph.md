@@ -76,3 +76,7 @@ The graph is capped to keep reports and API payloads predictable:
 When a document contains more evidence than the graph limit, the graph
 remains a compact correlation summary rather than a full forensic
 database.
+
+Regional recoverability nodes link bounded geometry to adaptively selected
+pipeline nodes and candidate groups. Spatial correlation with image signals is
+supporting context only; references never contain raw OCR text or pixels.

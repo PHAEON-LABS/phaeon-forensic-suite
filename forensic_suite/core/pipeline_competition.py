@@ -371,6 +371,10 @@ def group_pipeline_candidates(
             if similarities
             else 0.0
         )
+        character_agreement = (
+            sum(difflib.SequenceMatcher(None, normalized, str(item["normalized_text"]), autojunk=False).ratio() for item in group)
+            / len(group) * 100.0 if group else 0.0
+        )
         penalty, penalty_reasons = _plausibility_penalty(
             str(representative["text"]),
             _non_negative_int(representative.get("word_count")),
@@ -402,6 +406,8 @@ def group_pipeline_candidates(
             - penalty
         )
         ranking_score = round(max(0.0, ranking_score), 6)
+        diversity_score = min(100.0, (family_count / max(1, pipeline_count)) * 100.0)
+        stability_score = max(0.0, min(100.0, (consistency_score + character_agreement) / 2.0 - confidence_spread / 2.0))
         state = _state(
             pipeline_count=pipeline_count,
             family_count=family_count,
@@ -434,6 +440,14 @@ def group_pipeline_candidates(
                 "max_confidence": round(max_confidence, 6),
                 "confidence_spread": round(confidence_spread, 6),
                 "consistency_score": round(consistency_score, 6),
+                "normalized_token_agreement": round(consistency_score, 6),
+                "character_agreement": round(character_agreement, 6),
+                "spatial_overlap_agreement": 100.0,
+                "independent_family_count": family_count,
+                "pipeline_diversity_score": round(diversity_score, 6),
+                "candidate_stability_score": round(stability_score, 6),
+                "false_positive_penalty": round(penalty, 6),
+                "final_review_score": ranking_score,
                 "baseline_support": baseline_support,
                 "ranking_score": ranking_score,
                 "penalty_reasons": penalty_reasons[:8],
@@ -536,6 +550,14 @@ def sanitized_pipeline_competition(
                     "consistency_score": _safe_float(
                         group.get("consistency_score")
                     ),
+                    "normalized_token_agreement": _safe_float(group.get("normalized_token_agreement")),
+                    "character_agreement": _safe_float(group.get("character_agreement")),
+                    "spatial_overlap_agreement": _safe_float(group.get("spatial_overlap_agreement")),
+                    "independent_family_count": _non_negative_int(group.get("independent_family_count")),
+                    "pipeline_diversity_score": _safe_float(group.get("pipeline_diversity_score")),
+                    "candidate_stability_score": _safe_float(group.get("candidate_stability_score")),
+                    "false_positive_penalty": _safe_float(group.get("false_positive_penalty")),
+                    "final_review_score": _safe_float(group.get("final_review_score")),
                     "baseline_support": _non_negative_int(
                         group.get("baseline_support")
                     ),
