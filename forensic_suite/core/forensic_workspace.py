@@ -44,6 +44,7 @@ EXTENSION_POINTS = {
     IMAGE_RECOVERABILITY: (
         "deterministic_enhancement_pipelines",
         "objective_ocr_comparison",
+        "pipeline_competition",
         "candidate_ranking",
         "explicit_export",
     ),

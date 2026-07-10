@@ -22,6 +22,13 @@ from forensic_suite.core.image_recoverability import (
     ocr_tokens,
     text_sha256,
 )
+from forensic_suite.core.pipeline_competition import (
+    STATE_CROSS_FAMILY,
+    STATE_MULTI,
+    STATE_STRONG_REVIEW,
+    STATE_WEAK_MULTI,
+    group_pipeline_candidates,
+)
 from forensic_suite.core.runtime_tuning import (
     configure_opencv as _configure_opencv,
 )
@@ -62,6 +69,7 @@ HIGH_CONFIDENCE_THRESHOLD = 70.0
 @dataclass(frozen=True)
 class RecoverabilityPipeline:
     pipeline_id: str
+    transformation_family: str
     steps: tuple[str, ...]
     function: Callable[[np.ndarray], np.ndarray]
 
@@ -96,71 +104,85 @@ def _closing(image: np.ndarray) -> np.ndarray:
 PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     RecoverabilityPipeline(
         "ir_00_original_gray",
+        "baseline",
         ("grayscale",),
         _original_luminance,
     ),
     RecoverabilityPipeline(
         "ir_01_original_luminance",
+        "baseline",
         ("color_to_luminance",),
         _original_color_luminance,
     ),
     RecoverabilityPipeline(
         "ir_02_contrast_stretch",
+        "contrast",
         ("grayscale", "contrast_stretch_p01_p99"),
         contrast_stretch,
     ),
     RecoverabilityPipeline(
         "ir_03_hist_equalization",
+        "contrast",
         ("grayscale", "histogram_equalization"),
         equalize,
     ),
     RecoverabilityPipeline(
         "ir_04_clahe",
+        "contrast",
         ("grayscale", "clahe_clip_2_5_grid_8"),
         lambda image: clahe(image, 2.5, 8),
     ),
     RecoverabilityPipeline(
         "ir_05_local_contrast",
+        "contrast",
         ("grayscale", "background_normalized"),
         background_normalized,
     ),
     RecoverabilityPipeline(
         "ir_06_gamma_050",
+        "gamma",
         ("grayscale", "gamma_0_50"),
         lambda image: gamma_correct(image, 0.5),
     ),
     RecoverabilityPipeline(
         "ir_07_gamma_075",
+        "gamma",
         ("grayscale", "gamma_0_75"),
         lambda image: gamma_correct(image, 0.75),
     ),
     RecoverabilityPipeline(
         "ir_08_gamma_150",
+        "gamma",
         ("grayscale", "gamma_1_50"),
         lambda image: gamma_correct(image, 1.5),
     ),
     RecoverabilityPipeline(
         "ir_09_gamma_200",
+        "gamma",
         ("grayscale", "gamma_2_00"),
         lambda image: gamma_correct(image, 2.0),
     ),
     RecoverabilityPipeline(
         "ir_10_red_channel",
+        "color_channel",
         ("red_channel",),
         lambda image: _channel(image, 2),
     ),
     RecoverabilityPipeline(
         "ir_11_green_channel",
+        "color_channel",
         ("green_channel",),
         lambda image: _channel(image, 1),
     ),
     RecoverabilityPipeline(
         "ir_12_blue_channel",
+        "color_channel",
         ("blue_channel",),
         lambda image: _channel(image, 0),
     ),
     RecoverabilityPipeline(
         "ir_13_hsv_value",
+        "color_channel",
         ("hsv_value_channel",),
         lambda image: color_space_channel(
             image,
@@ -170,6 +192,7 @@ PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     ),
     RecoverabilityPipeline(
         "ir_14_lab_luminance",
+        "color_channel",
         ("lab_luminance_channel",),
         lambda image: color_space_channel(
             image,
@@ -179,6 +202,7 @@ PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     ),
     RecoverabilityPipeline(
         "ir_15_ycrcb_luma",
+        "color_channel",
         ("ycrcb_luma_channel",),
         lambda image: color_space_channel(
             image,
@@ -188,6 +212,7 @@ PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     ),
     RecoverabilityPipeline(
         "ir_16_ycrcb_cr",
+        "color_channel",
         ("ycrcb_cr_channel",),
         lambda image: color_space_channel(
             image,
@@ -197,6 +222,7 @@ PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     ),
     RecoverabilityPipeline(
         "ir_17_ycrcb_cb",
+        "color_channel",
         ("ycrcb_cb_channel",),
         lambda image: color_space_channel(
             image,
@@ -206,51 +232,61 @@ PIPELINES: tuple[RecoverabilityPipeline, ...] = (
     ),
     RecoverabilityPipeline(
         "ir_18_tophat",
+        "morphology",
         ("grayscale", "morphological_tophat_25x25"),
         tophat,
     ),
     RecoverabilityPipeline(
         "ir_19_bottomhat",
+        "morphology",
         ("grayscale", "morphological_bottomhat_25x25"),
         blackhat,
     ),
     RecoverabilityPipeline(
         "ir_20_opening",
+        "morphology",
         ("grayscale", "morphological_opening_3x3"),
         _opening,
     ),
     RecoverabilityPipeline(
         "ir_21_closing",
+        "morphology",
         ("grayscale", "morphological_closing_3x3"),
         _closing,
     ),
     RecoverabilityPipeline(
         "ir_22_otsu",
+        "threshold",
         ("grayscale", "otsu_threshold"),
         otsu,
     ),
     RecoverabilityPipeline(
         "ir_23_otsu_inverted",
+        "threshold",
         ("grayscale", "otsu_threshold", "invert"),
         _otsu_inv,
     ),
     RecoverabilityPipeline(
         "ir_24_adaptive_threshold",
+        "threshold",
         ("grayscale", "adaptive_threshold_gaussian"),
         adaptive_threshold,
     ),
     RecoverabilityPipeline(
         "ir_25_adaptive_threshold_inverted",
+        "threshold",
         ("grayscale", "adaptive_threshold_mean_inverted"),
         adaptive_threshold_inv,
     ),
     RecoverabilityPipeline(
         "ir_26_highpass",
+        "sharpening_frequency",
         ("grayscale", "mild_highpass"),
         highpass,
     ),
     RecoverabilityPipeline(
         "ir_27_unsharp",
+        "sharpening_frequency",
         ("grayscale", "unsharp_mask"),
         unsharp,
     ),
@@ -398,7 +434,13 @@ def _plausibility_penalty(text: str, word_count: int) -> tuple[float, list[str]]
 
 def _rank_results(
     results: list[dict[str, Any]],
-) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], float]:
+) -> tuple[
+    str,
+    list[dict[str, Any]],
+    dict[str, Any],
+    list[dict[str, Any]],
+    float,
+]:
     successful = [
         result
         for result in results
@@ -406,7 +448,21 @@ def _rank_results(
     ]
 
     if not successful:
-        return STATUS_UNSUPPORTED, [], results, 0.0
+        return STATUS_UNSUPPORTED, [], {}, results, 0.0
+
+    competition = group_pipeline_candidates(
+        successful,
+        baseline_pipeline_ids=BASELINE_PIPELINE_IDS,
+    )
+    groups = competition.get("groups")
+
+    if not isinstance(groups, list):
+        groups = []
+    group_by_hash = {
+        str(group.get("candidate_hash", "")): group
+        for group in groups
+        if isinstance(group, dict)
+    }
 
     baseline = [
         result
@@ -475,6 +531,13 @@ def _rank_results(
         reason_codes.extend(penalty_reasons)
 
         if result["pipeline_id"] not in BASELINE_PIPELINE_IDS and score > 0:
+            group = group_by_hash.get(result.get("text_sha256", ""))
+            group_id = str(group.get("group_id", "")) if group else ""
+            group_pipeline_count = (
+                int(group.get("pipeline_count", consistent_count))
+                if group
+                else consistent_count
+            )
             if consistent_count >= 2 and score >= 6.0:
                 status = STATUS_MULTI_PIPELINE_SUPPORT
             elif score >= 4.0 and (
@@ -489,6 +552,7 @@ def _rank_results(
             candidates.append(
                 {
                     "pipeline_id": result["pipeline_id"],
+                    "group_id": group_id,
                     "status": status,
                     "score": score,
                     "text_sha256": result["text_sha256"],
@@ -501,7 +565,7 @@ def _rank_results(
                     ),
                     "confidence_improvement": confidence_improvement,
                     "high_confidence_token_improvement": high_improvement,
-                    "consistent_pipeline_count": consistent_count,
+                    "consistent_pipeline_count": group_pipeline_count,
                     "reason_codes": reason_codes,
                 }
             )
@@ -519,9 +583,16 @@ def _rank_results(
     )
 
     best_score = candidates[0]["score"] if candidates else 0.0
+    best_group_state = str(competition.get("best_state", ""))
 
     if not candidates:
         status = STATUS_NO_IMPROVEMENT
+    elif best_group_state == STATE_STRONG_REVIEW:
+        status = STATUS_MULTI_PIPELINE_SUPPORT
+    elif best_group_state in {STATE_CROSS_FAMILY, STATE_MULTI}:
+        status = STATUS_MULTI_PIPELINE_SUPPORT
+    elif best_group_state == STATE_WEAK_MULTI:
+        status = STATUS_WEAK_CANDIDATE
     elif any(
         candidate["status"] == STATUS_MULTI_PIPELINE_SUPPORT
         for candidate in candidates
@@ -540,7 +611,13 @@ def _rank_results(
     else:
         status = STATUS_REVIEW_REQUIRED
 
-    return status, candidates, results, best_score
+    if groups:
+        best_score = max(
+            best_score,
+            float(groups[0].get("ranking_score", 0.0)),
+        )
+
+    return status, candidates, competition, results, best_score
 
 
 def analyze_image_recoverability(
@@ -598,6 +675,9 @@ def analyze_image_recoverability(
             results.append(
                 {
                     "pipeline_id": pipeline.pipeline_id,
+                    "transformation_family": (
+                        pipeline.transformation_family
+                    ),
                     "steps": list(pipeline.steps),
                     "status": "success",
                     "runtime_ms": runtime_ms,
@@ -632,6 +712,9 @@ def analyze_image_recoverability(
             results.append(
                 {
                     "pipeline_id": pipeline.pipeline_id,
+                    "transformation_family": (
+                        pipeline.transformation_family
+                    ),
                     "steps": list(pipeline.steps),
                     "status": "error",
                     "runtime_ms": runtime_ms,
@@ -651,7 +734,13 @@ def analyze_image_recoverability(
                 }
             )
 
-    status, candidates, ranked_results, best_score = _rank_results(results)
+    (
+        status,
+        candidates,
+        competition,
+        ranked_results,
+        best_score,
+    ) = _rank_results(results)
     best_pipeline_id = candidates[0]["pipeline_id"] if candidates else ""
 
     if status == STATUS_NO_IMPROVEMENT:
@@ -683,6 +772,7 @@ def analyze_image_recoverability(
         best_pipeline_id=best_pipeline_id,
         best_score=best_score,
         candidates=candidates,
+        candidate_groups=competition,
         pipelines=public_results,
         reason=reason,
     )
@@ -708,6 +798,7 @@ def image_recoverability_not_attempted(
         best_pipeline_id="",
         best_score=0.0,
         candidates=[],
+        candidate_groups=None,
         pipelines=[],
         reason=reason,
     )

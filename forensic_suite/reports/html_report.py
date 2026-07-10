@@ -702,8 +702,9 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     html.append(
                         "<table>"
                         "<tr><th>Seite</th><th>Status</th>"
-                        "<th>Kandidaten</th><th>Score</th>"
-                        "<th>Beste Pipeline</th></tr>"
+                        "<th>Kandidaten</th><th>Gruppen</th>"
+                        "<th>Score</th><th>Beste Pipeline</th>"
+                        "<th>Beste Gruppe</th></tr>"
                     )
 
                     for page in pages:
@@ -712,8 +713,10 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                             f"<td>{escape(str(page.get('page_number')))}</td>"
                             f"<td>{escape(str(page.get('status')))}</td>"
                             f"<td>{escape(str(page.get('candidate_count')))}</td>"
+                            f"<td>{escape(str(page.get('candidate_group_count', 0)))}</td>"
                             f"<td>{escape(str(page.get('best_score')))}</td>"
                             f"<td>{escape(str(page.get('best_pipeline_id')))}</td>"
+                            f"<td>{escape(str(page.get('best_group_state', '')))}</td>"
                             "</tr>"
                         )
 
@@ -850,30 +853,39 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
 
                 if (
                     image_recoverability
-                    and image_recoverability.get("candidates")
+                    and image_recoverability.get("candidate_groups")
                 ):
-                    html.append("<ul>")
+                    groups = image_recoverability.get(
+                        "candidate_groups",
+                        {},
+                    ).get("groups", [])
 
-                    for candidate in image_recoverability.get(
-                        "candidates",
-                        [],
-                    ):
+                    if groups:
                         html.append(
-                            "<li>"
-                            "Image-Recoverability-Kandidat: "
-                            f"{escape(str(candidate.get('pipeline_id')))}; "
-                            "Status "
-                            f"{escape(str(candidate.get('status')))}; "
-                            "Score "
-                            f"{escape(str(candidate.get('score')))}; "
-                            "Hash "
-                            f"{escape(str(candidate.get('text_sha256')))}; "
-                            "Preview "
-                            f"{escape(str(candidate.get('masked_preview')))}"
-                            "</li>"
+                            "<table>"
+                            "<tr><th>Rang</th><th>Status</th>"
+                            "<th>Pipelines</th><th>Familien</th>"
+                            "<th>Konfidenz</th><th>Konsistenz</th>"
+                            "<th>Preview/Hash</th></tr>"
                         )
 
-                    html.append("</ul>")
+                        for rank, group in enumerate(groups, start=1):
+                            html.append(
+                                "<tr>"
+                                f"<td>{rank}</td>"
+                                f"<td>{escape(str(group.get('state')))}</td>"
+                                f"<td>{escape(str(group.get('pipeline_count')))}</td>"
+                                f"<td>{escape(str(group.get('transformation_family_count')))}</td>"
+                                f"<td>{escape(str(group.get('mean_confidence')))}</td>"
+                                f"<td>{escape(str(group.get('consistency_score')))}</td>"
+                                "<td>"
+                                f"{escape(str(group.get('representative_masked_preview')))} "
+                                f"{escape(str(group.get('candidate_hash')))}"
+                                "</td>"
+                                "</tr>"
+                            )
+
+                        html.append("</table>")
 
             html.append("</ul></div>")
 

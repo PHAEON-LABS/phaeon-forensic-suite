@@ -55,6 +55,10 @@ The 2.10 foundation adds:
   baseline OCR. Standard output shows pipeline IDs, counts, scores,
   hashes, masked previews, and safe metrics only. Candidate OCR is not
   confirmed recovery.
+- Pipeline Competition Phase 1 for image recoverability, which groups
+  repeated OCR candidates across enhancement pipelines and
+  transformation families. It ranks cross-family support above isolated
+  OCR output, but still treats all OCR consensus as review-only.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -100,8 +104,8 @@ Unified Forensic Workspace:
 
 - unified finding timeline: planned beyond Phase 1
 - evidence categories: implemented for page, PDF structure,
-  recoverability, document history, risk, cross-page, OCR, and page
-  findings
+  recoverability, image pipeline competition groups, document history,
+  risk, cross-page, OCR, and page findings
 - page and object references: safe page references and forensic-mode
   fragment/overlay IDs where available
 - confidence and reason model: safe confidence strings and reason codes
@@ -127,5 +131,8 @@ Unified Forensic Workspace:
 - Image-recoverability output must not include raw enhanced images,
   raw pixels, private paths, or raw OCR candidate text in standard API,
   dashboard, CLI, or default report output.
+- Pipeline competition output may include group IDs, pipeline IDs,
+  transformation family counts, hashes, masked previews, and scores; it
+  must not expose raw OCR text in standard presentation.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.

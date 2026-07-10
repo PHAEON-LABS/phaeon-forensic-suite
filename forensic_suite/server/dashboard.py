@@ -762,16 +762,19 @@ function renderImageRecoverability(recoverability) {
     if (Array.isArray(recoverability.pages)
             && recoverability.pages.length) {
         html += "<table><tr><th>Seite</th><th>Status</th>"
-            + "<th>Kandidaten</th><th>Score</th>"
-            + "<th>Beste Pipeline</th></tr>";
+            + "<th>Kandidaten</th><th>Gruppen</th>"
+            + "<th>Score</th><th>Beste Pipeline</th>"
+            + "<th>Beste Gruppe</th></tr>";
 
         for (const page of recoverability.pages) {
             html += "<tr>"
                 + "<td>" + escapeHtml(page.page_number) + "</td>"
                 + "<td>" + escapeHtml(page.status) + "</td>"
                 + "<td>" + escapeHtml(page.candidate_count) + "</td>"
+                + "<td>" + escapeHtml(page.candidate_group_count || 0) + "</td>"
                 + "<td>" + escapeHtml(page.best_score) + "</td>"
                 + "<td>" + escapeHtml(page.best_pipeline_id) + "</td>"
+                + "<td>" + escapeHtml(page.best_group_state || "") + "</td>"
                 + "</tr>";
         }
 
@@ -784,6 +787,47 @@ function renderImageRecoverability(recoverability) {
             + "</p>";
     }
 
+    return html;
+}
+
+function renderImageRecoverabilityGroups(recoverability) {
+    if (!recoverability || !recoverability.candidate_groups) {
+        return "";
+    }
+
+    const groups = Array.isArray(recoverability.candidate_groups.groups)
+        ? recoverability.candidate_groups.groups
+        : [];
+
+    if (!groups.length) {
+        return "";
+    }
+
+    let html = "<table><tr><th>Rang</th><th>Status</th>"
+        + "<th>Pipelines</th><th>Familien</th>"
+        + "<th>Konfidenz</th><th>Konsistenz</th>"
+        + "<th>Preview/Hash</th></tr>";
+
+    let rank = 1;
+
+    for (const group of groups) {
+        html += "<tr>"
+            + "<td>" + escapeHtml(rank) + "</td>"
+            + "<td>" + escapeHtml(group.state) + "</td>"
+            + "<td>" + escapeHtml(group.pipeline_count) + "</td>"
+            + "<td>" + escapeHtml(group.transformation_family_count) + "</td>"
+            + "<td>" + escapeHtml(group.mean_confidence) + "</td>"
+            + "<td>" + escapeHtml(group.consistency_score) + "</td>"
+            + "<td>"
+            + escapeHtml(group.representative_masked_preview || "")
+            + " "
+            + escapeHtml(group.candidate_hash || "")
+            + "</td>"
+            + "</tr>";
+        rank += 1;
+    }
+
+    html += "</table>";
     return html;
 }
 
@@ -962,6 +1006,13 @@ function renderPages(pages) {
             ? String(imageRecovery.status || "unsupported")
                 + " Kandidaten "
                 + String(imageRecovery.candidate_count || 0)
+                + " Gruppen "
+                + String(
+                    (
+                        imageRecovery.candidate_groups
+                        && imageRecovery.candidate_groups.group_count
+                    ) || 0
+                )
                 + " Score "
                 + String(imageRecovery.best_score || 0)
             : "keine";
@@ -981,6 +1032,13 @@ function renderPages(pages) {
     }
 
     html += "</table>";
+
+    for (const page of pages) {
+        html += renderImageRecoverabilityGroups(
+            page.image_recoverability
+        );
+    }
+
     return html;
 }
 

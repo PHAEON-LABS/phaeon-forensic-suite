@@ -442,6 +442,36 @@ def _image_recoverability_document_summary(
                 "candidate_count": int(
                     recoverability.get("candidate_count", 0)
                 ),
+                "candidate_group_count": int(
+                    (
+                        recoverability.get("candidate_groups", {})
+                        if isinstance(
+                            recoverability.get("candidate_groups"),
+                            Mapping,
+                        )
+                        else {}
+                    ).get("group_count", 0)
+                ),
+                "best_group_id": str(
+                    (
+                        recoverability.get("candidate_groups", {})
+                        if isinstance(
+                            recoverability.get("candidate_groups"),
+                            Mapping,
+                        )
+                        else {}
+                    ).get("best_group_id", "")
+                ),
+                "best_group_state": str(
+                    (
+                        recoverability.get("candidate_groups", {})
+                        if isinstance(
+                            recoverability.get("candidate_groups"),
+                            Mapping,
+                        )
+                        else {}
+                    ).get("best_state", "")
+                ),
                 "best_score": float(
                     recoverability.get("best_score", 0.0)
                 ),

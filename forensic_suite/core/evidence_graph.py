@@ -28,6 +28,7 @@ NODE_CATEGORIES = {
     "recoverability_signal",
     "document_history_signal",
     "image_forensics_signal",
+    "pipeline_competition_group",
     "risk_signal",
     "cross_page_signal",
     "ocr_signal",
@@ -606,6 +607,75 @@ def _add_page_nodes(
                 recoverability_id=node,
             )
 
+            competition = image_recoverability.get(
+                "candidate_groups"
+            )
+            groups = (
+                competition.get("groups")
+                if isinstance(competition, Mapping)
+                else []
+            )
+
+            if isinstance(groups, list):
+                for group in groups[:MAX_SAFE_NODE_REFERENCES]:
+                    if not isinstance(group, Mapping):
+                        continue
+
+                    group_id = str(group.get("group_id", ""))
+
+                    if not group_id:
+                        continue
+
+                    group_node = builder.add_node(
+                        (
+                            f"page:{page.page_number}:"
+                            f"pipeline_competition:{group_id}"
+                        ),
+                        category="pipeline_competition_group",
+                        source="pipeline_competition",
+                        reason_code=str(
+                            group.get(
+                                "state",
+                                "isolated_candidate",
+                            )
+                        ),
+                        confidence=(
+                            "medium"
+                            if _non_negative_int(
+                                group.get("pipeline_count")
+                            )
+                            >= 2
+                            else "low"
+                        ),
+                        severity="review",
+                        pages=[page.page_number],
+                        count=_non_negative_int(
+                            group.get("pipeline_count")
+                        ),
+                        references=(
+                            [
+                                "group:"
+                                f"{group_id}:hash:"
+                                f"{group.get('candidate_hash', '')}"
+                            ]
+                            if builder.policy.enabled
+                            else []
+                        ),
+                    )
+                    builder.add_edge(
+                        group_node,
+                        node,
+                        relation="supports",
+                        reason_code=(
+                            "candidate_group_supports_image_recoverability"
+                        ),
+                        confidence="medium",
+                    )
+                    builder.add_page_group(
+                        page.page_number,
+                        recoverability_id=group_node,
+                    )
+
     for finding in page.findings:
         category = (
             "ocr_signal"
@@ -817,6 +887,7 @@ def _add_risk_nodes(
                 or ":pdf_structure:" in evidence_id
                 or ":image_forensics:" in evidence_id
                 or ":image_recoverability:" in evidence_id
+                or ":pipeline_competition:" in evidence_id
             ):
                 builder.add_edge(
                     evidence_id,

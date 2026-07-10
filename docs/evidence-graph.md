@@ -22,6 +22,7 @@ Node categories include:
 - `recoverability_signal`
 - `document_history_signal`
 - `image_forensics_signal`
+- `pipeline_competition_group`
 - `risk_signal`
 - `cross_page_signal`
 - `ocr_signal`
@@ -35,6 +36,8 @@ Edges link related evidence, for example:
 - page/document history signals to risk signals
 - page to image-forensics review signals
 - page to image-recoverability candidate signals
+- image recoverability candidate-group nodes to page-level image
+  recoverability signals
 - image-forensics context signals to image-recoverability candidates
 - recoverability signals to risk signals
 - cross-page findings to affected pages

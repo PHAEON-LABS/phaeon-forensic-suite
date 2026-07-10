@@ -859,6 +859,7 @@ def _image_recoverability_presentation(
         "best_score": recoverability["best_score"],
         "candidate_count": recoverability["candidate_count"],
         "candidates": recoverability["candidates"],
+        "candidate_groups": recoverability["candidate_groups"],
         "pipelines": recoverability["pipelines"],
         "reason": recoverability["reason"],
         "notice": recoverability["notice"],
@@ -895,6 +896,15 @@ def _image_recoverability_document_presentation(
                     ),
                     "best_pipeline_id": str(
                         page.get("best_pipeline_id", "")
+                    ),
+                    "best_group_id": str(
+                        page.get("best_group_id", "")
+                    ),
+                    "best_group_state": str(
+                        page.get("best_group_state", "")
+                    ),
+                    "candidate_group_count": _non_negative_int(
+                        page.get("candidate_group_count")
                     ),
                 }
             )
@@ -1210,6 +1220,18 @@ def format_document_presentation(
             f"{image_recoverability.get('candidate_pages', [])}, "
             f"Max-Score {image_recoverability.get('max_score', 0)}"
         )
+        pages = image_recoverability.get("pages")
+
+        if isinstance(pages, list):
+            group_total = sum(
+                int(page.get("candidate_group_count", 0))
+                for page in pages
+                if isinstance(page, Mapping)
+            )
+            lines.append(
+                "Image-Recoverability Pipeline Competition: "
+                f"{group_total} Kandidatengruppen"
+            )
         notice = image_recoverability.get("notice")
 
         if notice:
@@ -1273,11 +1295,18 @@ def format_document_presentation(
         image_recoverability_text = ""
 
         if isinstance(image_recoverability, Mapping):
+            groups = image_recoverability.get("candidate_groups")
+            group_count = (
+                groups.get("group_count", 0)
+                if isinstance(groups, Mapping)
+                else 0
+            )
             image_recoverability_text = (
                 ", Image-Recoverability "
                 f"{image_recoverability.get('status')} "
                 f"Kandidaten "
                 f"{image_recoverability.get('candidate_count', 0)}, "
+                f"Gruppen {group_count}, "
                 f"Score {image_recoverability.get('best_score', 0)}"
             )
 

@@ -77,20 +77,72 @@ A single OCR result is never treated as confirmed recovery.
 `multi_pipeline_support` means multiple pipelines produced consistent
 candidate OCR; it still requires review.
 
+## Pipeline Competition
+
+Pipeline Competition Phase 1 groups OCR candidates before presentation.
+Grouping uses deterministic whitespace normalization, conservative case
+normalization, punctuation-aware tokenization, token sequence
+comparison, and bounded edit similarity. The grouping is intentionally
+conservative: very short strings and unrelated token sequences are not
+merged just because they look superficially similar.
+
+Each candidate group records:
+
+- stable `pcg_` group ID
+- supporting pipeline IDs
+- pipeline support count
+- independent transformation families
+- representative masked preview and candidate hash
+- token and character counts
+- mean and maximum confidence
+- confidence spread
+- consistency score
+- baseline support
+- deterministic ranking score
+- review state
+
+Transformation families are:
+
+- `baseline`
+- `contrast`
+- `gamma`
+- `color_channel`
+- `morphology`
+- `threshold`
+- `sharpening_frequency`
+
+Competition states are:
+
+- `isolated_candidate`
+- `weak_multi_pipeline_support`
+- `multi_pipeline_support`
+- `cross_family_support`
+- `strong_review_candidate`
+
+The competition score rewards support from multiple pipelines, support
+from different transformation families, high OCR confidence, stable
+token sequences, and improvement over baseline. It penalizes isolated
+outputs, support from near-identical families only, very short strings,
+implausible OCR, and large confidence spread.
+
+Even `strong_review_candidate` is still a review state. OCR consensus
+alone is not confirmed recovery.
+
 ## Privacy
 
 Standard mode shows counts, scores, pipeline IDs, hashes, masked
 previews, and safe image metrics. It does not expose raw OCR candidate
 text, raw pixels, enhanced images, or private paths.
 
-Forensic mode may add safe graph references such as pipeline IDs and
-candidate hashes. Raw candidate text still requires a separate explicit
-export or future debug option.
+Forensic mode may add safe graph references such as pipeline IDs,
+candidate group IDs, and candidate hashes. Raw candidate text still
+requires a separate explicit export or future debug option.
 
 ## Integration
 
 Image recoverability is attached to page metadata and summarized at the
 document level. The unified evidence graph adds recoverability nodes for
-image candidates and links them to their page. If image forensic review
-signals are present, the graph may correlate those signals with image
-recoverability candidates.
+image candidates and links candidate-group nodes to their page-level
+recoverability signal. If image forensic review signals are present,
+the graph may correlate those signals with image recoverability
+candidates.

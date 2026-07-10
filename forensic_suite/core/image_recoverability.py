@@ -4,6 +4,10 @@ import hashlib
 import re
 from typing import Any, Mapping
 
+from forensic_suite.core.pipeline_competition import (
+    sanitized_pipeline_competition,
+)
+
 
 IMAGE_RECOVERABILITY_SCHEMA = "image_recoverability_page_v1"
 IMAGE_RECOVERABILITY_NOTICE = (
@@ -129,6 +133,7 @@ def image_recoverability_payload(
     best_pipeline_id: str = "",
     best_score: float = 0.0,
     candidates: list[Mapping[str, Any]] | None = None,
+    candidate_groups: Mapping[str, Any] | None = None,
     pipelines: list[Mapping[str, Any]] | None = None,
     reason: str = "",
 ) -> dict[str, Any]:
@@ -145,6 +150,11 @@ def image_recoverability_payload(
         for pipeline in (pipelines or [])[:MAX_IMAGE_RECOVERABILITY_PIPELINES]
         if isinstance(pipeline, Mapping)
     ]
+    safe_competition = sanitized_pipeline_competition(
+        candidate_groups
+        if isinstance(candidate_groups, Mapping)
+        else None
+    )
 
     return {
         "schema": IMAGE_RECOVERABILITY_SCHEMA,
@@ -170,6 +180,7 @@ def image_recoverability_payload(
                 item["pipeline_id"],
             ),
         ),
+        "candidate_groups": safe_competition,
         "pipelines": sorted(
             safe_pipelines,
             key=lambda item: item["pipeline_id"],
@@ -187,6 +198,7 @@ def _safe_candidate(candidate: Mapping[str, Any]) -> dict[str, Any]:
 
     return {
         "pipeline_id": str(candidate.get("pipeline_id", "")),
+        "group_id": str(candidate.get("group_id", "")),
         "status": status,
         "score": _safe_float(candidate.get("score"), minimum=0.0),
         "text_sha256": str(candidate.get("text_sha256", ""))[:64],
@@ -228,6 +240,9 @@ def _safe_pipeline(pipeline: Mapping[str, Any]) -> dict[str, Any]:
 
     return {
         "pipeline_id": str(pipeline.get("pipeline_id", "")),
+        "transformation_family": str(
+            pipeline.get("transformation_family", "")
+        ),
         "steps": [
             str(step)
             for step in pipeline.get("steps", [])[:8]
@@ -300,6 +315,11 @@ def sanitized_image_recoverability(
             value.get("candidates")
             if isinstance(value.get("candidates"), list)
             else []
+        ),
+        candidate_groups=(
+            value.get("candidate_groups")
+            if isinstance(value.get("candidate_groups"), Mapping)
+            else None
         ),
         pipelines=(
             value.get("pipelines")
