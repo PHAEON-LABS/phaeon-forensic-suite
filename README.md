@@ -9,18 +9,28 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
 - mehrseitige Dokumentergebnisse mit dokumentweiter Zusammenfassung
 - datensparsame PDF-Strukturinventur
 - PDF-Strukturrisiko fuer moegliche visuelle Schwaerzungen
+- Forensic Mode mit privacy-sicherer Standardpraesentation
+- PDF-Recoverability fuer vorhandene Textobjekte hinter spaeteren
+  Overlays, inklusive kontrolliertem recovered-text Export
+- Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
+- Image Forensics, Image Recoverability, Pipeline Competition und
+  Image Manipulation Review-Signale
 - HTML-Report, PySide6-GUI und lokales Server-Dashboard
 
 PDF-Struktursignale sind technische Hinweise. Sie koennen eine moegliche
 visuelle Schwaerzung oder ein Review-Signal markieren, sind aber kein Nachweis
 einer Manipulation und keine bestaetigte Wiederherstellung.
 
-## Stand 2.9-dev
+Bild-Recoverability, OCR-Konsens, ELA, Rausch- und Schaerfesignale sind
+ebenfalls Review-Hinweise. Sie bestaetigen keine Wiederherstellung und
+beweisen keine Manipulation.
+
+## Stand 2.10-dev
 
 Der aktuelle Entwicklungsstand ist dokumentiert in:
 
 ```text
-docs/v29-status.md
+docs/v210-status.md
 ```
 
 ## Start

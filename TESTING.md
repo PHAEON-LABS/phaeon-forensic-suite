@@ -9,10 +9,10 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.9-dev`:
+Aktueller Stand fuer `2.10-dev`:
 
 ```text
-122 Tests OK
+194 Tests OK
 ```
 
 ## Einzelnes Testmodul
@@ -32,6 +32,10 @@ Geprüft werden unter anderem:
 - sichere Benchmark-Bereinigung mit Dry-Run
 - Isolation durch `FORENSIC_BASE_DIR`
 - PDF-Strukturinventur, Dokumentzusammenfassung und Risikoscoring
+- PDF-Recoverability, kontrollierter recovered-text Export und Trace-Metadaten
+- Dokumenthistorie, Forensic Workspace und Unified Evidence Graph
+- Image Forensics, Image Recoverability, Pipeline Competition und
+  Image Manipulation Review-Signale
 - sichere Ergebnis-Praesentation ohne private Pfade oder Rohtexte
 - deterministischer synthetischer PDF-Validierungskorpus
 
@@ -69,6 +73,12 @@ Geprüft werden:
 - erzeugte Ausgabedateien
 - `--no-report` ohne HTML-Bericht
 - Abschluss innerhalb von 180 Sekunden
+
+Aktueller Integrationstest-Stand fuer `2.10-dev`:
+
+```text
+3 Tests OK
+```
 
 ## Vollständige Release-Prüfung
 
@@ -282,5 +292,5 @@ tests/test_result_presentation.py
 Statusdokument:
 
 ```text
-docs/v29-status.md
+docs/v210-status.md
 ```

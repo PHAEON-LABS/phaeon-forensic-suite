@@ -13,8 +13,8 @@ requires validation.
 ## Pipeline Set
 
 The Phase 1 pipeline set is bounded and ordered. Pipeline IDs are stable
-and use the `ir_` prefix. The current set is capped below 30 pipelines
-and includes:
+and use the `ir_` prefix. The current set contains 28 pipelines and is
+capped below 30 pipelines. It includes:
 
 - baseline grayscale and baseline luminance
 - contrast stretch, histogram equalization, CLAHE, and local background
