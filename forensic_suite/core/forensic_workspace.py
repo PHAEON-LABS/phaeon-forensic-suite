@@ -11,12 +11,14 @@ from forensic_suite.core.forensic_mode import (
 
 PDF_RECOVERABILITY = "pdf_recoverability"
 IMAGE_FORENSICS = "image_forensics"
+IMAGE_RECOVERABILITY = "image_recoverability"
 DOCUMENT_HISTORY = "document_history"
 UNIFIED_WORKSPACE = "unified_workspace"
 
 EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
     IMAGE_FORENSICS,
+    IMAGE_RECOVERABILITY,
     DOCUMENT_HISTORY,
     UNIFIED_WORKSPACE,
 )
@@ -38,6 +40,12 @@ EXTENSION_POINTS = {
         "clone_detection",
         "histogram_channel_analysis",
         "resampling_indicators",
+    ),
+    IMAGE_RECOVERABILITY: (
+        "deterministic_enhancement_pipelines",
+        "objective_ocr_comparison",
+        "candidate_ranking",
+        "explicit_export",
     ),
     DOCUMENT_HISTORY: (
         "embedded_files",

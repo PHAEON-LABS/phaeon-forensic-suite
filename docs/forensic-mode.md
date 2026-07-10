@@ -23,9 +23,10 @@ The 2.10 foundation adds:
 
 - An explicit forensic mode policy model.
 - A deterministic forensic workspace metadata model.
-- Four evidence areas:
+- Five evidence areas:
   - `pdf_recoverability`
   - `image_forensics`
+  - `image_recoverability`
   - `document_history`
   - `unified_workspace`
 - Safe integration into document aggregation and result presentation.
@@ -49,6 +50,11 @@ The 2.10 foundation adds:
   summary, entropy, contrast, sharpness, edge density, channel
   imbalance, saturation, alpha presence, and safe compression metadata.
   These are review signals only, not proof of manipulation.
+- Image Recoverability Phase 1, which runs a bounded deterministic set
+  of classical enhancement pipelines and compares OCR metrics against
+  baseline OCR. Standard output shows pipeline IDs, counts, scores,
+  hashes, masked previews, and safe metrics only. Candidate OCR is not
+  confirmed recovery.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -70,6 +76,8 @@ PDF recoverability expansion:
 Image recoverability and image forensics:
 
 - deterministic classical statistics: implemented as Phase 1
+- deterministic enhancement and OCR comparison: implemented as Image
+  Recoverability Phase 1
 - histogram and channel analysis: basic privacy-safe summaries
 - alpha/compression indicators: safe review signals
 - ELA: planned
@@ -116,5 +124,8 @@ Unified Forensic Workspace:
   reason codes, and page numbers rather than raw content.
 - Image-forensics output must not include raw pixels or embedded source
   images in API, dashboard, CLI, or default report output.
+- Image-recoverability output must not include raw enhanced images,
+  raw pixels, private paths, or raw OCR candidate text in standard API,
+  dashboard, CLI, or default report output.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.

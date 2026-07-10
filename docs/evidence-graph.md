@@ -34,6 +34,8 @@ Edges link related evidence, for example:
 - PDF overlay/text-overlay signals to recoverability signals
 - page/document history signals to risk signals
 - page to image-forensics review signals
+- page to image-recoverability candidate signals
+- image-forensics context signals to image-recoverability candidates
 - recoverability signals to risk signals
 - cross-page findings to affected pages
 
@@ -45,9 +47,10 @@ PDF streams or operators, embedded file contents, raw JavaScript, raw
 metadata values, raw pixels, embedded source images, or private paths.
 
 Standard mode is privacy-safe by default. Forensic mode may include
-extra safe references such as fragment/overlay IDs where already
-available, but it still does not expose raw content unless a separate
-explicit export or debug option exists.
+extra safe references such as fragment/overlay IDs, image recoverability
+pipeline IDs, or candidate hashes where already available, but it still
+does not expose raw content unless a separate explicit export or debug
+option exists.
 
 ## Limits
 

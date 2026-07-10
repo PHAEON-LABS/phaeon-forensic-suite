@@ -31,6 +31,14 @@ from forensic_suite.core.image_forensics import (
     IMAGE_FORENSICS_REVIEW,
     sanitized_image_forensics,
 )
+from forensic_suite.core.image_recoverability import (
+    STATUS_MULTI_PIPELINE_SUPPORT,
+    STATUS_NO_IMPROVEMENT,
+    STATUS_POSSIBLE_RECOVERY,
+    STATUS_REVIEW_REQUIRED,
+    STATUS_WEAK_CANDIDATE,
+    sanitized_image_recoverability,
+)
 from forensic_suite.core.pdf_recoverability import (
     RECOVERY_CONFIRMED,
     document_recoverability_summary,
@@ -217,6 +225,54 @@ def _findings_from_result(
             )
         )
 
+    image_recoverability = sanitized_image_recoverability(
+        (
+            result.get("image_recoverability")
+            if isinstance(result, Mapping)
+            else None
+        )
+    )
+
+    if isinstance(image_recoverability, Mapping):
+        status = str(image_recoverability.get("status", ""))
+
+        if status in {
+            STATUS_WEAK_CANDIDATE,
+            STATUS_POSSIBLE_RECOVERY,
+            STATUS_MULTI_PIPELINE_SUPPORT,
+            STATUS_REVIEW_REQUIRED,
+        }:
+            findings.append(
+                Finding(
+                    code="image_recoverability_candidate",
+                    title="Image-Recoverability-Kandidat",
+                    message=(
+                        "Deterministische Bildverbesserungen haben "
+                        "OCR-Kandidaten erzeugt. Dies ist keine "
+                        "bestaetigte Wiederherstellung und erfordert "
+                        "Review."
+                    ),
+                    severity=FindingSeverity.INFO,
+                    evidence=EvidenceLevel.POSSIBLE,
+                    source="image_recoverability",
+                    metadata={
+                        "status": status,
+                        "candidate_count": int(
+                            image_recoverability.get(
+                                "candidate_count",
+                                0,
+                            )
+                        ),
+                        "best_score": float(
+                            image_recoverability.get(
+                                "best_score",
+                                0.0,
+                            )
+                        ),
+                    },
+                )
+            )
+
     return tuple(findings)
 
 
@@ -277,6 +333,15 @@ def page_result_from_job_record(
 
         if image_forensics is not None:
             metadata["image_forensics"] = image_forensics
+
+        image_recoverability = sanitized_image_recoverability(
+            raw_result.get("image_recoverability")
+        )
+
+        if image_recoverability is not None:
+            metadata["image_recoverability"] = (
+                image_recoverability
+            )
 
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page
@@ -357,6 +422,86 @@ def _group_by_source(
         )
 
     return dict(grouped)
+
+
+def _image_recoverability_document_summary(
+    pages: Sequence[PageAnalysisResult],
+) -> dict[str, Any] | None:
+    page_summaries = []
+
+    for page in pages:
+        recoverability = page.metadata.get("image_recoverability")
+
+        if not isinstance(recoverability, Mapping):
+            continue
+
+        page_summaries.append(
+            {
+                "page_number": page.page_number,
+                "status": str(recoverability.get("status", "")),
+                "candidate_count": int(
+                    recoverability.get("candidate_count", 0)
+                ),
+                "best_score": float(
+                    recoverability.get("best_score", 0.0)
+                ),
+                "best_pipeline_id": str(
+                    recoverability.get("best_pipeline_id", "")
+                ),
+            }
+        )
+
+    if not page_summaries:
+        return None
+
+    candidate_pages = [
+        page["page_number"]
+        for page in page_summaries
+        if page["status"]
+        in {
+            STATUS_WEAK_CANDIDATE,
+            STATUS_POSSIBLE_RECOVERY,
+            STATUS_MULTI_PIPELINE_SUPPORT,
+            STATUS_REVIEW_REQUIRED,
+        }
+    ]
+    status_rank = {
+        STATUS_MULTI_PIPELINE_SUPPORT: 4,
+        STATUS_POSSIBLE_RECOVERY: 3,
+        STATUS_WEAK_CANDIDATE: 2,
+        STATUS_REVIEW_REQUIRED: 1,
+    }
+    best_status = STATUS_NO_IMPROVEMENT
+
+    for page in page_summaries:
+        if status_rank.get(page["status"], 0) > status_rank.get(
+            best_status,
+            0,
+        ):
+            best_status = page["status"]
+
+    return {
+        "schema": "image_recoverability_document_summary_v1",
+        "status": best_status,
+        "page_count": len(page_summaries),
+        "candidate_page_count": len(candidate_pages),
+        "candidate_pages": candidate_pages,
+        "max_score": round(
+            max(
+                [page["best_score"] for page in page_summaries]
+                or [0.0]
+            ),
+            6,
+        ),
+        "pages": sorted(
+            page_summaries,
+            key=lambda page: page["page_number"],
+        ),
+        "notice": (
+            "Image recoverability candidates are OCR comparison "
+            "results for review, not confirmed recovery."
+        ),
+    }
 
 
 def _expected_pages(
@@ -455,6 +600,15 @@ def build_document_results(
         if structure_error:
             document_metadata["pdf_structure_error"] = (
                 structure_error
+            )
+
+        image_recoverability_summary = (
+            _image_recoverability_document_summary(pages)
+        )
+
+        if image_recoverability_summary is not None:
+            document_metadata["image_recoverability"] = (
+                image_recoverability_summary
             )
 
         structure_summary = None

@@ -75,6 +75,13 @@ IMAGE_FORENSICS_SIGNAL_FIELDS = (
     "jpeg_compression_metadata",
 )
 
+IMAGE_RECOVERABILITY_STATUSES = {
+    "weak_candidate",
+    "possible_recovery",
+    "multi_pipeline_support",
+    "review_required",
+}
+
 DOCUMENT_HISTORY_FIELDS = (
     "incremental_revision_count",
     "multiple_eof_marker_count",
@@ -343,6 +350,7 @@ def build_evidence_graph(
         _add_page_nodes(builder, page, page_node)
 
     _add_document_recoverability_nodes(builder, document)
+    _add_document_image_recoverability_nodes(builder, document)
     _add_document_history_nodes(builder, document, page_nodes)
     _add_risk_nodes(builder, document, page_nodes)
     _add_cross_page_nodes(builder, document, page_nodes)
@@ -531,6 +539,73 @@ def _add_page_nodes(
                 signal_id=node,
             )
 
+    image_recoverability = page.metadata.get("image_recoverability")
+
+    if isinstance(image_recoverability, Mapping):
+        status = str(image_recoverability.get("status", ""))
+
+        if status in IMAGE_RECOVERABILITY_STATUSES:
+            references = []
+            candidates = image_recoverability.get("candidates")
+
+            if isinstance(candidates, list):
+                for candidate in candidates[:MAX_SAFE_NODE_REFERENCES]:
+                    if not isinstance(candidate, Mapping):
+                        continue
+
+                    references.append(
+                        "pipeline:"
+                        f"{candidate.get('pipeline_id', '')}"
+                        ":hash:"
+                        f"{candidate.get('text_sha256', '')}"
+                    )
+
+            confidence = (
+                "medium"
+                if status
+                in {"possible_recovery", "multi_pipeline_support"}
+                else "low"
+            )
+            node = builder.add_node(
+                f"page:{page.page_number}:image_recoverability:{status}",
+                category="recoverability_signal",
+                source="image_recoverability",
+                reason_code=status,
+                confidence=confidence,
+                severity="review",
+                pages=[page.page_number],
+                count=_non_negative_int(
+                    image_recoverability.get("candidate_count")
+                ),
+                references=references,
+            )
+            builder.add_edge(
+                page_node,
+                node,
+                relation="has_signal",
+                reason_code="page_has_image_recoverability_signal",
+                confidence=confidence,
+            )
+
+            for signal_node in sorted(builder.nodes):
+                if signal_node.startswith(
+                    f"page:{page.page_number}:image_forensics:"
+                ):
+                    builder.add_edge(
+                        signal_node,
+                        node,
+                        relation="correlates_with",
+                        reason_code=(
+                            "image_forensics_context_for_recoverability"
+                        ),
+                        confidence="low",
+                    )
+
+            builder.add_page_group(
+                page.page_number,
+                recoverability_id=node,
+            )
+
     for finding in page.findings:
         category = (
             "ocr_signal"
@@ -600,6 +675,47 @@ def _add_document_recoverability_nodes(
         relation="has_signal",
         reason_code="document_has_recoverability_signal",
         confidence="medium",
+    )
+
+
+def _add_document_image_recoverability_nodes(
+    builder: _GraphBuilder,
+    document: DocumentAnalysisResult,
+) -> None:
+    recoverability = document.metadata.get("image_recoverability")
+
+    if not isinstance(recoverability, Mapping):
+        return
+
+    status = str(recoverability.get("status", ""))
+
+    if status not in IMAGE_RECOVERABILITY_STATUSES:
+        return
+
+    pages = recoverability.get("candidate_pages")
+    confidence = (
+        "medium"
+        if status in {"possible_recovery", "multi_pipeline_support"}
+        else "low"
+    )
+    node = builder.add_node(
+        f"document:image_recoverability:{status}",
+        category="recoverability_signal",
+        source="image_recoverability",
+        reason_code=status,
+        confidence=confidence,
+        severity="review",
+        pages=pages if isinstance(pages, list) else [],
+        count=_non_negative_int(
+            recoverability.get("candidate_page_count")
+        ),
+    )
+    builder.add_edge(
+        "document",
+        node,
+        relation="has_signal",
+        reason_code="document_has_image_recoverability_signal",
+        confidence=confidence,
     )
 
 
@@ -700,6 +816,7 @@ def _add_risk_nodes(
                 or ":history:" in evidence_id
                 or ":pdf_structure:" in evidence_id
                 or ":image_forensics:" in evidence_id
+                or ":image_recoverability:" in evidence_id
             ):
                 builder.add_edge(
                     evidence_id,

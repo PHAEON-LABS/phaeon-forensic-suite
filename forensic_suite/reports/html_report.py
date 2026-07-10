@@ -673,6 +673,59 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            image_recoverability = document.get(
+                "image_recoverability"
+            )
+
+            if image_recoverability:
+                html.append(
+                    "<h4>Image-Recoverability</h4>"
+                    "<p>"
+                    f"<span class='badge'>"
+                    f"{escape(str(image_recoverability.get('status')))}"
+                    "</span>"
+                    f"<span class='badge'>Kandidatenseiten: "
+                    f"{escape(str(image_recoverability.get('candidate_page_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Max-Score: "
+                    f"{escape(str(image_recoverability.get('max_score', 0)))}"
+                    "</span>"
+                    "</p>"
+                    "<p>OCR-Kandidaten aus Bildverbesserungen sind "
+                    "Review-Hinweise und keine bestaetigte "
+                    "Wiederherstellung.</p>"
+                )
+
+                pages = image_recoverability.get("pages", [])
+
+                if pages:
+                    html.append(
+                        "<table>"
+                        "<tr><th>Seite</th><th>Status</th>"
+                        "<th>Kandidaten</th><th>Score</th>"
+                        "<th>Beste Pipeline</th></tr>"
+                    )
+
+                    for page in pages:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(page.get('page_number')))}</td>"
+                            f"<td>{escape(str(page.get('status')))}</td>"
+                            f"<td>{escape(str(page.get('candidate_count')))}</td>"
+                            f"<td>{escape(str(page.get('best_score')))}</td>"
+                            f"<td>{escape(str(page.get('best_pipeline_id')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                notice = image_recoverability.get("notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
             findings = document.get(
                 "cross_page_findings",
                 [],
@@ -731,6 +784,21 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"{escape(str(image_forensics.get('entropy', 0)))}"
                     )
 
+                image_recoverability = page.get(
+                    "image_recoverability"
+                )
+                image_recoverability_text = ""
+
+                if image_recoverability:
+                    image_recoverability_text = (
+                        ", Image-Recoverability "
+                        f"{escape(str(image_recoverability.get('status')))} "
+                        "Kandidaten "
+                        f"{escape(str(image_recoverability.get('candidate_count', 0)))} "
+                        "Score "
+                        f"{escape(str(image_recoverability.get('best_score', 0)))}"
+                    )
+
                 html.append(
                     "<li>"
                     f"Seite {page['page_number']}: "
@@ -742,6 +810,7 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     f"Fehler {page['error_count']}"
                     f"{recoverability_text}"
                     f"{image_forensics_text}"
+                    f"{image_recoverability_text}"
                     "</li>"
                 )
 
@@ -774,6 +843,33 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                             f"{escape(str(sample.get('text_sha256')))}; "
                             "Grund "
                             f"{escape(str(sample.get('reason')))}"
+                            "</li>"
+                        )
+
+                    html.append("</ul>")
+
+                if (
+                    image_recoverability
+                    and image_recoverability.get("candidates")
+                ):
+                    html.append("<ul>")
+
+                    for candidate in image_recoverability.get(
+                        "candidates",
+                        [],
+                    ):
+                        html.append(
+                            "<li>"
+                            "Image-Recoverability-Kandidat: "
+                            f"{escape(str(candidate.get('pipeline_id')))}; "
+                            "Status "
+                            f"{escape(str(candidate.get('status')))}; "
+                            "Score "
+                            f"{escape(str(candidate.get('score')))}; "
+                            "Hash "
+                            f"{escape(str(candidate.get('text_sha256')))}; "
+                            "Preview "
+                            f"{escape(str(candidate.get('masked_preview')))}"
                             "</li>"
                         )
 

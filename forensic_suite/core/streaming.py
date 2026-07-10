@@ -16,6 +16,10 @@ from forensic_suite.core.analyzer import (
 from forensic_suite.engines.image_forensics import (
     analyze_image_forensics,
 )
+from forensic_suite.engines.image_recoverability import (
+    analyze_image_recoverability,
+    image_recoverability_not_attempted,
+)
 from forensic_suite.engines.exporter import (
     atomic_write_image,
 )
@@ -156,6 +160,21 @@ def process_item_streaming(
         image,
         source_path=item.path if item.kind == "image" else None,
     )
+    if settings.preset not in {"deep", "expert"}:
+        image_recoverability = image_recoverability_not_attempted(
+            image,
+            reason=(
+                "Image recoverability runs automatically in deep "
+                "and expert presets; this preset records a "
+                "not-attempted payload to keep runtime bounded."
+            ),
+        )
+    else:
+        image_recoverability = analyze_image_recoverability(
+            image,
+            governor=governor,
+            progress=progress,
+        )
     best = ocr[0] if ocr else None
 
     shape = [
@@ -175,5 +194,6 @@ def process_item_streaming(
         "best": best,
         "regions": regions,
         "image_forensics": image_forensics,
+        "image_recoverability": image_recoverability,
         "analysis_preset": settings.preset,
     }

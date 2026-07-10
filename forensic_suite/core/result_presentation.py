@@ -21,6 +21,10 @@ from forensic_suite.core.evidence_graph import (
 from forensic_suite.core.image_forensics import (
     sanitized_image_forensics,
 )
+from forensic_suite.core.image_recoverability import (
+    IMAGE_RECOVERABILITY_STATUSES,
+    sanitized_image_recoverability,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -170,6 +174,7 @@ PDF_RECOVERABILITY_STATUSES = {
 }
 
 MAX_RECOVERABILITY_TRACES = 10
+IMAGE_RECOVERABILITY_PAGE_STATUSES = IMAGE_RECOVERABILITY_STATUSES
 
 
 def _bounded_float(
@@ -830,6 +835,91 @@ def _image_forensics_presentation(
     return sanitized_image_forensics(value)
 
 
+def _image_recoverability_presentation(
+    value: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+
+    recoverability = sanitized_image_recoverability(value)
+
+    if recoverability is None:
+        return None
+
+    return {
+        "schema": recoverability["schema"],
+        "status": recoverability["status"],
+        "width": recoverability["width"],
+        "height": recoverability["height"],
+        "pipeline_count": recoverability["pipeline_count"],
+        "baseline_pipeline_ids": recoverability[
+            "baseline_pipeline_ids"
+        ],
+        "best_pipeline_id": recoverability["best_pipeline_id"],
+        "best_score": recoverability["best_score"],
+        "candidate_count": recoverability["candidate_count"],
+        "candidates": recoverability["candidates"],
+        "pipelines": recoverability["pipelines"],
+        "reason": recoverability["reason"],
+        "notice": recoverability["notice"],
+    }
+
+
+def _image_recoverability_document_presentation(
+    value: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+
+    pages = []
+    raw_pages = value.get("pages")
+
+    if isinstance(raw_pages, list):
+        for page in raw_pages[:MAX_PRESENTATION_PAGE_REFERENCES]:
+            if not isinstance(page, Mapping):
+                continue
+
+            pages.append(
+                {
+                    "page_number": _non_negative_int(
+                        page.get("page_number")
+                    ),
+                    "status": str(
+                        page.get("status", "no_improvement")
+                    ),
+                    "candidate_count": _non_negative_int(
+                        page.get("candidate_count")
+                    ),
+                    "best_score": _bounded_float(
+                        page.get("best_score")
+                    ),
+                    "best_pipeline_id": str(
+                        page.get("best_pipeline_id", "")
+                    ),
+                }
+            )
+
+    return {
+        "schema": "image_recoverability_document_summary_v1",
+        "status": str(value.get("status", "no_improvement")),
+        "page_count": _non_negative_int(value.get("page_count")),
+        "candidate_page_count": _non_negative_int(
+            value.get("candidate_page_count")
+        ),
+        "candidate_pages": _summary_pages(value, "candidate_pages"),
+        "max_score": _bounded_float(value.get("max_score")),
+        "pages": sorted(
+            [
+                page
+                for page in pages
+                if page["page_number"] >= 1
+            ],
+            key=lambda page: page["page_number"],
+        ),
+        "notice": str(value.get("notice", "")),
+    }
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -858,6 +948,9 @@ def _page_presentation(
         ),
         "image_forensics": _image_forensics_presentation(
             page.metadata.get("image_forensics")
+        ),
+        "image_recoverability": _image_recoverability_presentation(
+            page.metadata.get("image_recoverability")
         ),
     }
 
@@ -893,6 +986,11 @@ def document_presentation(
         "pdf_structure": pdf_summary,
         "pdf_recoverability": _pdf_recoverability_presentation(
             document.metadata.get("pdf_recoverability")
+        ),
+        "image_recoverability": (
+            _image_recoverability_document_presentation(
+                document.metadata.get("image_recoverability")
+            )
         ),
         "document_history": _pdf_document_history_presentation(
             document.metadata.get("document_history")
@@ -1102,6 +1200,21 @@ def format_document_presentation(
         if notice:
             lines.append(str(notice))
 
+    image_recoverability = presentation.get("image_recoverability")
+
+    if isinstance(image_recoverability, Mapping):
+        lines.append(
+            "Image-Recoverability: "
+            f"{image_recoverability.get('status')} "
+            f"auf Seiten "
+            f"{image_recoverability.get('candidate_pages', [])}, "
+            f"Max-Score {image_recoverability.get('max_score', 0)}"
+        )
+        notice = image_recoverability.get("notice")
+
+        if notice:
+            lines.append(str(notice))
+
     findings = presentation.get("cross_page_findings") or []
 
     if findings:
@@ -1156,6 +1269,18 @@ def format_document_presentation(
                 f"Signale {image_forensics.get('signal_count', 0)}"
             )
 
+        image_recoverability = page.get("image_recoverability")
+        image_recoverability_text = ""
+
+        if isinstance(image_recoverability, Mapping):
+            image_recoverability_text = (
+                ", Image-Recoverability "
+                f"{image_recoverability.get('status')} "
+                f"Kandidaten "
+                f"{image_recoverability.get('candidate_count', 0)}, "
+                f"Score {image_recoverability.get('best_score', 0)}"
+            )
+
         lines.append(
             "- Seite "
             f"{page.get('page_number')}: "
@@ -1166,7 +1291,8 @@ def format_document_presentation(
             f"Fehler {page.get('error_count')}"
             f"{risk_text}"
             f"{recoverability_text}"
-            f"{image_forensics_text})"
+            f"{image_forensics_text}"
+            f"{image_recoverability_text})"
         )
 
     return "\n".join(lines)

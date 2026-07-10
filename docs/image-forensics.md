@@ -1,8 +1,13 @@
 # Image Forensics Phase 1
 
 Image Forensics Phase 1 adds deterministic, classical image statistics
-for forensic review. It does not use AI, does not attempt recovery, and
-does not claim that a statistic proves manipulation.
+for forensic review. It does not use AI and does not claim that a
+statistic proves manipulation.
+
+Image Recoverability Phase 1 is documented separately in
+`docs/image-recoverability.md`. It runs bounded enhancement pipelines
+and objective OCR comparison, but enhanced OCR remains a candidate for
+review rather than confirmed recovery.
 
 ## Signals
 
@@ -40,8 +45,7 @@ explicit export/debug option is added.
 
 ## Current Limits
 
-Phase 1 is a foundation for later image recoverability work. It does
-not perform ELA, clone detection, camera model attribution, resampling
-classification, or manipulation verdicts. Risk handling remains
-conservative: image statistics can create review signals, but they do
-not mark a document unsafe by themselves.
+Phase 1 image forensics does not perform ELA, clone detection, camera
+model attribution, resampling classification, or manipulation verdicts.
+Risk handling remains conservative: image statistics can create review
+signals, but they do not mark a document unsafe by themselves.

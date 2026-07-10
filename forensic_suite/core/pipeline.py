@@ -37,6 +37,10 @@ from forensic_suite.engines.exporter import export_filters
 from forensic_suite.engines.image_forensics import (
     analyze_image_forensics,
 )
+from forensic_suite.engines.image_recoverability import (
+    analyze_image_recoverability,
+    image_recoverability_not_attempted,
+)
 from forensic_suite.engines.loader import load_item, scan_inputs
 from forensic_suite.engines.pdf_structure import analyze_pdf_structure
 from forensic_suite.utils.files import ensure_dir, reset_dir
@@ -143,6 +147,11 @@ def make_serializable(analysis, paths):
     if "image_forensics" in analysis:
         result["image_forensics"] = analysis["image_forensics"]
 
+    if "image_recoverability" in analysis:
+        result["image_recoverability"] = analysis[
+            "image_recoverability"
+        ]
+
     return result
 
 
@@ -177,6 +186,23 @@ def process_item(
         image,
         source_path=item.path if item.kind == "image" else None,
     )
+    if settings.preset not in {"deep", "expert"}:
+        analysis["image_recoverability"] = (
+            image_recoverability_not_attempted(
+                image,
+                reason=(
+                    "Image recoverability runs automatically in deep "
+                    "and expert presets; this preset records a "
+                    "not-attempted payload to keep runtime bounded."
+                ),
+            )
+        )
+    else:
+        analysis["image_recoverability"] = analyze_image_recoverability(
+            image,
+            governor=governor,
+            progress=progress,
+        )
 
     paths = export_filters(
         item.name,

@@ -738,6 +738,55 @@ function renderDocumentHistory(history) {
     return html;
 }
 
+function renderImageRecoverability(recoverability) {
+    if (!recoverability) {
+        return "";
+    }
+
+    let html = "<h4>Image-Recoverability</h4>"
+        + "<p><b>"
+        + escapeHtml(recoverability.status)
+        + "</b> | Kandidatenseiten "
+        + escapeHtml(recoverability.candidate_page_count || 0)
+        + " | Max-Score "
+        + escapeHtml(recoverability.max_score || 0)
+        + "</p>";
+
+    if (Array.isArray(recoverability.candidate_pages)
+            && recoverability.candidate_pages.length) {
+        html += "<p>Seiten: "
+            + escapeHtml(pageList(recoverability.candidate_pages))
+            + "</p>";
+    }
+
+    if (Array.isArray(recoverability.pages)
+            && recoverability.pages.length) {
+        html += "<table><tr><th>Seite</th><th>Status</th>"
+            + "<th>Kandidaten</th><th>Score</th>"
+            + "<th>Beste Pipeline</th></tr>";
+
+        for (const page of recoverability.pages) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(page.page_number) + "</td>"
+                + "<td>" + escapeHtml(page.status) + "</td>"
+                + "<td>" + escapeHtml(page.candidate_count) + "</td>"
+                + "<td>" + escapeHtml(page.best_score) + "</td>"
+                + "<td>" + escapeHtml(page.best_pipeline_id) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (recoverability.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(recoverability.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderEvidenceGraph(graph) {
     if (!graph) {
         return "";
@@ -883,6 +932,7 @@ function renderPages(pages) {
         + "<tr><th>Seite</th><th>Urteil</th>"
         + "<th>Status</th><th>PDF-Risiko</th>"
         + "<th>Recoverability</th><th>Image-Forensics</th>"
+        + "<th>Image-Recoverability</th>"
         + "<th>Befunde</th>"
         + "<th>Warnungen</th><th>Fehler</th></tr>";
 
@@ -907,6 +957,14 @@ function renderPages(pages) {
                 + " Entropy "
                 + String(imageForensics.entropy || 0)
             : "keine";
+        const imageRecovery = page.image_recoverability;
+        const imageRecoveryText = imageRecovery
+            ? String(imageRecovery.status || "unsupported")
+                + " Kandidaten "
+                + String(imageRecovery.candidate_count || 0)
+                + " Score "
+                + String(imageRecovery.best_score || 0)
+            : "keine";
 
         html += "<tr>"
             + "<td>" + escapeHtml(page.page_number) + "</td>"
@@ -915,6 +973,7 @@ function renderPages(pages) {
             + "<td>" + escapeHtml(riskText) + "</td>"
             + "<td>" + escapeHtml(recoveryText) + "</td>"
             + "<td>" + escapeHtml(imageForensicsText) + "</td>"
+            + "<td>" + escapeHtml(imageRecoveryText) + "</td>"
             + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
             + "<td>" + escapeHtml(page.warning_count) + "</td>"
             + "<td>" + escapeHtml(page.error_count) + "</td>"
@@ -967,6 +1026,9 @@ async function refreshDocumentResults() {
                 )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability
+                )
+                + renderImageRecoverability(
+                    documentResult.image_recoverability
                 )
                 + "<p class='small'>"
                 + escapeHtml(documentResult.pdf_candidate_notice || "")

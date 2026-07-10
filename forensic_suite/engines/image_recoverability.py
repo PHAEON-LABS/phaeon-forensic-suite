@@ -1,0 +1,713 @@
+from __future__ import annotations
+
+import time
+from collections import Counter
+from dataclasses import dataclass
+from typing import Any, Callable
+
+import cv2
+import numpy as np
+import pytesseract
+
+from forensic_suite.core.image_recoverability import (
+    STATUS_MULTI_PIPELINE_SUPPORT,
+    STATUS_NO_IMPROVEMENT,
+    STATUS_POSSIBLE_RECOVERY,
+    STATUS_REVIEW_REQUIRED,
+    STATUS_UNSUPPORTED,
+    STATUS_WEAK_CANDIDATE,
+    image_recoverability_payload,
+    masked_preview,
+    normalize_ocr_text,
+    ocr_tokens,
+    text_sha256,
+)
+from forensic_suite.core.runtime_tuning import (
+    configure_opencv as _configure_opencv,
+)
+from forensic_suite.engines.filter_registry import (
+    adaptive_threshold,
+    adaptive_threshold_inv,
+    background_normalized,
+    blackhat,
+    clahe,
+    color_space_channel,
+    contrast_stretch,
+    equalize,
+    gamma_correct,
+    gray,
+    highpass,
+    morphology,
+    otsu,
+    tophat,
+    unsharp,
+)
+from forensic_suite.engines.image_forensics import (
+    analyze_image_forensics,
+)
+from forensic_suite.engines.ocr import (
+    resize_for_ocr,
+)
+
+
+_configure_opencv(cv2)
+del _configure_opencv
+
+MAX_RECOVERABILITY_DIMENSION = 1400
+MAX_RECOVERABILITY_OCR_WIDTH = 1000
+DEFAULT_OCR_TIMEOUT_SECONDS = 2
+HIGH_CONFIDENCE_THRESHOLD = 70.0
+
+
+@dataclass(frozen=True)
+class RecoverabilityPipeline:
+    pipeline_id: str
+    steps: tuple[str, ...]
+    function: Callable[[np.ndarray], np.ndarray]
+
+
+def _original_luminance(image: np.ndarray) -> np.ndarray:
+    return gray(image)
+
+
+def _original_color_luminance(image: np.ndarray) -> np.ndarray:
+    return gray(image)
+
+
+def _channel(image: np.ndarray, index: int) -> np.ndarray:
+    if image.ndim == 2:
+        return image.copy()
+
+    return cv2.split(image[:, :, :3])[index]
+
+
+def _otsu_inv(image: np.ndarray) -> np.ndarray:
+    return cv2.bitwise_not(otsu(image))
+
+
+def _opening(image: np.ndarray) -> np.ndarray:
+    return morphology(image, cv2.MORPH_OPEN, 3)
+
+
+def _closing(image: np.ndarray) -> np.ndarray:
+    return morphology(image, cv2.MORPH_CLOSE, 3)
+
+
+PIPELINES: tuple[RecoverabilityPipeline, ...] = (
+    RecoverabilityPipeline(
+        "ir_00_original_gray",
+        ("grayscale",),
+        _original_luminance,
+    ),
+    RecoverabilityPipeline(
+        "ir_01_original_luminance",
+        ("color_to_luminance",),
+        _original_color_luminance,
+    ),
+    RecoverabilityPipeline(
+        "ir_02_contrast_stretch",
+        ("grayscale", "contrast_stretch_p01_p99"),
+        contrast_stretch,
+    ),
+    RecoverabilityPipeline(
+        "ir_03_hist_equalization",
+        ("grayscale", "histogram_equalization"),
+        equalize,
+    ),
+    RecoverabilityPipeline(
+        "ir_04_clahe",
+        ("grayscale", "clahe_clip_2_5_grid_8"),
+        lambda image: clahe(image, 2.5, 8),
+    ),
+    RecoverabilityPipeline(
+        "ir_05_local_contrast",
+        ("grayscale", "background_normalized"),
+        background_normalized,
+    ),
+    RecoverabilityPipeline(
+        "ir_06_gamma_050",
+        ("grayscale", "gamma_0_50"),
+        lambda image: gamma_correct(image, 0.5),
+    ),
+    RecoverabilityPipeline(
+        "ir_07_gamma_075",
+        ("grayscale", "gamma_0_75"),
+        lambda image: gamma_correct(image, 0.75),
+    ),
+    RecoverabilityPipeline(
+        "ir_08_gamma_150",
+        ("grayscale", "gamma_1_50"),
+        lambda image: gamma_correct(image, 1.5),
+    ),
+    RecoverabilityPipeline(
+        "ir_09_gamma_200",
+        ("grayscale", "gamma_2_00"),
+        lambda image: gamma_correct(image, 2.0),
+    ),
+    RecoverabilityPipeline(
+        "ir_10_red_channel",
+        ("red_channel",),
+        lambda image: _channel(image, 2),
+    ),
+    RecoverabilityPipeline(
+        "ir_11_green_channel",
+        ("green_channel",),
+        lambda image: _channel(image, 1),
+    ),
+    RecoverabilityPipeline(
+        "ir_12_blue_channel",
+        ("blue_channel",),
+        lambda image: _channel(image, 0),
+    ),
+    RecoverabilityPipeline(
+        "ir_13_hsv_value",
+        ("hsv_value_channel",),
+        lambda image: color_space_channel(
+            image,
+            cv2.COLOR_BGR2HSV,
+            2,
+        ),
+    ),
+    RecoverabilityPipeline(
+        "ir_14_lab_luminance",
+        ("lab_luminance_channel",),
+        lambda image: color_space_channel(
+            image,
+            cv2.COLOR_BGR2LAB,
+            0,
+        ),
+    ),
+    RecoverabilityPipeline(
+        "ir_15_ycrcb_luma",
+        ("ycrcb_luma_channel",),
+        lambda image: color_space_channel(
+            image,
+            cv2.COLOR_BGR2YCrCb,
+            0,
+        ),
+    ),
+    RecoverabilityPipeline(
+        "ir_16_ycrcb_cr",
+        ("ycrcb_cr_channel",),
+        lambda image: color_space_channel(
+            image,
+            cv2.COLOR_BGR2YCrCb,
+            1,
+        ),
+    ),
+    RecoverabilityPipeline(
+        "ir_17_ycrcb_cb",
+        ("ycrcb_cb_channel",),
+        lambda image: color_space_channel(
+            image,
+            cv2.COLOR_BGR2YCrCb,
+            2,
+        ),
+    ),
+    RecoverabilityPipeline(
+        "ir_18_tophat",
+        ("grayscale", "morphological_tophat_25x25"),
+        tophat,
+    ),
+    RecoverabilityPipeline(
+        "ir_19_bottomhat",
+        ("grayscale", "morphological_bottomhat_25x25"),
+        blackhat,
+    ),
+    RecoverabilityPipeline(
+        "ir_20_opening",
+        ("grayscale", "morphological_opening_3x3"),
+        _opening,
+    ),
+    RecoverabilityPipeline(
+        "ir_21_closing",
+        ("grayscale", "morphological_closing_3x3"),
+        _closing,
+    ),
+    RecoverabilityPipeline(
+        "ir_22_otsu",
+        ("grayscale", "otsu_threshold"),
+        otsu,
+    ),
+    RecoverabilityPipeline(
+        "ir_23_otsu_inverted",
+        ("grayscale", "otsu_threshold", "invert"),
+        _otsu_inv,
+    ),
+    RecoverabilityPipeline(
+        "ir_24_adaptive_threshold",
+        ("grayscale", "adaptive_threshold_gaussian"),
+        adaptive_threshold,
+    ),
+    RecoverabilityPipeline(
+        "ir_25_adaptive_threshold_inverted",
+        ("grayscale", "adaptive_threshold_mean_inverted"),
+        adaptive_threshold_inv,
+    ),
+    RecoverabilityPipeline(
+        "ir_26_highpass",
+        ("grayscale", "mild_highpass"),
+        highpass,
+    ),
+    RecoverabilityPipeline(
+        "ir_27_unsharp",
+        ("grayscale", "unsharp_mask"),
+        unsharp,
+    ),
+)
+
+BASELINE_PIPELINE_IDS = [
+    "ir_00_original_gray",
+    "ir_01_original_luminance",
+]
+
+
+def pipeline_ids() -> list[str]:
+    return [
+        pipeline.pipeline_id
+        for pipeline in PIPELINES
+    ]
+
+
+def _resize_for_recoverability(image: np.ndarray) -> np.ndarray:
+    height, width = image.shape[:2]
+    largest = max(height, width)
+
+    if largest <= MAX_RECOVERABILITY_DIMENSION:
+        return image
+
+    scale = MAX_RECOVERABILITY_DIMENSION / largest
+    return cv2.resize(
+        image,
+        (
+            max(1, round(width * scale)),
+            max(1, round(height * scale)),
+        ),
+        interpolation=cv2.INTER_AREA,
+    )
+
+
+def _ocr_metrics(
+    image: np.ndarray,
+    *,
+    max_width: int,
+    timeout: int,
+) -> dict[str, Any]:
+    prepared = resize_for_ocr(
+        image,
+        max_width=max_width,
+    )
+
+    if prepared.ndim == 3:
+        prepared = cv2.cvtColor(
+            prepared,
+            cv2.COLOR_BGR2RGB,
+        )
+
+    data = pytesseract.image_to_data(
+        prepared,
+        lang="eng",
+        config="--psm 6",
+        output_type=pytesseract.Output.DICT,
+        timeout=timeout,
+    )
+
+    words = []
+    confidences = []
+
+    for text, confidence in zip(
+        data.get("text", []),
+        data.get("conf", []),
+    ):
+        text = str(text or "").strip()
+
+        if not text:
+            continue
+
+        try:
+            numeric_confidence = float(confidence)
+        except (TypeError, ValueError, OverflowError):
+            numeric_confidence = -1.0
+
+        words.append(text)
+
+        if numeric_confidence >= 0:
+            confidences.append(numeric_confidence)
+
+    text = " ".join(words).strip()
+    tokens = ocr_tokens(text)
+    mean_confidence = (
+        round(float(np.mean(confidences)), 6)
+        if confidences
+        else 0.0
+    )
+    high_confidence_token_count = sum(
+        1
+        for confidence in confidences
+        if confidence >= HIGH_CONFIDENCE_THRESHOLD
+    )
+
+    return {
+        "text": text,
+        "text_length": len(text),
+        "word_count": len(tokens),
+        "mean_confidence": mean_confidence,
+        "high_confidence_token_count": high_confidence_token_count,
+        "text_sha256": text_sha256(text),
+        "masked_preview": masked_preview(text),
+        "normalized_text": normalize_ocr_text(text),
+        "tokens": tokens,
+    }
+
+
+def _image_summary(image: np.ndarray) -> dict[str, float]:
+    summary = analyze_image_forensics(image)
+    contrast = summary.get("contrast", {})
+    return {
+        "entropy": float(summary.get("entropy", 0.0)),
+        "contrast_std": float(contrast.get("std", 0.0)),
+        "contrast_range": float(contrast.get("range", 0.0)),
+        "edge_density": float(summary.get("edge_density", 0.0)),
+        "sharpness": float(summary.get("sharpness", 0.0)),
+    }
+
+
+def _plausibility_penalty(text: str, word_count: int) -> tuple[float, list[str]]:
+    if not text:
+        return 0.0, []
+
+    reasons = []
+    penalty = 0.0
+    alnum_count = sum(character.isalnum() for character in text)
+    ratio = alnum_count / max(1, len(text))
+
+    if ratio < 0.45:
+        penalty += 2.0
+        reasons.append("low_alphanumeric_ratio")
+
+    if word_count == 1 and len(text) > 30:
+        penalty += 1.0
+        reasons.append("single_long_token")
+
+    if len(set(text.casefold())) <= 3 and len(text) >= 12:
+        penalty += 2.0
+        reasons.append("low_character_variety")
+
+    return penalty, reasons
+
+
+def _rank_results(
+    results: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], float]:
+    successful = [
+        result
+        for result in results
+        if result.get("status") == "success"
+    ]
+
+    if not successful:
+        return STATUS_UNSUPPORTED, [], results, 0.0
+
+    baseline = [
+        result
+        for result in successful
+        if result["pipeline_id"] in BASELINE_PIPELINE_IDS
+    ]
+    baseline_mean_confidence = max(
+        [result["mean_confidence"] for result in baseline] or [0.0]
+    )
+    baseline_high_confidence = max(
+        [result["high_confidence_token_count"] for result in baseline] or [0]
+    )
+    baseline_word_count = max(
+        [result["word_count"] for result in baseline] or [0]
+    )
+
+    text_counts = Counter(
+        result["normalized_text"]
+        for result in successful
+        if result.get("normalized_text")
+    )
+
+    candidates = []
+
+    for result in successful:
+        confidence_improvement = (
+            result["mean_confidence"] - baseline_mean_confidence
+        )
+        high_improvement = max(
+            0,
+            result["high_confidence_token_count"]
+            - baseline_high_confidence,
+        )
+        word_improvement = max(
+            0,
+            result["word_count"] - baseline_word_count,
+        )
+        consistent_count = text_counts.get(
+            result.get("normalized_text", ""),
+            0,
+        )
+        penalty, penalty_reasons = _plausibility_penalty(
+            result.get("text", ""),
+            result["word_count"],
+        )
+
+        score = (
+            word_improvement * 1.2
+            + high_improvement * 1.5
+            + max(0.0, confidence_improvement) / 10.0
+            + max(0, consistent_count - 1) * 2.0
+            + min(result["text_length"], 200) / 200.0
+            - penalty
+        )
+        score = round(max(0.0, score), 6)
+        reason_codes = []
+
+        if word_improvement > 0:
+            reason_codes.append("word_count_improved")
+        if high_improvement > 0:
+            reason_codes.append("high_confidence_tokens_improved")
+        if confidence_improvement > 0:
+            reason_codes.append("mean_confidence_improved")
+        if consistent_count >= 2:
+            reason_codes.append("multi_pipeline_text_consistency")
+        reason_codes.extend(penalty_reasons)
+
+        if result["pipeline_id"] not in BASELINE_PIPELINE_IDS and score > 0:
+            if consistent_count >= 2 and score >= 6.0:
+                status = STATUS_MULTI_PIPELINE_SUPPORT
+            elif score >= 4.0 and (
+                high_improvement > 0 or confidence_improvement >= 8.0
+            ):
+                status = STATUS_POSSIBLE_RECOVERY
+            elif score >= 2.0:
+                status = STATUS_WEAK_CANDIDATE
+            else:
+                status = STATUS_REVIEW_REQUIRED
+
+            candidates.append(
+                {
+                    "pipeline_id": result["pipeline_id"],
+                    "status": status,
+                    "score": score,
+                    "text_sha256": result["text_sha256"],
+                    "masked_preview": result["masked_preview"],
+                    "text_length": result["text_length"],
+                    "word_count": result["word_count"],
+                    "mean_confidence": result["mean_confidence"],
+                    "high_confidence_token_count": (
+                        result["high_confidence_token_count"]
+                    ),
+                    "confidence_improvement": confidence_improvement,
+                    "high_confidence_token_improvement": high_improvement,
+                    "consistent_pipeline_count": consistent_count,
+                    "reason_codes": reason_codes,
+                }
+            )
+
+        result["score"] = score
+        result["confidence_improvement"] = confidence_improvement
+        result["high_confidence_token_improvement"] = high_improvement
+        result["consistent_pipeline_count"] = consistent_count
+
+    candidates.sort(
+        key=lambda candidate: (
+            -candidate["score"],
+            candidate["pipeline_id"],
+        )
+    )
+
+    best_score = candidates[0]["score"] if candidates else 0.0
+
+    if not candidates:
+        status = STATUS_NO_IMPROVEMENT
+    elif any(
+        candidate["status"] == STATUS_MULTI_PIPELINE_SUPPORT
+        for candidate in candidates
+    ):
+        status = STATUS_MULTI_PIPELINE_SUPPORT
+    elif any(
+        candidate["status"] == STATUS_POSSIBLE_RECOVERY
+        for candidate in candidates
+    ):
+        status = STATUS_POSSIBLE_RECOVERY
+    elif any(
+        candidate["status"] == STATUS_WEAK_CANDIDATE
+        for candidate in candidates
+    ):
+        status = STATUS_WEAK_CANDIDATE
+    else:
+        status = STATUS_REVIEW_REQUIRED
+
+    return status, candidates, results, best_score
+
+
+def analyze_image_recoverability(
+    image: np.ndarray,
+    *,
+    governor: Any | None = None,
+    progress: Callable[[str], None] | None = None,
+    ocr_runner: Callable[..., dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    if not isinstance(image, np.ndarray) or image.size == 0:
+        raise ValueError("image must be a non-empty numpy array")
+
+    source = _resize_for_recoverability(image)
+    height, width = source.shape[:2]
+    runner = ocr_runner or _ocr_metrics
+    max_width = (
+        min(
+            governor.settings.ocr_max_width,
+            MAX_RECOVERABILITY_OCR_WIDTH,
+        )
+        if governor is not None
+        else MAX_RECOVERABILITY_OCR_WIDTH
+    )
+    timeout = (
+        min(
+            governor.settings.ocr_timeout_seconds,
+            DEFAULT_OCR_TIMEOUT_SECONDS,
+        )
+        if governor is not None
+        else DEFAULT_OCR_TIMEOUT_SECONDS
+    )
+
+    results: list[dict[str, Any]] = []
+
+    for pipeline in PIPELINES:
+        if governor is not None:
+            governor.wait_until_safe(progress=progress)
+
+        started = time.perf_counter()
+
+        try:
+            enhanced = pipeline.function(source)
+            enhanced = np.ascontiguousarray(enhanced)
+            metrics = runner(
+                enhanced,
+                max_width=max_width,
+                timeout=timeout,
+            )
+            image_summary = _image_summary(enhanced)
+            runtime_ms = round(
+                (time.perf_counter() - started) * 1000.0,
+                6,
+            )
+            output_height, output_width = enhanced.shape[:2]
+            results.append(
+                {
+                    "pipeline_id": pipeline.pipeline_id,
+                    "steps": list(pipeline.steps),
+                    "status": "success",
+                    "runtime_ms": runtime_ms,
+                    "width": int(output_width),
+                    "height": int(output_height),
+                    "text_length": int(metrics.get("text_length", 0)),
+                    "word_count": int(metrics.get("word_count", 0)),
+                    "mean_confidence": float(
+                        metrics.get("mean_confidence", 0.0)
+                    ),
+                    "high_confidence_token_count": int(
+                        metrics.get("high_confidence_token_count", 0)
+                    ),
+                    "text_sha256": str(metrics.get("text_sha256", "")),
+                    "masked_preview": str(
+                        metrics.get("masked_preview", "")
+                    ),
+                    "normalized_text": str(
+                        metrics.get("normalized_text", "")
+                    ),
+                    "text": str(metrics.get("text", "")),
+                    "image_summary": image_summary,
+                    "error_type": "",
+                    "score": 0.0,
+                }
+            )
+        except Exception as exc:
+            runtime_ms = round(
+                (time.perf_counter() - started) * 1000.0,
+                6,
+            )
+            results.append(
+                {
+                    "pipeline_id": pipeline.pipeline_id,
+                    "steps": list(pipeline.steps),
+                    "status": "error",
+                    "runtime_ms": runtime_ms,
+                    "width": 0,
+                    "height": 0,
+                    "text_length": 0,
+                    "word_count": 0,
+                    "mean_confidence": 0.0,
+                    "high_confidence_token_count": 0,
+                    "text_sha256": "",
+                    "masked_preview": "",
+                    "normalized_text": "",
+                    "text": "",
+                    "image_summary": {},
+                    "error_type": type(exc).__name__,
+                    "score": 0.0,
+                }
+            )
+
+    status, candidates, ranked_results, best_score = _rank_results(results)
+    best_pipeline_id = candidates[0]["pipeline_id"] if candidates else ""
+
+    if status == STATUS_NO_IMPROVEMENT:
+        reason = "No enhancement pipeline improved objective OCR metrics."
+    elif status == STATUS_UNSUPPORTED:
+        reason = "Image recoverability OCR comparison was not available."
+    else:
+        reason = (
+            "One or more enhancement pipelines produced OCR candidates "
+            "requiring review; this is not confirmed recovery."
+        )
+
+    public_results = []
+
+    for result in ranked_results:
+        safe_result = {
+            key: value
+            for key, value in result.items()
+            if key not in {"text", "normalized_text"}
+        }
+        public_results.append(safe_result)
+
+    return image_recoverability_payload(
+        status=status,
+        width=int(width),
+        height=int(height),
+        pipeline_count=len(PIPELINES),
+        baseline_pipeline_ids=BASELINE_PIPELINE_IDS,
+        best_pipeline_id=best_pipeline_id,
+        best_score=best_score,
+        candidates=candidates,
+        pipelines=public_results,
+        reason=reason,
+    )
+
+
+def image_recoverability_not_attempted(
+    image: np.ndarray,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    if not isinstance(image, np.ndarray) or image.size == 0:
+        width = 0
+        height = 0
+    else:
+        height, width = image.shape[:2]
+
+    return image_recoverability_payload(
+        status=STATUS_UNSUPPORTED,
+        width=int(width),
+        height=int(height),
+        pipeline_count=len(PIPELINES),
+        baseline_pipeline_ids=BASELINE_PIPELINE_IDS,
+        best_pipeline_id="",
+        best_score=0.0,
+        candidates=[],
+        pipelines=[],
+        reason=reason,
+    )

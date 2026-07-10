@@ -442,6 +442,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "error_pages",
                 "pdf_structure",
                 "pdf_recoverability",
+                "image_recoverability",
                 "document_history",
                 "pdf_structure_risk",
                 "forensic_workspace",
@@ -459,6 +460,9 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIsNone(
             presentation["evidence_graph"]
+        )
+        self.assertIsNone(
+            presentation["image_recoverability"]
         )
 
     def test_forensic_workspace_presentation_is_privacy_safe(self):
@@ -747,6 +751,7 @@ class ResultPresentationTests(unittest.TestCase):
                     "pages": [],
                 },
                 "image_forensics": None,
+                "image_recoverability": None,
             },
         )
 
@@ -821,6 +826,7 @@ class ResultPresentationTests(unittest.TestCase):
                     "pages": [],
                 },
                 "image_forensics": None,
+                "image_recoverability": None,
             },
         )
 
