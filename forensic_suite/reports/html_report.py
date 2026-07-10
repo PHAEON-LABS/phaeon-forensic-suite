@@ -989,6 +989,7 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         "<tr><td>JPEG</td>"
                         f"<td>{escape(str(jpeg.get('state')))}</td>"
                         f"<td>grid {escape(str(jpeg.get('block_grid_score', 0)))}; "
+                        f"recompression {escape(str(jpeg.get('recompression_score', 0)))}; "
                         f"double {escape(str(jpeg.get('possible_double_compression_signal', False)))}</td>"
                         f"<td>{escape(str(jpeg.get('reason_code', '')))}</td></tr>"
                         "<tr><td>Noise</td>"
@@ -1015,6 +1016,13 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         "</table>"
                     )
                     regions = image_manipulation.get("regions", [])
+
+                    candidates = copy_move.get("candidates", [])
+                    if candidates:
+                        html.append("<table><tr><th>Candidate</th><th>Source bbox</th><th>Target bbox</th><th>Similarity</th><th>Displacement</th></tr>")
+                        for candidate in candidates:
+                            html.append("<tr>" f"<td>{escape(str(candidate.get('candidate_id')))}</td>" f"<td>{escape(str(candidate.get('source_bbox')))}</td>" f"<td>{escape(str(candidate.get('target_bbox')))}</td>" f"<td>{escape(str(candidate.get('similarity_score')))}</td>" f"<td>{escape(str(candidate.get('displacement')))}</td></tr>")
+                        html.append("</table>")
 
                     if regions:
                         html.append(

@@ -979,6 +979,9 @@ def _image_manipulation_document_presentation(
                     "sharpness_inconsistency_score": _bounded_float(
                         page.get("sharpness_inconsistency_score")
                     ),
+                    "resampling_score": _bounded_float(page.get("resampling_score")),
+                    "jpeg_recompression_score": _bounded_float(page.get("jpeg_recompression_score")),
+                    "copy_move_candidate_count": _non_negative_int(page.get("copy_move_candidate_count")),
                 }
             )
 

@@ -633,6 +633,9 @@ def _image_manipulation_document_summary(
                         else {}
                     ).get("inconsistency_score", 0.0)
                 ),
+                "resampling_score": float((manipulation.get("resampling", {}) if isinstance(manipulation.get("resampling"), Mapping) else {}).get("score", 0.0)),
+                "jpeg_recompression_score": float((manipulation.get("jpeg", {}) if isinstance(manipulation.get("jpeg"), Mapping) else {}).get("recompression_score", 0.0)),
+                "copy_move_candidate_count": int((manipulation.get("copy_move", {}) if isinstance(manipulation.get("copy_move"), Mapping) else {}).get("candidate_count", 0)),
             }
         )
 

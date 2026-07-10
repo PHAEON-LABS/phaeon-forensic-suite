@@ -74,6 +74,19 @@ def _alpha_boundary_image() -> np.ndarray:
     return image
 
 
+def _copy_move_image() -> np.ndarray:
+    rng = np.random.default_rng(20260710)
+    image = rng.integers(0, 256, size=(192, 192, 3), dtype=np.uint8)
+    image[128:160, 128:160] = image[32:64, 32:64]
+    return image
+
+
+def _resampled_image() -> np.ndarray:
+    base = np.indices((80, 80)).sum(axis=0) % 2 * 255
+    resized = cv2.resize(base.astype(np.uint8), (192, 192), interpolation=cv2.INTER_CUBIC)
+    return cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR)
+
+
 def _record_with_manipulation(payload: dict) -> dict:
     return {
         "ordinal": 1,
@@ -113,6 +126,31 @@ def _record_with_manipulation(payload: dict) -> dict:
 
 
 class ImageManipulationTests(unittest.TestCase):
+    def test_copy_move_candidate_is_stable_separated_and_bounded(self):
+        first = analyze_image_manipulation(_copy_move_image())
+        second = analyze_image_manipulation(_copy_move_image())
+        candidates = first["copy_move"]["candidates"]
+        self.assertEqual(candidates, second["copy_move"]["candidates"])
+        self.assertGreaterEqual(len(candidates), 1)
+        self.assertLessEqual(len(candidates), 8)
+        for candidate in candidates:
+            self.assertTrue(candidate["candidate_id"].startswith("cmc_"))
+            dx, dy = candidate["displacement"]
+            self.assertGreaterEqual(dx * dx + dy * dy, 32 * 32)
+
+    def test_resampling_is_explicit_and_bounded(self):
+        result = analyze_image_manipulation(_resampled_image())["resampling"]
+        self.assertTrue(result["supported"])
+        self.assertIn(result["state"], {STATUS_WEAK_REVIEW_SIGNAL, STATUS_REVIEW_REQUIRED})
+        self.assertLessEqual(result["horizontal_score"], 1.0)
+        unsupported = analyze_image_manipulation(_clean_image())["resampling"]
+        self.assertEqual(unsupported["state"], STATUS_UNSUPPORTED)
+
+    def test_nearby_repetitions_are_not_copy_move_candidates(self):
+        image = np.tile(np.arange(192, dtype=np.uint8), (192, 1))
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+        result = analyze_image_manipulation(image)["copy_move"]
+        self.assertNotEqual(result["state"], STATUS_REVIEW_REQUIRED)
     def test_output_is_deterministic_and_bounded(self):
         with tempfile.TemporaryDirectory(
             prefix="forensic-image-manipulation-"

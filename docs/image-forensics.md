@@ -52,8 +52,9 @@ explicit export/debug option is added.
 
 Phase 1 image forensics remains the general image-statistics layer.
 Manipulation-specific ELA, JPEG-grid, local noise, local sharpness,
-alpha-boundary, resampling, and copy-move extension states live in
-Image Manipulation Detection Phase 1. Neither layer performs camera
+alpha-boundary, bounded resampling, JPEG recompression, and copy-move
+candidate states live in Image Manipulation Detection Phase 2. Candidate
+details are safe numeric summaries and bbox pairs only. Neither layer performs camera
 model attribution or manipulation verdicts. Risk handling remains
 conservative: image statistics can create review signals, but they do
 not mark a document unsafe by themselves.

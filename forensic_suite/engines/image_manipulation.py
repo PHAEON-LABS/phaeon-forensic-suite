@@ -28,6 +28,9 @@ MAX_MANIPULATION_DIMENSION = 1200
 REGION_GRID = 6
 MAX_SIGNAL_REGIONS = 4
 ELA_JPEG_QUALITY = 90
+MAX_COPY_MOVE_BLOCKS = 1024
+MAX_COPY_MOVE_PAIRS = 8
+COPY_MOVE_BLOCK_SIZE = 16
 
 
 def _round(value: Any, digits: int = 6) -> float:
@@ -348,14 +351,25 @@ def _jpeg_signal(
         )
     )
     block_grid_score = grid_mean / max(1.0, non_grid_mean)
-    possible_double = (
-        block_grid_score >= 1.18
-        and float(ela.get("p95_difference", 0.0)) >= 12.0
-    )
+    recompression_scores = []
+    source = gray
+    for quality in (70, 85, 95):
+        ok, encoded = cv2.imencode(
+            ".jpg", source, [int(cv2.IMWRITE_JPEG_QUALITY), quality]
+        )
+        decoded = cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE) if ok else None
+        recompression_scores.append(
+            float(np.mean(cv2.absdiff(source, decoded)))
+            if decoded is not None and decoded.shape == source.shape else 0.0
+        )
+    spread = float(np.std(recompression_scores))
+    possible_double = block_grid_score >= 1.14 and spread >= 0.8 and float(
+        ela.get("p95_difference", 0.0)
+    ) >= 8.0
 
     state = (
-        STATUS_WEAK_REVIEW_SIGNAL
-        if possible_double
+        STATUS_REVIEW_REQUIRED if possible_double and block_grid_score >= 1.3
+        else STATUS_WEAK_REVIEW_SIGNAL if possible_double
         else STATUS_NO_SIGNIFICANT_SIGNAL
     )
 
@@ -365,12 +379,84 @@ def _jpeg_signal(
         "supported": True,
         "block_grid_score": _round(block_grid_score),
         "possible_double_compression_signal": bool(possible_double),
+        "recompression_difference_scores": [_round(v) for v in recompression_scores],
+        "recompression_score": _round(spread),
         "reason_code": (
             "jpeg_grid_ela_inconsistency"
             if possible_double
             else "jpeg_metadata_present"
         ),
     }
+
+
+def _resampling_signal(gray: np.ndarray) -> dict[str, Any]:
+    height, width = gray.shape
+    if min(height, width) < 96 or float(np.std(gray)) < 4.0:
+        return {"state": STATUS_UNSUPPORTED, "supported": False, "score": 0.0,
+                "candidate_count": 0, "reason_code": "resampling_source_unsuitable"}
+    lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
+    def periodic(axis: int) -> float:
+        profile = np.mean(lap, axis=axis).astype(np.float64)
+        profile -= np.mean(profile)
+        power = np.abs(np.fft.rfft(profile)) ** 2
+        if power.size < 8 or float(np.sum(power[1:])) <= 0.0:
+            return 0.0
+        lo, hi = 2, min(power.size, max(8, len(profile) // 3))
+        return min(1.0, float(np.max(power[lo:hi]) / np.sum(power[1:])))
+    horizontal = periodic(0)
+    vertical = periodic(1)
+    score = max(horizontal, vertical)
+    state = (STATUS_REVIEW_REQUIRED if score >= 0.10 else
+             STATUS_WEAK_REVIEW_SIGNAL if score >= 0.025 else
+             STATUS_NO_SIGNIFICANT_SIGNAL)
+    return {"state": state, "supported": True, "score": _round(score),
+            "horizontal_score": _round(horizontal), "vertical_score": _round(vertical),
+            "candidate_count": 0, "reason_code": ("periodic_interpolation_indicator"
+            if state != STATUS_NO_SIGNIFICANT_SIGNAL else "no_robust_periodic_indicator")}
+
+
+def _copy_move_signal(gray: np.ndarray) -> dict[str, Any]:
+    height, width = gray.shape
+    block = COPY_MOVE_BLOCK_SIZE
+    if min(height, width) < block * 4 or float(np.std(gray)) < 4.0:
+        return {"state": STATUS_UNSUPPORTED, "supported": False, "score": 0.0,
+                "candidate_count": 0, "candidates": [],
+                "reason_code": "copy_move_source_unsuitable"}
+    step = max(8, int(np.ceil(np.sqrt(((width // 8) * (height // 8)) /
+                                     MAX_COPY_MOVE_BLOCKS))) * 8)
+    buckets: dict[bytes, list[tuple[int, int]]] = {}
+    for y in range(0, height - block + 1, step):
+        for x in range(0, width - block + 1, step):
+            tile = gray[y:y + block, x:x + block]
+            if float(np.std(tile)) < 8.0:
+                continue
+            small = cv2.resize(tile, (4, 4), interpolation=cv2.INTER_AREA)
+            key = np.round(small.astype(np.float32) / 8.0).astype(np.uint8).tobytes()
+            buckets.setdefault(key, []).append((x, y))
+    pairs = []
+    for positions in buckets.values():
+        for index, source in enumerate(positions):
+            for target in positions[index + 1:]:
+                dx, dy = target[0] - source[0], target[1] - source[1]
+                if dx * dx + dy * dy < (block * 2) ** 2:
+                    continue
+                a = gray[source[1]:source[1]+block, source[0]:source[0]+block].astype(np.float32)
+                b = gray[target[1]:target[1]+block, target[0]:target[0]+block].astype(np.float32)
+                similarity = max(0.0, 1.0 - float(np.mean(np.abs(a-b))) / 255.0)
+                if similarity < 0.97:
+                    continue
+                digest = hashlib.sha256(f"{source}|{target}|{block}".encode()).hexdigest()[:12]
+                pairs.append({"candidate_id": f"cmc_{digest}",
+                    "source_bbox": [source[0], source[1], block, block],
+                    "target_bbox": [target[0], target[1], block, block],
+                    "similarity_score": _round(similarity), "displacement": [dx, dy],
+                    "support_count": 1, "reason_code": "separated_similar_blocks"})
+    pairs = sorted(pairs, key=lambda p: (-p["similarity_score"], p["candidate_id"]))[:MAX_COPY_MOVE_PAIRS]
+    state = STATUS_WEAK_REVIEW_SIGNAL if pairs else STATUS_NO_SIGNIFICANT_SIGNAL
+    return {"state": state, "supported": True,
+            "score": pairs[0]["similarity_score"] if pairs else 0.0,
+            "candidate_count": len(pairs), "candidates": pairs,
+            "reason_code": "copy_move_candidates_present" if pairs else "no_copy_move_candidate"}
 
 
 def _noise_signal(
@@ -567,20 +653,8 @@ def analyze_image_manipulation(
     noise, noise_regions = _noise_signal(gray)
     sharpness, sharpness_regions = _sharpness_signal(gray)
     alpha, alpha_regions = _alpha_signal(image, source_path=source_path)
-    resampling = {
-        "state": STATUS_UNSUPPORTED,
-        "supported": False,
-        "score": 0.0,
-        "candidate_count": 0,
-        "reason_code": "resampling_indicator_not_robust_phase1",
-    }
-    copy_move = {
-        "state": STATUS_UNSUPPORTED,
-        "supported": False,
-        "score": 0.0,
-        "candidate_count": 0,
-        "reason_code": "copy_move_detection_not_robust_phase1",
-    }
+    resampling = _resampling_signal(gray)
+    copy_move = _copy_move_signal(gray)
     regions = (
         ela_regions
         + noise_regions
@@ -593,6 +667,8 @@ def analyze_image_manipulation(
         noise,
         sharpness,
         alpha,
+        resampling,
+        copy_move,
     ]
     reason_codes = sorted(
         {

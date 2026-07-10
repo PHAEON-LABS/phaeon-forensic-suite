@@ -144,7 +144,8 @@ Unified Forensic Workspace:
   transformation family counts, hashes, masked previews, and scores; it
   must not expose raw OCR text in standard presentation.
 - Image-manipulation output may include states, signal counts, numeric
-  summaries, reason codes, and bounded region bboxes; it must not
+  summaries, reason codes, bounded region bboxes, and capped copy-move
+  candidate bbox pairs with similarity and displacement; it must not
   expose raw pixels, source crops, generated ELA images, enhanced
   images, or private paths.
 - Wording must stay careful: avoid absolute certainty or claims that

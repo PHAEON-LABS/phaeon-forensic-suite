@@ -914,6 +914,8 @@ function renderImageManipulationPage(manipulation) {
         + escapeHtml(jpeg.state)
         + "</td><td>grid "
         + escapeHtml(jpeg.block_grid_score || 0)
+        + "; recompression "
+        + escapeHtml(jpeg.recompression_score || 0)
         + "; double "
         + escapeHtml(jpeg.possible_double_compression_signal || false)
         + "</td><td>"
@@ -957,6 +959,19 @@ function renderImageManipulationPage(manipulation) {
         + escapeHtml(copyMove.reason_code || "")
         + "</td></tr>";
     html += "</table>";
+
+    const candidates = Array.isArray(copyMove.candidates) ? copyMove.candidates : [];
+    if (candidates.length) {
+        html += "<table><tr><th>Candidate</th><th>Source bbox</th><th>Target bbox</th><th>Similarity</th><th>Displacement</th></tr>";
+        for (const candidate of candidates) {
+            html += "<tr><td>" + escapeHtml(candidate.candidate_id) + "</td><td>"
+                + escapeHtml(pageList(candidate.source_bbox || [])) + "</td><td>"
+                + escapeHtml(pageList(candidate.target_bbox || [])) + "</td><td>"
+                + escapeHtml(candidate.similarity_score) + "</td><td>"
+                + escapeHtml(pageList(candidate.displacement || [])) + "</td></tr>";
+        }
+        html += "</table>";
+    }
 
     const regions = Array.isArray(manipulation.regions)
         ? manipulation.regions

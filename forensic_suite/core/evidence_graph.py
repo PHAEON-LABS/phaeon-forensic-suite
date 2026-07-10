@@ -816,6 +816,28 @@ def _add_page_nodes(
                         signal_id=region_node,
                     )
 
+            copy_move = image_manipulation.get("copy_move")
+            candidates = copy_move.get("candidates") if isinstance(copy_move, Mapping) else []
+            if isinstance(candidates, list):
+                for candidate in candidates[:MAX_SAFE_NODE_REFERENCES]:
+                    if not isinstance(candidate, Mapping) or not candidate.get("candidate_id"):
+                        continue
+                    candidate_node = builder.add_node(
+                        f"page:{page.page_number}:image_manipulation_candidate:{candidate['candidate_id']}",
+                        category="image_manipulation_signal", source="image_manipulation",
+                        reason_code=str(candidate.get("reason_code", "")), confidence="low",
+                        severity="review", pages=[page.page_number],
+                        count=_non_negative_int(candidate.get("support_count")),
+                        references=([f"source_bbox:{candidate.get('source_bbox')}",
+                                     f"target_bbox:{candidate.get('target_bbox')}",
+                                     f"similarity:{candidate.get('similarity_score', 0)}"]
+                                    if builder.policy.enabled else []),
+                    )
+                    builder.add_edge(candidate_node, node, relation="supports",
+                        reason_code="copy_move_candidate_supports_image_inconsistency",
+                        confidence="low")
+                    builder.add_page_group(page.page_number, signal_id=candidate_node)
+
     for finding in page.findings:
         category = (
             "ocr_signal"

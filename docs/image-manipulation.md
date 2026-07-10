@@ -1,4 +1,4 @@
-# Image Manipulation Detection Phase 1
+# Image Manipulation Detection Phase 2
 
 Image Manipulation Detection Phase 1 records deterministic classical
 forensic signals that may require review. It does not use AI and does
@@ -11,7 +11,7 @@ priority, but they are still contextual indicators.
 
 ## Signals
 
-Phase 1 implements a bounded set of numeric signals:
+Phase 2 implements a bounded set of numeric signals:
 
 - Error Level Analysis for JPEG sources by recompressing in memory at a
   fixed quality and measuring difference statistics.
@@ -24,9 +24,13 @@ Phase 1 implements a bounded set of numeric signals:
   variance statistics.
 - Alpha/transparency inconsistency using alpha presence, non-opaque
   pixel ratio, and abrupt alpha-boundary indicators.
-- Explicit unsupported extension points for resampling and copy-move
-  detection where Phase 1 does not yet provide a robust deterministic
-  detector.
+- Horizontal and vertical bounded periodic interpolation indicators.
+  Unsuitable sources are explicitly `unsupported`; a signal is not proof.
+- Deterministic grayscale copy-move candidates with stable IDs, separated
+  bbox pairs, similarity, displacement and support count. Candidate and
+  pair counts are capped and never described as confirmed cloning.
+- Three fixed-quality in-memory JPEG recompressions, assessed together
+  with block-grid phase and ELA. No single indicator establishes manipulation.
 
 For non-JPEG sources, ELA and JPEG-specific indicators are reported as
 `unsupported` rather than silently treating the absence of JPEG data as

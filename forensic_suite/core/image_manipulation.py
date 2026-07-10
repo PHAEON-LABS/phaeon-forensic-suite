@@ -31,11 +31,12 @@ IMAGE_MANIPULATION_REVIEW_STATUSES = {
 }
 
 IMAGE_MANIPULATION_NOTICE = (
-    "Image inconsistencies were detected and require contextual "
-    "review. This is not proof of manipulation."
+    "Independent image inconsistencies were detected and require "
+    "contextual forensic review. This is not proof of manipulation."
 )
 
 MAX_IMAGE_MANIPULATION_REGIONS = 12
+MAX_COPY_MOVE_CANDIDATES = 8
 MAX_IMAGE_MANIPULATION_REASON_CODES = 12
 MAX_REGION_GEOMETRY_VALUE = 1_000_000_000
 
@@ -136,6 +137,11 @@ def _safe_jpeg(value: Any) -> dict[str, Any]:
             data.get("block_grid_score"),
             minimum=0.0,
         ),
+        "recompression_score": _safe_float(data.get("recompression_score"), minimum=0.0),
+        "recompression_difference_scores": [
+            _safe_float(item, minimum=0.0)
+            for item in data.get("recompression_difference_scores", [])[:3]
+        ],
         "possible_double_compression_signal": bool(
             data.get("possible_double_compression_signal")
         ),
@@ -199,7 +205,7 @@ def _safe_alpha(value: Any) -> dict[str, Any]:
 
 def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
     data = value if isinstance(value, Mapping) else {}
-    return {
+    result = {
         "state": str(data.get("state", STATUS_UNSUPPORTED)),
         "supported": bool(data.get("supported")),
         "score": _safe_float(data.get("score"), minimum=0.0),
@@ -210,6 +216,40 @@ def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
             data.get("reason_code", default_reason)
         )[:80],
     }
+    result["horizontal_score"] = _safe_float(
+        data.get("horizontal_score"), minimum=0.0, maximum=1.0
+    )
+    result["vertical_score"] = _safe_float(
+        data.get("vertical_score"), minimum=0.0, maximum=1.0
+    )
+    candidates = []
+    for item in data.get("candidates", [])[:MAX_COPY_MOVE_CANDIDATES]:
+        if not isinstance(item, Mapping):
+            continue
+        source = item.get("source_bbox")
+        target = item.get("target_bbox")
+        displacement = item.get("displacement")
+        if not (isinstance(source, (list, tuple)) and len(source) == 4
+                and isinstance(target, (list, tuple)) and len(target) == 4
+                and isinstance(displacement, (list, tuple))
+                and len(displacement) == 2):
+            continue
+        candidates.append({
+            "candidate_id": str(item.get("candidate_id", ""))[:80],
+            "source_bbox": [_non_negative_int(v) for v in source],
+            "target_bbox": [_non_negative_int(v) for v in target],
+            "similarity_score": _safe_float(
+                item.get("similarity_score"), minimum=0.0, maximum=1.0
+            ),
+            "displacement": [int(max(-MAX_REGION_GEOMETRY_VALUE,
+                min(MAX_REGION_GEOMETRY_VALUE, int(v)))) for v in displacement],
+            "support_count": _non_negative_int(item.get("support_count")),
+            "reason_code": str(item.get("reason_code", ""))[:80],
+        })
+    candidates.sort(key=lambda item: item["candidate_id"])
+    result["candidates"] = candidates
+    result["candidate_count"] = len(candidates)
+    return result
 
 
 def image_manipulation_payload(

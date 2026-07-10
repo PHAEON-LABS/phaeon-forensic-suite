@@ -59,6 +59,11 @@ bounded manipulation bboxes, or region scores where already available,
 but it still does not expose raw content unless a separate explicit
 export or debug option exists.
 
+Phase 2 represents bounded copy-move candidates as low-confidence
+manipulation candidate nodes. `supports` edges connect them to the page
+inconsistency node; references contain only geometry and similarity,
+never pixels, crops, source paths, or a claim of confirmed cloning.
+
 ## Limits
 
 The graph is capped to keep reports and API payloads predictable:
