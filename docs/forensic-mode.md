@@ -23,10 +23,11 @@ The 2.10 foundation adds:
 
 - An explicit forensic mode policy model.
 - A deterministic forensic workspace metadata model.
-- Five evidence areas:
+- Six evidence areas:
   - `pdf_recoverability`
   - `image_forensics`
   - `image_recoverability`
+  - `image_manipulation`
   - `document_history`
   - `unified_workspace`
 - Safe integration into document aggregation and result presentation.
@@ -59,6 +60,11 @@ The 2.10 foundation adds:
   repeated OCR candidates across enhancement pipelines and
   transformation families. It ranks cross-family support above isolated
   OCR output, but still treats all OCR consensus as review-only.
+- Image Manipulation Detection Phase 1, which records deterministic ELA,
+  JPEG, local noise, local sharpness, alpha/transparency, and explicit
+  unsupported extension states for resampling and copy-move analysis.
+  These signals can raise review priority but are not proof of
+  manipulation.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -77,17 +83,20 @@ PDF recoverability expansion:
 - object streams: count-only structure signal
 - xref anomalies: count-only structure signal
 
-Image recoverability and image forensics:
+Image recoverability, manipulation, and image forensics:
 
 - deterministic classical statistics: implemented as Phase 1
 - deterministic enhancement and OCR comparison: implemented as Image
   Recoverability Phase 1
 - histogram and channel analysis: basic privacy-safe summaries
 - alpha/compression indicators: safe review signals
-- ELA: planned
-- noise analysis: planned
-- clone detection: planned
-- resampling indicators: planned
+- ELA: implemented as image manipulation review signal for JPEG sources
+- noise analysis: implemented as bounded regional inconsistency signal
+- sharpness analysis: implemented as bounded regional inconsistency
+  signal
+- clone detection: structured unsupported extension point in Phase 1
+- resampling indicators: structured unsupported extension point in
+  Phase 1
 
 Document history analysis:
 
@@ -134,5 +143,9 @@ Unified Forensic Workspace:
 - Pipeline competition output may include group IDs, pipeline IDs,
   transformation family counts, hashes, masked previews, and scores; it
   must not expose raw OCR text in standard presentation.
+- Image-manipulation output may include states, signal counts, numeric
+  summaries, reason codes, and bounded region bboxes; it must not
+  expose raw pixels, source crops, generated ELA images, enhanced
+  images, or private paths.
 - Wording must stay careful: avoid absolute certainty or claims that
   every redaction is reversible.

@@ -25,6 +25,9 @@ from forensic_suite.core.image_recoverability import (
     IMAGE_RECOVERABILITY_STATUSES,
     sanitized_image_recoverability,
 )
+from forensic_suite.core.image_manipulation import (
+    sanitized_image_manipulation,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -930,6 +933,83 @@ def _image_recoverability_document_presentation(
     }
 
 
+def _image_manipulation_presentation(
+    value: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+
+    return sanitized_image_manipulation(value)
+
+
+def _image_manipulation_document_presentation(
+    value: Any,
+) -> dict[str, Any] | None:
+    if not isinstance(value, Mapping):
+        return None
+
+    pages = []
+    raw_pages = value.get("pages")
+
+    if isinstance(raw_pages, list):
+        for page in raw_pages[:MAX_PRESENTATION_PAGE_REFERENCES]:
+            if not isinstance(page, Mapping):
+                continue
+
+            pages.append(
+                {
+                    "page_number": _non_negative_int(
+                        page.get("page_number")
+                    ),
+                    "status": str(
+                        page.get("status", "no_significant_signal")
+                    ),
+                    "review_signal_count": _non_negative_int(
+                        page.get("review_signal_count")
+                    ),
+                    "region_count": _non_negative_int(
+                        page.get("region_count")
+                    ),
+                    "ela_mean_difference": _bounded_float(
+                        page.get("ela_mean_difference")
+                    ),
+                    "noise_inconsistency_score": _bounded_float(
+                        page.get("noise_inconsistency_score")
+                    ),
+                    "sharpness_inconsistency_score": _bounded_float(
+                        page.get("sharpness_inconsistency_score")
+                    ),
+                }
+            )
+
+    return {
+        "schema": "image_manipulation_document_summary_v1",
+        "status": str(
+            value.get("status", "no_significant_signal")
+        ),
+        "page_count": _non_negative_int(value.get("page_count")),
+        "review_page_count": _non_negative_int(
+            value.get("review_page_count")
+        ),
+        "review_pages": _summary_pages(value, "review_pages"),
+        "max_review_signal_count": _non_negative_int(
+            value.get("max_review_signal_count")
+        ),
+        "max_region_count": _non_negative_int(
+            value.get("max_region_count")
+        ),
+        "pages": sorted(
+            [
+                page
+                for page in pages
+                if page["page_number"] >= 1
+            ],
+            key=lambda page: page["page_number"],
+        ),
+        "notice": str(value.get("notice", "")),
+    }
+
+
 def _page_presentation(
     page: PageAnalysisResult,
 ) -> dict[str, Any]:
@@ -961,6 +1041,9 @@ def _page_presentation(
         ),
         "image_recoverability": _image_recoverability_presentation(
             page.metadata.get("image_recoverability")
+        ),
+        "image_manipulation": _image_manipulation_presentation(
+            page.metadata.get("image_manipulation")
         ),
     }
 
@@ -1000,6 +1083,11 @@ def document_presentation(
         "image_recoverability": (
             _image_recoverability_document_presentation(
                 document.metadata.get("image_recoverability")
+            )
+        ),
+        "image_manipulation": (
+            _image_manipulation_document_presentation(
+                document.metadata.get("image_manipulation")
             )
         ),
         "document_history": _pdf_document_history_presentation(
@@ -1237,6 +1325,23 @@ def format_document_presentation(
         if notice:
             lines.append(str(notice))
 
+    image_manipulation = presentation.get("image_manipulation")
+
+    if isinstance(image_manipulation, Mapping):
+        lines.append(
+            "Image-Manipulation: "
+            f"{image_manipulation.get('status')} "
+            f"auf Seiten "
+            f"{image_manipulation.get('review_pages', [])}, "
+            "Review-Signale "
+            f"{image_manipulation.get('max_review_signal_count', 0)}, "
+            f"Regionen {image_manipulation.get('max_region_count', 0)}"
+        )
+        notice = image_manipulation.get("notice")
+
+        if notice:
+            lines.append(str(notice))
+
     findings = presentation.get("cross_page_findings") or []
 
     if findings:
@@ -1310,6 +1415,18 @@ def format_document_presentation(
                 f"Score {image_recoverability.get('best_score', 0)}"
             )
 
+        image_manipulation = page.get("image_manipulation")
+        image_manipulation_text = ""
+
+        if isinstance(image_manipulation, Mapping):
+            image_manipulation_text = (
+                ", Image-Manipulation "
+                f"{image_manipulation.get('status')} "
+                "Review-Signale "
+                f"{image_manipulation.get('review_signal_count', 0)}, "
+                f"Regionen {image_manipulation.get('region_count', 0)}"
+            )
+
         lines.append(
             "- Seite "
             f"{page.get('page_number')}: "
@@ -1321,7 +1438,8 @@ def format_document_presentation(
             f"{risk_text}"
             f"{recoverability_text}"
             f"{image_forensics_text}"
-            f"{image_recoverability_text})"
+            f"{image_recoverability_text}"
+            f"{image_manipulation_text})"
         )
 
     return "\n".join(lines)

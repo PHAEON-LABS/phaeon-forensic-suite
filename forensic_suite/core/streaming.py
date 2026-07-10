@@ -20,6 +20,9 @@ from forensic_suite.engines.image_recoverability import (
     analyze_image_recoverability,
     image_recoverability_not_attempted,
 )
+from forensic_suite.engines.image_manipulation import (
+    analyze_image_manipulation,
+)
 from forensic_suite.engines.exporter import (
     atomic_write_image,
 )
@@ -160,6 +163,10 @@ def process_item_streaming(
         image,
         source_path=item.path if item.kind == "image" else None,
     )
+    image_manipulation = analyze_image_manipulation(
+        image,
+        source_path=item.path if item.kind == "image" else None,
+    )
     if settings.preset not in {"deep", "expert"}:
         image_recoverability = image_recoverability_not_attempted(
             image,
@@ -195,5 +202,6 @@ def process_item_streaming(
         "regions": regions,
         "image_forensics": image_forensics,
         "image_recoverability": image_recoverability,
+        "image_manipulation": image_manipulation,
         "analysis_preset": settings.preset,
     }

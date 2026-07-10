@@ -41,6 +41,9 @@ from forensic_suite.engines.image_recoverability import (
     analyze_image_recoverability,
     image_recoverability_not_attempted,
 )
+from forensic_suite.engines.image_manipulation import (
+    analyze_image_manipulation,
+)
 from forensic_suite.engines.loader import load_item, scan_inputs
 from forensic_suite.engines.pdf_structure import analyze_pdf_structure
 from forensic_suite.utils.files import ensure_dir, reset_dir
@@ -152,6 +155,11 @@ def make_serializable(analysis, paths):
             "image_recoverability"
         ]
 
+    if "image_manipulation" in analysis:
+        result["image_manipulation"] = analysis[
+            "image_manipulation"
+        ]
+
     return result
 
 
@@ -183,6 +191,10 @@ def process_item(
         settings=settings,
     )
     analysis["image_forensics"] = analyze_image_forensics(
+        image,
+        source_path=item.path if item.kind == "image" else None,
+    )
+    analysis["image_manipulation"] = analyze_image_manipulation(
         image,
         source_path=item.path if item.kind == "image" else None,
     )

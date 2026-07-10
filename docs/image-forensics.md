@@ -9,6 +9,11 @@ Image Recoverability Phase 1 is documented separately in
 and objective OCR comparison, but enhanced OCR remains a candidate for
 review rather than confirmed recovery.
 
+Image Manipulation Detection Phase 1 is documented separately in
+`docs/image-manipulation.md`. It adds ELA, JPEG, noise, sharpness,
+alpha, and unsupported extension-point indicators as review signals,
+not proof of manipulation.
+
 ## Signals
 
 Current privacy-safe signals include:
@@ -45,7 +50,10 @@ explicit export/debug option is added.
 
 ## Current Limits
 
-Phase 1 image forensics does not perform ELA, clone detection, camera
-model attribution, resampling classification, or manipulation verdicts.
-Risk handling remains conservative: image statistics can create review
-signals, but they do not mark a document unsafe by themselves.
+Phase 1 image forensics remains the general image-statistics layer.
+Manipulation-specific ELA, JPEG-grid, local noise, local sharpness,
+alpha-boundary, resampling, and copy-move extension states live in
+Image Manipulation Detection Phase 1. Neither layer performs camera
+model attribution or manipulation verdicts. Risk handling remains
+conservative: image statistics can create review signals, but they do
+not mark a document unsafe by themselves.

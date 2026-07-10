@@ -12,6 +12,7 @@ from forensic_suite.core.forensic_mode import (
 PDF_RECOVERABILITY = "pdf_recoverability"
 IMAGE_FORENSICS = "image_forensics"
 IMAGE_RECOVERABILITY = "image_recoverability"
+IMAGE_MANIPULATION = "image_manipulation"
 DOCUMENT_HISTORY = "document_history"
 UNIFIED_WORKSPACE = "unified_workspace"
 
@@ -19,6 +20,7 @@ EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
     IMAGE_FORENSICS,
     IMAGE_RECOVERABILITY,
+    IMAGE_MANIPULATION,
     DOCUMENT_HISTORY,
     UNIFIED_WORKSPACE,
 )
@@ -47,6 +49,15 @@ EXTENSION_POINTS = {
         "pipeline_competition",
         "candidate_ranking",
         "explicit_export",
+    ),
+    IMAGE_MANIPULATION: (
+        "error_level_analysis",
+        "jpeg_grid_indicators",
+        "noise_inconsistency",
+        "sharpness_inconsistency",
+        "alpha_inconsistency",
+        "resampling_indicators",
+        "copy_move_candidates",
     ),
     DOCUMENT_HISTORY: (
         "embedded_files",

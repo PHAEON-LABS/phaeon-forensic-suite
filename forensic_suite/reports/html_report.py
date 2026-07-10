@@ -729,6 +729,65 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            image_manipulation = document.get(
+                "image_manipulation"
+            )
+
+            if image_manipulation:
+                html.append(
+                    "<h4>Image-Manipulation</h4>"
+                    "<p>"
+                    f"<span class='badge'>"
+                    f"{escape(str(image_manipulation.get('status')))}"
+                    "</span>"
+                    f"<span class='badge'>Review-Seiten: "
+                    f"{escape(str(image_manipulation.get('review_page_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Max-Signale: "
+                    f"{escape(str(image_manipulation.get('max_review_signal_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Max-Regionen: "
+                    f"{escape(str(image_manipulation.get('max_region_count', 0)))}"
+                    "</span>"
+                    "</p>"
+                    "<p>Image inconsistencies were detected and "
+                    "require contextual review. This is not proof "
+                    "of manipulation.</p>"
+                )
+
+                pages = image_manipulation.get("pages", [])
+
+                if pages:
+                    html.append(
+                        "<table>"
+                        "<tr><th>Seite</th><th>Status</th>"
+                        "<th>Signale</th><th>Regionen</th>"
+                        "<th>ELA Mean</th><th>Noise</th>"
+                        "<th>Sharpness</th></tr>"
+                    )
+
+                    for page in pages:
+                        html.append(
+                            "<tr>"
+                            f"<td>{escape(str(page.get('page_number')))}</td>"
+                            f"<td>{escape(str(page.get('status')))}</td>"
+                            f"<td>{escape(str(page.get('review_signal_count')))}</td>"
+                            f"<td>{escape(str(page.get('region_count')))}</td>"
+                            f"<td>{escape(str(page.get('ela_mean_difference')))}</td>"
+                            f"<td>{escape(str(page.get('noise_inconsistency_score')))}</td>"
+                            f"<td>{escape(str(page.get('sharpness_inconsistency_score')))}</td>"
+                            "</tr>"
+                        )
+
+                    html.append("</table>")
+
+                notice = image_manipulation.get("notice")
+
+                if notice:
+                    html.append(
+                        f"<p>{escape(str(notice))}</p>"
+                    )
+
             findings = document.get(
                 "cross_page_findings",
                 [],
@@ -802,6 +861,21 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"{escape(str(image_recoverability.get('best_score', 0)))}"
                     )
 
+                image_manipulation = page.get(
+                    "image_manipulation"
+                )
+                image_manipulation_text = ""
+
+                if image_manipulation:
+                    image_manipulation_text = (
+                        ", Image-Manipulation "
+                        f"{escape(str(image_manipulation.get('status')))} "
+                        "Signale "
+                        f"{escape(str(image_manipulation.get('review_signal_count', 0)))} "
+                        "Regionen "
+                        f"{escape(str(image_manipulation.get('region_count', 0)))}"
+                    )
+
                 html.append(
                     "<li>"
                     f"Seite {page['page_number']}: "
@@ -814,6 +888,7 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     f"{recoverability_text}"
                     f"{image_forensics_text}"
                     f"{image_recoverability_text}"
+                    f"{image_manipulation_text}"
                     "</li>"
                 )
 
@@ -882,6 +957,81 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                                 f"{escape(str(group.get('representative_masked_preview')))} "
                                 f"{escape(str(group.get('candidate_hash')))}"
                                 "</td>"
+                                "</tr>"
+                            )
+
+                        html.append("</table>")
+
+                if image_manipulation:
+                    ela = image_manipulation.get("ela", {})
+                    jpeg = image_manipulation.get("jpeg", {})
+                    noise = image_manipulation.get("noise", {})
+                    sharpness = image_manipulation.get("sharpness", {})
+                    alpha = image_manipulation.get("alpha", {})
+                    resampling = image_manipulation.get(
+                        "resampling",
+                        {},
+                    )
+                    copy_move = image_manipulation.get(
+                        "copy_move",
+                        {},
+                    )
+                    html.append(
+                        "<table>"
+                        "<tr><th>Signal</th><th>Status</th>"
+                        "<th>Wert</th><th>Grund</th></tr>"
+                        "<tr><td>ELA</td>"
+                        f"<td>{escape(str(ela.get('state')))}</td>"
+                        f"<td>mean {escape(str(ela.get('mean_difference', 0)))}; "
+                        f"p95 {escape(str(ela.get('p95_difference', 0)))}; "
+                        f"max {escape(str(ela.get('max_difference', 0)))}</td>"
+                        f"<td>{escape(str(ela.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>JPEG</td>"
+                        f"<td>{escape(str(jpeg.get('state')))}</td>"
+                        f"<td>grid {escape(str(jpeg.get('block_grid_score', 0)))}; "
+                        f"double {escape(str(jpeg.get('possible_double_compression_signal', False)))}</td>"
+                        f"<td>{escape(str(jpeg.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>Noise</td>"
+                        f"<td>{escape(str(noise.get('state')))}</td>"
+                        f"<td>{escape(str(noise.get('inconsistency_score', 0)))}</td>"
+                        f"<td>{escape(str(noise.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>Sharpness</td>"
+                        f"<td>{escape(str(sharpness.get('state')))}</td>"
+                        f"<td>{escape(str(sharpness.get('inconsistency_score', 0)))}</td>"
+                        f"<td>{escape(str(sharpness.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>Alpha</td>"
+                        f"<td>{escape(str(alpha.get('state')))}</td>"
+                        f"<td>ratio {escape(str(alpha.get('non_opaque_pixel_ratio', 0)))}; "
+                        f"boundary {escape(str(alpha.get('abrupt_boundary_score', 0)))}</td>"
+                        f"<td>{escape(str(alpha.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>Resampling</td>"
+                        f"<td>{escape(str(resampling.get('state')))}</td>"
+                        f"<td>{escape(str(resampling.get('score', 0)))}</td>"
+                        f"<td>{escape(str(resampling.get('reason_code', '')))}</td></tr>"
+                        "<tr><td>Copy-Move</td>"
+                        f"<td>{escape(str(copy_move.get('state')))}</td>"
+                        f"<td>{escape(str(copy_move.get('candidate_count', 0)))}</td>"
+                        f"<td>{escape(str(copy_move.get('reason_code', '')))}</td></tr>"
+                        "</table>"
+                    )
+                    regions = image_manipulation.get("regions", [])
+
+                    if regions:
+                        html.append(
+                            "<table>"
+                            "<tr><th>Region</th><th>BBox</th>"
+                            "<th>Signal</th><th>Score</th>"
+                            "<th>Reason</th></tr>"
+                        )
+
+                        for region in regions:
+                            html.append(
+                                "<tr>"
+                                f"<td>{escape(str(region.get('region_id')))}</td>"
+                                f"<td>{escape(str(region.get('bbox')))}</td>"
+                                f"<td>{escape(str(region.get('signal_type')))}</td>"
+                                f"<td>{escape(str(region.get('score')))}</td>"
+                                f"<td>{escape(str(region.get('reason_code')))}</td>"
                                 "</tr>"
                             )
 

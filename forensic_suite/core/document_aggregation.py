@@ -39,6 +39,14 @@ from forensic_suite.core.image_recoverability import (
     STATUS_WEAK_CANDIDATE,
     sanitized_image_recoverability,
 )
+from forensic_suite.core.image_manipulation import (
+    IMAGE_MANIPULATION_REVIEW_STATUSES,
+    STATUS_MULTIPLE_INCONSISTENCY_SIGNALS,
+    STATUS_NO_SIGNIFICANT_SIGNAL,
+    STATUS_REVIEW_REQUIRED as IMAGE_MANIPULATION_REVIEW_REQUIRED,
+    STATUS_WEAK_REVIEW_SIGNAL,
+    sanitized_image_manipulation,
+)
 from forensic_suite.core.pdf_recoverability import (
     RECOVERY_CONFIRMED,
     document_recoverability_summary,
@@ -273,6 +281,45 @@ def _findings_from_result(
                 )
             )
 
+    image_manipulation = sanitized_image_manipulation(
+        (
+            result.get("image_manipulation")
+            if isinstance(result, Mapping)
+            else None
+        )
+    )
+
+    if isinstance(image_manipulation, Mapping):
+        status = str(image_manipulation.get("status", ""))
+
+        if status in IMAGE_MANIPULATION_REVIEW_STATUSES:
+            findings.append(
+                Finding(
+                    code="image_manipulation_review_signal",
+                    title="Image-Manipulation-Review-Signale",
+                    message=(
+                        "Image inconsistencies were detected and "
+                        "require contextual review. This is not "
+                        "proof of manipulation."
+                    ),
+                    severity=FindingSeverity.INFO,
+                    evidence=EvidenceLevel.POSSIBLE,
+                    source="image_manipulation",
+                    metadata={
+                        "status": status,
+                        "review_signal_count": int(
+                            image_manipulation.get(
+                                "review_signal_count",
+                                0,
+                            )
+                        ),
+                        "region_count": int(
+                            image_manipulation.get("region_count", 0)
+                        ),
+                    },
+                )
+            )
+
     return tuple(findings)
 
 
@@ -342,6 +389,13 @@ def page_result_from_job_record(
             metadata["image_recoverability"] = (
                 image_recoverability
             )
+
+        image_manipulation = sanitized_image_manipulation(
+            raw_result.get("image_manipulation")
+        )
+
+        if image_manipulation is not None:
+            metadata["image_manipulation"] = image_manipulation
 
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page
@@ -534,6 +588,106 @@ def _image_recoverability_document_summary(
     }
 
 
+def _image_manipulation_document_summary(
+    pages: Sequence[PageAnalysisResult],
+) -> dict[str, Any] | None:
+    page_summaries = []
+
+    for page in pages:
+        manipulation = page.metadata.get("image_manipulation")
+
+        if not isinstance(manipulation, Mapping):
+            continue
+
+        page_summaries.append(
+            {
+                "page_number": page.page_number,
+                "status": str(manipulation.get("status", "")),
+                "review_signal_count": int(
+                    manipulation.get("review_signal_count", 0)
+                ),
+                "region_count": int(
+                    manipulation.get("region_count", 0)
+                ),
+                "ela_mean_difference": float(
+                    (
+                        manipulation.get("ela", {})
+                        if isinstance(manipulation.get("ela"), Mapping)
+                        else {}
+                    ).get("mean_difference", 0.0)
+                ),
+                "noise_inconsistency_score": float(
+                    (
+                        manipulation.get("noise", {})
+                        if isinstance(manipulation.get("noise"), Mapping)
+                        else {}
+                    ).get("inconsistency_score", 0.0)
+                ),
+                "sharpness_inconsistency_score": float(
+                    (
+                        manipulation.get("sharpness", {})
+                        if isinstance(
+                            manipulation.get("sharpness"),
+                            Mapping,
+                        )
+                        else {}
+                    ).get("inconsistency_score", 0.0)
+                ),
+            }
+        )
+
+    if not page_summaries:
+        return None
+
+    review_pages = [
+        page["page_number"]
+        for page in page_summaries
+        if page["status"] in IMAGE_MANIPULATION_REVIEW_STATUSES
+    ]
+    status_rank = {
+        STATUS_MULTIPLE_INCONSISTENCY_SIGNALS: 4,
+        IMAGE_MANIPULATION_REVIEW_REQUIRED: 3,
+        STATUS_WEAK_REVIEW_SIGNAL: 2,
+        STATUS_NO_SIGNIFICANT_SIGNAL: 1,
+    }
+    best_status = STATUS_NO_SIGNIFICANT_SIGNAL
+
+    for page in page_summaries:
+        if status_rank.get(page["status"], 0) > status_rank.get(
+            best_status,
+            0,
+        ):
+            best_status = page["status"]
+
+    return {
+        "schema": "image_manipulation_document_summary_v1",
+        "status": best_status,
+        "page_count": len(page_summaries),
+        "review_page_count": len(review_pages),
+        "review_pages": review_pages,
+        "max_review_signal_count": max(
+            [
+                page["review_signal_count"]
+                for page in page_summaries
+            ]
+            or [0]
+        ),
+        "max_region_count": max(
+            [page["region_count"] for page in page_summaries]
+            or [0]
+        ),
+        "pages": sorted(
+            page_summaries,
+            key=lambda page: page["page_number"],
+        ),
+        "notice": (
+            "Image manipulation signals are deterministic "
+            "inconsistency indicators for review. They are not "
+            "proof of manipulation."
+        ),
+    }
+
+
 def _expected_pages(
     source_path: str,
     manifest_records: Sequence[Mapping[str, Any]],
@@ -639,6 +793,15 @@ def build_document_results(
         if image_recoverability_summary is not None:
             document_metadata["image_recoverability"] = (
                 image_recoverability_summary
+            )
+
+        image_manipulation_summary = (
+            _image_manipulation_document_summary(pages)
+        )
+
+        if image_manipulation_summary is not None:
+            document_metadata["image_manipulation"] = (
+                image_manipulation_summary
             )
 
         structure_summary = None

@@ -443,6 +443,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "pdf_structure",
                 "pdf_recoverability",
                 "image_recoverability",
+                "image_manipulation",
                 "document_history",
                 "pdf_structure_risk",
                 "forensic_workspace",
@@ -463,6 +464,9 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIsNone(
             presentation["image_recoverability"]
+        )
+        self.assertIsNone(
+            presentation["image_manipulation"]
         )
 
     def test_forensic_workspace_presentation_is_privacy_safe(self):
@@ -752,6 +756,7 @@ class ResultPresentationTests(unittest.TestCase):
                 },
                 "image_forensics": None,
                 "image_recoverability": None,
+                "image_manipulation": None,
             },
         )
 
@@ -827,6 +832,7 @@ class ResultPresentationTests(unittest.TestCase):
                 },
                 "image_forensics": None,
                 "image_recoverability": None,
+                "image_manipulation": None,
             },
         )
 
@@ -1368,6 +1374,7 @@ class ResultPresentationTests(unittest.TestCase):
             DASHBOARD_HTML,
         )
         self.assertIn("renderPdfRecoverability", DASHBOARD_HTML)
+        self.assertIn("renderImageManipulation", DASHBOARD_HTML)
         self.assertIn("renderDocumentHistory", DASHBOARD_HTML)
         self.assertIn("renderEvidenceGraph", DASHBOARD_HTML)
         self.assertIn(
@@ -1388,6 +1395,14 @@ class ResultPresentationTests(unittest.TestCase):
         )
         self.assertIn(
             "escapeHtml(imageForensicsText)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(imageManipulationText)",
+            DASHBOARD_HTML,
+        )
+        self.assertIn(
+            "escapeHtml(region.reason_code)",
             DASHBOARD_HTML,
         )
         self.assertIn(

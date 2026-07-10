@@ -22,6 +22,7 @@ Node categories include:
 - `recoverability_signal`
 - `document_history_signal`
 - `image_forensics_signal`
+- `image_manipulation_signal`
 - `pipeline_competition_group`
 - `risk_signal`
 - `cross_page_signal`
@@ -36,6 +37,8 @@ Edges link related evidence, for example:
 - page/document history signals to risk signals
 - page to image-forensics review signals
 - page to image-recoverability candidate signals
+- page to image-manipulation review signals
+- image-manipulation region nodes to page-level manipulation signals
 - image recoverability candidate-group nodes to page-level image
   recoverability signals
 - image-forensics context signals to image-recoverability candidates
@@ -51,9 +54,10 @@ metadata values, raw pixels, embedded source images, or private paths.
 
 Standard mode is privacy-safe by default. Forensic mode may include
 extra safe references such as fragment/overlay IDs, image recoverability
-pipeline IDs, or candidate hashes where already available, but it still
-does not expose raw content unless a separate explicit export or debug
-option exists.
+pipeline IDs, candidate hashes, ELA/noise/sharpness numeric values,
+bounded manipulation bboxes, or region scores where already available,
+but it still does not expose raw content unless a separate explicit
+export or debug option exists.
 
 ## Limits
 

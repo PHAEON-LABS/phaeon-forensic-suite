@@ -747,4 +747,12 @@ def recoverability_json_is_privacy_safe(payload: Mapping[str, Any]) -> bool:
         ensure_ascii=False,
         sort_keys=True,
     )
-    return "raw_text" not in serialized
+    return all(
+        marker not in serialized
+        for marker in (
+            "raw_text",
+            "raw_pixels",
+            "ela_image",
+            "enhanced_image",
+        )
+    )

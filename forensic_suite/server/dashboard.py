@@ -831,6 +831,158 @@ function renderImageRecoverabilityGroups(recoverability) {
     return html;
 }
 
+function renderImageManipulation(manipulation) {
+    if (!manipulation) {
+        return "";
+    }
+
+    let html = "<h4>Image-Manipulation</h4>"
+        + "<p><b>"
+        + escapeHtml(manipulation.status)
+        + "</b> | Review-Seiten "
+        + escapeHtml(manipulation.review_page_count || 0)
+        + " | Max-Signale "
+        + escapeHtml(manipulation.max_review_signal_count || 0)
+        + " | Max-Regionen "
+        + escapeHtml(manipulation.max_region_count || 0)
+        + "</p>";
+
+    if (Array.isArray(manipulation.review_pages)
+            && manipulation.review_pages.length) {
+        html += "<p>Seiten: "
+            + escapeHtml(pageList(manipulation.review_pages))
+            + "</p>";
+    }
+
+    if (Array.isArray(manipulation.pages)
+            && manipulation.pages.length) {
+        html += "<table><tr><th>Seite</th><th>Status</th>"
+            + "<th>Signale</th><th>Regionen</th>"
+            + "<th>ELA Mean</th><th>Noise</th>"
+            + "<th>Sharpness</th></tr>";
+
+        for (const page of manipulation.pages) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(page.page_number) + "</td>"
+                + "<td>" + escapeHtml(page.status) + "</td>"
+                + "<td>" + escapeHtml(page.review_signal_count) + "</td>"
+                + "<td>" + escapeHtml(page.region_count) + "</td>"
+                + "<td>" + escapeHtml(page.ela_mean_difference) + "</td>"
+                + "<td>" + escapeHtml(page.noise_inconsistency_score) + "</td>"
+                + "<td>" + escapeHtml(page.sharpness_inconsistency_score) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (manipulation.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(manipulation.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
+function renderImageManipulationPage(manipulation) {
+    if (!manipulation) {
+        return "";
+    }
+
+    const ela = manipulation.ela || {};
+    const jpeg = manipulation.jpeg || {};
+    const noise = manipulation.noise || {};
+    const sharpness = manipulation.sharpness || {};
+    const alpha = manipulation.alpha || {};
+    const resampling = manipulation.resampling || {};
+    const copyMove = manipulation.copy_move || {};
+    let html = "<table><tr><th>Signal</th><th>Status</th>"
+        + "<th>Wert</th><th>Grund</th></tr>";
+    html += "<tr><td>ELA</td><td>"
+        + escapeHtml(ela.state)
+        + "</td><td>mean "
+        + escapeHtml(ela.mean_difference || 0)
+        + "; p95 "
+        + escapeHtml(ela.p95_difference || 0)
+        + "; max "
+        + escapeHtml(ela.max_difference || 0)
+        + "</td><td>"
+        + escapeHtml(ela.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>JPEG</td><td>"
+        + escapeHtml(jpeg.state)
+        + "</td><td>grid "
+        + escapeHtml(jpeg.block_grid_score || 0)
+        + "; double "
+        + escapeHtml(jpeg.possible_double_compression_signal || false)
+        + "</td><td>"
+        + escapeHtml(jpeg.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>Noise</td><td>"
+        + escapeHtml(noise.state)
+        + "</td><td>"
+        + escapeHtml(noise.inconsistency_score || 0)
+        + "</td><td>"
+        + escapeHtml(noise.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>Sharpness</td><td>"
+        + escapeHtml(sharpness.state)
+        + "</td><td>"
+        + escapeHtml(sharpness.inconsistency_score || 0)
+        + "</td><td>"
+        + escapeHtml(sharpness.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>Alpha</td><td>"
+        + escapeHtml(alpha.state)
+        + "</td><td>ratio "
+        + escapeHtml(alpha.non_opaque_pixel_ratio || 0)
+        + "; boundary "
+        + escapeHtml(alpha.abrupt_boundary_score || 0)
+        + "</td><td>"
+        + escapeHtml(alpha.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>Resampling</td><td>"
+        + escapeHtml(resampling.state)
+        + "</td><td>"
+        + escapeHtml(resampling.score || 0)
+        + "</td><td>"
+        + escapeHtml(resampling.reason_code || "")
+        + "</td></tr>";
+    html += "<tr><td>Copy-Move</td><td>"
+        + escapeHtml(copyMove.state)
+        + "</td><td>"
+        + escapeHtml(copyMove.candidate_count || 0)
+        + "</td><td>"
+        + escapeHtml(copyMove.reason_code || "")
+        + "</td></tr>";
+    html += "</table>";
+
+    const regions = Array.isArray(manipulation.regions)
+        ? manipulation.regions
+        : [];
+
+    if (regions.length) {
+        html += "<table><tr><th>Region</th><th>BBox</th>"
+            + "<th>Signal</th><th>Score</th>"
+            + "<th>Reason</th></tr>";
+
+        for (const region of regions) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(region.region_id) + "</td>"
+                + "<td>" + escapeHtml(pageList(region.bbox)) + "</td>"
+                + "<td>" + escapeHtml(region.signal_type) + "</td>"
+                + "<td>" + escapeHtml(region.score) + "</td>"
+                + "<td>" + escapeHtml(region.reason_code) + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    return html;
+}
+
 function renderEvidenceGraph(graph) {
     if (!graph) {
         return "";
@@ -977,6 +1129,7 @@ function renderPages(pages) {
         + "<th>Status</th><th>PDF-Risiko</th>"
         + "<th>Recoverability</th><th>Image-Forensics</th>"
         + "<th>Image-Recoverability</th>"
+        + "<th>Image-Manipulation</th>"
         + "<th>Befunde</th>"
         + "<th>Warnungen</th><th>Fehler</th></tr>";
 
@@ -1016,6 +1169,14 @@ function renderPages(pages) {
                 + " Score "
                 + String(imageRecovery.best_score || 0)
             : "keine";
+        const imageManipulation = page.image_manipulation;
+        const imageManipulationText = imageManipulation
+            ? String(imageManipulation.status || "unsupported")
+                + " Signale "
+                + String(imageManipulation.review_signal_count || 0)
+                + " Regionen "
+                + String(imageManipulation.region_count || 0)
+            : "keine";
 
         html += "<tr>"
             + "<td>" + escapeHtml(page.page_number) + "</td>"
@@ -1025,6 +1186,7 @@ function renderPages(pages) {
             + "<td>" + escapeHtml(recoveryText) + "</td>"
             + "<td>" + escapeHtml(imageForensicsText) + "</td>"
             + "<td>" + escapeHtml(imageRecoveryText) + "</td>"
+            + "<td>" + escapeHtml(imageManipulationText) + "</td>"
             + "<td>" + escapeHtml(pageList(page.finding_codes)) + "</td>"
             + "<td>" + escapeHtml(page.warning_count) + "</td>"
             + "<td>" + escapeHtml(page.error_count) + "</td>"
@@ -1036,6 +1198,9 @@ function renderPages(pages) {
     for (const page of pages) {
         html += renderImageRecoverabilityGroups(
             page.image_recoverability
+        );
+        html += renderImageManipulationPage(
+            page.image_manipulation
         );
     }
 
@@ -1087,6 +1252,9 @@ async function refreshDocumentResults() {
                 )
                 + renderImageRecoverability(
                     documentResult.image_recoverability
+                )
+                + renderImageManipulation(
+                    documentResult.image_manipulation
                 )
                 + "<p class='small'>"
                 + escapeHtml(documentResult.pdf_candidate_notice || "")

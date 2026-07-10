@@ -1,0 +1,82 @@
+# Image Manipulation Detection Phase 1
+
+Image Manipulation Detection Phase 1 records deterministic classical
+forensic signals that may require review. It does not use AI and does
+not prove that an image was manipulated.
+
+The review wording is intentional: image inconsistencies can have
+benign causes such as compression, resizing, transparency workflows,
+screen captures, or export settings. Multiple signals can raise review
+priority, but they are still contextual indicators.
+
+## Signals
+
+Phase 1 implements a bounded set of numeric signals:
+
+- Error Level Analysis for JPEG sources by recompressing in memory at a
+  fixed quality and measuring difference statistics.
+- JPEG indicators including source format, JPEG presence, quantization
+  table count, quantization fingerprint hash, block-grid score, and a
+  conservative possible double-compression indicator.
+- Local noise inconsistency using bounded regional high-pass residual
+  statistics.
+- Local sharpness inconsistency using bounded regional Laplacian
+  variance statistics.
+- Alpha/transparency inconsistency using alpha presence, non-opaque
+  pixel ratio, and abrupt alpha-boundary indicators.
+- Explicit unsupported extension points for resampling and copy-move
+  detection where Phase 1 does not yet provide a robust deterministic
+  detector.
+
+For non-JPEG sources, ELA and JPEG-specific indicators are reported as
+`unsupported` rather than silently treating the absence of JPEG data as
+evidence.
+
+## Region Model
+
+Regional findings are capped and privacy-safe. Each region records:
+
+- stable region ID
+- bounded `[x, y, width, height]` bbox
+- signal type
+- numeric score
+- confidence string
+- reason code
+
+Regions never contain raw pixels, source image crops, ELA images, or
+private filesystem paths.
+
+## States
+
+Page-level states are:
+
+- `no_significant_signal`
+- `weak_review_signal`
+- `review_required`
+- `multiple_inconsistency_signals`
+- `unsupported`
+
+These are review states, not manipulation verdicts. The suite must not
+mark a document unsafe based only on ELA, noise, or sharpness
+statistics.
+
+## Privacy
+
+Standard API, dashboard, CLI, and HTML report output includes only
+counts, states, reason codes, hashes, numeric summaries, and bounded
+region metadata. It does not embed source images, raw pixels, generated
+ELA images, enhanced images, raw OCR text, or private paths.
+
+Forensic mode may add safe numeric evidence-graph references such as
+ELA mean difference, noise inconsistency, sharpness inconsistency,
+bboxes, and scores. It still does not expose raw pixels by default.
+
+## Integration
+
+Image manipulation analysis is attached to page metadata and summarized
+at document level. The unified evidence graph adds
+`image_manipulation_signal` nodes and support edges from bounded region
+nodes to page-level manipulation signals. Compact report and dashboard
+sections show the state, signal counts, ELA summary, JPEG indicators,
+noise/sharpness inconsistency, alpha indicators, unsupported extension
+states, and region tables.

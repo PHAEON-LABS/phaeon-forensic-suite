@@ -28,6 +28,7 @@ NODE_CATEGORIES = {
     "recoverability_signal",
     "document_history_signal",
     "image_forensics_signal",
+    "image_manipulation_signal",
     "pipeline_competition_group",
     "risk_signal",
     "cross_page_signal",
@@ -81,6 +82,12 @@ IMAGE_RECOVERABILITY_STATUSES = {
     "possible_recovery",
     "multi_pipeline_support",
     "review_required",
+}
+
+IMAGE_MANIPULATION_REVIEW_STATUSES = {
+    "weak_review_signal",
+    "review_required",
+    "multiple_inconsistency_signals",
 }
 
 DOCUMENT_HISTORY_FIELDS = (
@@ -352,6 +359,7 @@ def build_evidence_graph(
 
     _add_document_recoverability_nodes(builder, document)
     _add_document_image_recoverability_nodes(builder, document)
+    _add_document_image_manipulation_nodes(builder, document)
     _add_document_history_nodes(builder, document, page_nodes)
     _add_risk_nodes(builder, document, page_nodes)
     _add_cross_page_nodes(builder, document, page_nodes)
@@ -676,6 +684,138 @@ def _add_page_nodes(
                         recoverability_id=group_node,
                     )
 
+    image_manipulation = page.metadata.get("image_manipulation")
+
+    if isinstance(image_manipulation, Mapping):
+        status = str(image_manipulation.get("status", ""))
+
+        if status in IMAGE_MANIPULATION_REVIEW_STATUSES:
+            references = []
+
+            if builder.policy.enabled:
+                ela = (
+                    image_manipulation.get("ela")
+                    if isinstance(image_manipulation.get("ela"), Mapping)
+                    else {}
+                )
+                noise = (
+                    image_manipulation.get("noise")
+                    if isinstance(image_manipulation.get("noise"), Mapping)
+                    else {}
+                )
+                sharpness = (
+                    image_manipulation.get("sharpness")
+                    if isinstance(
+                        image_manipulation.get("sharpness"),
+                        Mapping,
+                    )
+                    else {}
+                )
+                references = [
+                    f"ela_mean:{ela.get('mean_difference', 0)}",
+                    (
+                        "noise_inconsistency:"
+                        f"{noise.get('inconsistency_score', 0)}"
+                    ),
+                    (
+                        "sharpness_inconsistency:"
+                        f"{sharpness.get('inconsistency_score', 0)}"
+                    ),
+                ]
+
+            node = builder.add_node(
+                f"page:{page.page_number}:image_manipulation:{status}",
+                category="image_manipulation_signal",
+                source="image_manipulation",
+                reason_code=status,
+                confidence=(
+                    "medium"
+                    if status
+                    in {
+                        "review_required",
+                        "multiple_inconsistency_signals",
+                    }
+                    else "low"
+                ),
+                severity="review",
+                pages=[page.page_number],
+                count=_non_negative_int(
+                    image_manipulation.get("review_signal_count")
+                ),
+                references=references,
+            )
+            builder.add_edge(
+                page_node,
+                node,
+                relation="has_signal",
+                reason_code="page_has_image_manipulation_signal",
+                confidence="medium",
+            )
+            builder.add_page_group(
+                page.page_number,
+                signal_id=node,
+            )
+
+            regions = image_manipulation.get("regions")
+
+            if isinstance(regions, list):
+                for region in regions[:MAX_SAFE_NODE_REFERENCES]:
+                    if not isinstance(region, Mapping):
+                        continue
+
+                    region_id = str(region.get("region_id", ""))
+
+                    if not region_id:
+                        continue
+
+                    bbox = region.get("bbox")
+
+                    if not isinstance(bbox, list):
+                        bbox = []
+
+                    region_node = builder.add_node(
+                        (
+                            f"page:{page.page_number}:"
+                            f"image_manipulation_region:{region_id}"
+                        ),
+                        category="image_manipulation_signal",
+                        source="image_manipulation",
+                        reason_code=str(
+                            region.get("reason_code", "")
+                        ),
+                        confidence=str(
+                            region.get("confidence", "low")
+                        ),
+                        severity="review",
+                        pages=[page.page_number],
+                        count=1,
+                        references=(
+                            [
+                                "bbox:"
+                                + ",".join(
+                                    str(value)
+                                    for value in bbox[:4]
+                                ),
+                                f"score:{region.get('score', 0)}",
+                            ]
+                            if builder.policy.enabled
+                            else []
+                        ),
+                    )
+                    builder.add_edge(
+                        region_node,
+                        node,
+                        relation="supports",
+                        reason_code=(
+                            "region_supports_image_manipulation_signal"
+                        ),
+                        confidence="medium",
+                    )
+                    builder.add_page_group(
+                        page.page_number,
+                        signal_id=region_node,
+                    )
+
     for finding in page.findings:
         category = (
             "ocr_signal"
@@ -789,6 +929,51 @@ def _add_document_image_recoverability_nodes(
     )
 
 
+def _add_document_image_manipulation_nodes(
+    builder: _GraphBuilder,
+    document: DocumentAnalysisResult,
+) -> None:
+    manipulation = document.metadata.get("image_manipulation")
+
+    if not isinstance(manipulation, Mapping):
+        return
+
+    status = str(manipulation.get("status", ""))
+
+    if status not in IMAGE_MANIPULATION_REVIEW_STATUSES:
+        return
+
+    pages = manipulation.get("review_pages")
+    confidence = (
+        "medium"
+        if status
+        in {
+            "review_required",
+            "multiple_inconsistency_signals",
+        }
+        else "low"
+    )
+    node = builder.add_node(
+        f"document:image_manipulation:{status}",
+        category="image_manipulation_signal",
+        source="image_manipulation",
+        reason_code=status,
+        confidence=confidence,
+        severity="review",
+        pages=pages if isinstance(pages, list) else [],
+        count=_non_negative_int(
+            manipulation.get("review_page_count")
+        ),
+    )
+    builder.add_edge(
+        "document",
+        node,
+        relation="has_signal",
+        reason_code="document_has_image_manipulation_signal",
+        confidence=confidence,
+    )
+
+
 def _add_document_history_nodes(
     builder: _GraphBuilder,
     document: DocumentAnalysisResult,
@@ -887,6 +1072,8 @@ def _add_risk_nodes(
                 or ":pdf_structure:" in evidence_id
                 or ":image_forensics:" in evidence_id
                 or ":image_recoverability:" in evidence_id
+                or ":image_manipulation:" in evidence_id
+                or ":image_manipulation_region:" in evidence_id
                 or ":pipeline_competition:" in evidence_id
             ):
                 builder.add_edge(
