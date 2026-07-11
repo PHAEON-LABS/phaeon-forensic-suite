@@ -1121,6 +1121,35 @@ function renderForensicWorkspace(workspace) {
     return html;
 }
 
+function renderForensicExplanations(payload) {
+    if (!payload || !Array.isArray(payload.explanations)
+            || payload.explanations.length === 0) {
+        return "";
+    }
+    let html = "<h4>Technical explanations</h4><div class='grid'>";
+    for (const item of payload.explanations) {
+        const observed = Array.isArray(item.observed_facts) ? item.observed_facts : [];
+        const alternatives = Array.isArray(item.alternative_explanations) ? item.alternative_explanations : [];
+        const limitations = Array.isArray(item.limitations) ? item.limitations : [];
+        const pages = Array.isArray(item.related_pages) ? item.related_pages : [];
+        const evidence = Array.isArray(item.supporting_evidence_node_ids) ? item.supporting_evidence_node_ids : [];
+        html += "<article class='card'>"
+            + "<h4>" + escapeHtml(item.title || "") + "</h4>"
+            + "<p><span class='badge'>" + escapeHtml(item.category || "") + "</span> "
+            + "<span class='badge'>confidence: " + escapeHtml(item.confidence || "") + "</span></p>"
+            + "<p>" + escapeHtml(item.summary || "") + "</p>"
+            + "<p><b>Observed evidence:</b> " + escapeHtml(pageList(observed)) + "</p>"
+            + "<p><b>Interpretation:</b> " + escapeHtml(item.inferred_interpretation || "") + "</p>"
+            + "<p><b>Alternatives:</b> " + escapeHtml(pageList(alternatives)) + "</p>"
+            + "<p><b>Limitations:</b> " + escapeHtml(pageList(limitations)) + "</p>"
+            + "<p><b>Recommended action:</b> " + escapeHtml(item.recommended_review_action || "") + "</p>"
+            + "<p><b>Pages:</b> " + escapeHtml(pageList(pages))
+            + " <b>Evidence:</b> " + escapeHtml(pageList(evidence)) + "</p>"
+            + "</article>";
+    }
+    return html + "</div>";
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -1278,6 +1307,9 @@ async function refreshDocumentResults() {
                 )
                 + renderForensicWorkspace(
                     documentResult.forensic_workspace
+                )
+                + renderForensicExplanations(
+                    documentResult.forensic_explanations
                 )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability

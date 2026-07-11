@@ -15,6 +15,7 @@ IMAGE_RECOVERABILITY = "image_recoverability"
 IMAGE_MANIPULATION = "image_manipulation"
 DOCUMENT_HISTORY = "document_history"
 UNIFIED_WORKSPACE = "unified_workspace"
+EXPLAINABLE_FORENSICS = "explainable_forensics"
 
 EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
@@ -23,6 +24,7 @@ EVIDENCE_AREAS = (
     IMAGE_MANIPULATION,
     DOCUMENT_HISTORY,
     UNIFIED_WORKSPACE,
+    EXPLAINABLE_FORENSICS,
 )
 
 EXTENSION_POINTS = {
@@ -73,6 +75,12 @@ EXTENSION_POINTS = {
         "page_object_references",
         "confidence_reason_model",
         "presentation_policy",
+    ),
+    EXPLAINABLE_FORENSICS: (
+        "deterministic_explanations",
+        "evidence_support_edges",
+        "ranked_review_actions",
+        "safe_standard_and_forensic_views",
     ),
 }
 

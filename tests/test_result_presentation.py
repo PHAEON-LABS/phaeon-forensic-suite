@@ -448,6 +448,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "pdf_structure_risk",
                 "forensic_workspace",
                 "evidence_graph",
+                "forensic_explanations",
                 "pdf_candidate_notice",
                 "cross_page_findings",
                 "pages",

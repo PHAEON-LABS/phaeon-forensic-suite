@@ -1,5 +1,7 @@
 # Recoverability Engine Phase 1
 
+Explainable Forensics reports confirmed recoverability only when the trace records a text object behind a later overlapping visual overlay. Rectangle-before-text ordering does not produce a confirmed recoverable-text explanation. The wording is deliberately limited to the traced PDF object model and never implies that all redactions are reversible.
+
 Forensic-Suite 2.10-dev adds a Phase 1 PDF recoverability check for a
 narrow case: PDF text operators that remain in the content stream and are
 painted over by later rectangle overlays. This is object-model recovery,

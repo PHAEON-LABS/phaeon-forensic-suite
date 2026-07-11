@@ -28,6 +28,9 @@ from forensic_suite.core.image_recoverability import (
 from forensic_suite.core.image_manipulation import (
     sanitized_image_manipulation,
 )
+from forensic_suite.core.forensic_explanations import (
+    sanitized_forensic_explanations,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -1107,6 +1110,9 @@ def document_presentation(
         "evidence_graph": _evidence_graph_presentation(
             document.metadata.get("evidence_graph")
         ),
+        "forensic_explanations": sanitized_forensic_explanations(
+            document.metadata.get("forensic_explanations")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -1214,6 +1220,22 @@ def format_document_presentation(
     pdf_risk = presentation.get("pdf_structure_risk")
     document_history = presentation.get("document_history")
     evidence_graph = presentation.get("evidence_graph")
+    explanations = presentation.get("forensic_explanations")
+
+    if isinstance(explanations, Mapping):
+        lines.append(
+            "Forensic explanations: "
+            f"{explanations.get('count', 0)} deterministic review findings"
+        )
+        for explanation in explanations.get("explanations", [])[:5]:
+            if isinstance(explanation, Mapping):
+                lines.append(
+                    "- Explanation: "
+                    f"{explanation.get('title')} "
+                    f"[{explanation.get('category')}; "
+                    f"confidence {explanation.get('confidence')}]: "
+                    f"{explanation.get('summary')}"
+                )
 
     if isinstance(evidence_graph, Mapping):
         lines.append(

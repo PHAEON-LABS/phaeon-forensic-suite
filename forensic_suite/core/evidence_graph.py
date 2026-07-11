@@ -34,6 +34,7 @@ NODE_CATEGORIES = {
     "cross_page_signal",
     "ocr_signal",
     "page_finding",
+    "explanation",
 }
 
 EDGE_RELATIONS = {
@@ -363,7 +364,49 @@ def build_evidence_graph(
     _add_document_history_nodes(builder, document, page_nodes)
     _add_risk_nodes(builder, document, page_nodes)
     _add_cross_page_nodes(builder, document, page_nodes)
+    _add_explanation_nodes(builder, document)
     return builder.payload()
+
+
+def _add_explanation_nodes(
+    builder: _GraphBuilder,
+    document: DocumentAnalysisResult,
+) -> None:
+    payload = document.metadata.get("forensic_explanations")
+    explanations = (
+        payload.get("explanations", [])
+        if isinstance(payload, Mapping)
+        else []
+    )
+    for explanation in explanations[:MAX_SAFE_NODE_REFERENCES * 3]:
+        if not isinstance(explanation, Mapping):
+            continue
+        explanation_id = str(explanation.get("id", ""))
+        node = builder.add_node(
+            explanation_id,
+            category="explanation",
+            source="forensic_explanations",
+            reason_code=str(explanation.get("category", "explanation")),
+            confidence=str(explanation.get("confidence", "low")),
+            severity=str(explanation.get("severity", "info")),
+            pages=(explanation.get("related_pages", [])
+                   if isinstance(explanation.get("related_pages"), list)
+                   else []),
+            count=len(explanation.get("observed_facts", []))
+            if isinstance(explanation.get("observed_facts"), list) else 0,
+        )
+        builder.add_edge(
+            "document", node, relation="contains",
+            reason_code="document_contains_explanation", confidence="high",
+        )
+        evidence_ids = explanation.get("supporting_evidence_node_ids", [])
+        if isinstance(evidence_ids, list):
+            for evidence_id in evidence_ids[:MAX_SAFE_NODE_REFERENCES]:
+                builder.add_edge(
+                    str(evidence_id), node, relation="supports",
+                    reason_code="evidence_supports_explanation",
+                    confidence=str(explanation.get("confidence", "low")),
+                )
 
 
 def _add_page_nodes(

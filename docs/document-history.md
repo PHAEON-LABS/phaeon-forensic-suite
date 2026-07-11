@@ -1,5 +1,7 @@
 # PDF Document History Analysis Phase 1
 
+Revision structures combined with metadata consistency signals can produce a document-history explanation. Embedded files, actions, and JavaScript markers produce a separate active-content review explanation. Counts and marker types are reported; content bodies and metadata values remain hidden by default.
+
 Document History Analysis Phase 1 detects structural PDF signals that
 may indicate revision history, embedded material, actions, or metadata
 inconsistency relevant to forensic review.

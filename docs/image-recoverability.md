@@ -1,5 +1,7 @@
 # Image Recoverability Phase 1
 
+Cross-family OCR support can produce an `image_recoverability_candidate` explanation. It remains a human-review candidate, not confirmed recovery; raw OCR text and pixels are excluded from explanations and default presentation.
+
 Image Recoverability Phase 1 runs a fixed set of deterministic,
 classical image enhancement pipelines and compares their OCR metrics
 against baseline OCR. It is a review aid for weak, obscured,

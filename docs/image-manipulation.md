@@ -1,5 +1,7 @@
 # Image Manipulation Detection Phase 2
 
+Explainable Forensics ranks image review findings supported by several independent analysis families above a single weak signal. These deterministic statistical inconsistencies require contextual forensic review and are not proof of manipulation, authorship, cause, or intent.
+
 Image Manipulation Detection Phase 2 records deterministic classical
 forensic signals that may require review. It does not use AI and does
 not prove that an image was manipulated.

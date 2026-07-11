@@ -24,6 +24,9 @@ from forensic_suite.core.forensic_mode import (
     ForensicModePolicy,
     forensic_mode_policy,
 )
+from forensic_suite.core.forensic_explanations import (
+    generate_forensic_explanations,
+)
 from forensic_suite.core.forensic_workspace import (
     build_forensic_workspace_metadata,
 )
@@ -922,6 +925,12 @@ def build_document_results(
                 if structure_summary is not None
                 else ()
             ),
+        )
+        document.metadata["forensic_explanations"] = (
+            generate_forensic_explanations(
+                document,
+                mode_policy=policy,
+            )
         )
         document.metadata["evidence_graph"] = build_evidence_graph(
             document,

@@ -141,6 +141,39 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                 "</p>"
             )
 
+            explanations = document.get("forensic_explanations")
+            explanation_items = (
+                explanations.get("explanations", [])
+                if isinstance(explanations, dict)
+                else []
+            )
+            if explanation_items:
+                html.append("<h4>Technical explanations</h4><div class='grid'>")
+                for explanation in explanation_items:
+                    if not isinstance(explanation, dict):
+                        continue
+                    def safe_list(key):
+                        values = explanation.get(key, [])
+                        if not isinstance(values, list):
+                            return ""
+                        return ", ".join(escape(str(value)) for value in values)
+                    html.append(
+                        "<article class='card'>"
+                        f"<h4>{escape(str(explanation.get('title', '')))}</h4>"
+                        f"<p><span class='badge'>{escape(str(explanation.get('category', '')))}</span>"
+                        f"<span class='badge'>confidence: {escape(str(explanation.get('confidence', '')))}</span></p>"
+                        f"<p>{escape(str(explanation.get('summary', '')))}</p>"
+                        f"<p><b>Observed evidence:</b> {safe_list('observed_facts')}</p>"
+                        f"<p><b>Interpretation:</b> {escape(str(explanation.get('inferred_interpretation', '')))}</p>"
+                        f"<p><b>Alternatives:</b> {safe_list('alternative_explanations')}</p>"
+                        f"<p><b>Limitations:</b> {safe_list('limitations')}</p>"
+                        f"<p><b>Recommended action:</b> {escape(str(explanation.get('recommended_review_action', '')))}</p>"
+                        f"<p><b>Pages:</b> {safe_list('related_pages')} "
+                        f"<b>Evidence:</b> {safe_list('supporting_evidence_node_ids')}</p>"
+                        "</article>"
+                    )
+                html.append("</div>")
+
             pdf_summary = document.get("pdf_structure")
 
             if pdf_summary:

@@ -1,5 +1,7 @@
 # Unified Evidence Graph Phase 1
 
+Explainable Forensics Phase 1 adds bounded `explanation` nodes. Existing evidence nodes connect to an explanation with deterministic `supports` edges, while the document contains each explanation node. Explanations reference only safe node IDs; raw content is never copied into the graph. See [explainable-forensics.md](explainable-forensics.md).
+
 The Unified Evidence Graph correlates existing Forensic-Suite findings
 into a bounded, privacy-safe workspace model. It is intended as a
 navigation and correlation aid, not as proof of manipulation or proof

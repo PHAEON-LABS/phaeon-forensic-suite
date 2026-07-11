@@ -1,5 +1,7 @@
 # Forensic Mode and Workspace Foundation
 
+Technical explanations follow the same privacy boundary. Standard mode shows concise review-safe content. Forensic mode may additionally show safe evidence IDs, reason codes, ranking metrics, and bounded object/fragment/region references. It does not enable raw text, OCR output, pixels, streams, JavaScript bodies, embedded content, or private paths by default.
+
 Forensic-Suite has two presentation policies:
 
 - Standard mode is the default. It keeps reports, API payloads,
