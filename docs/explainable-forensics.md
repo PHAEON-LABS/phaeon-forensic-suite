@@ -11,3 +11,5 @@ Confirmed PDF recoverability requires a trace showing text data followed by a la
 Standard mode presents concise explanations without evidence node IDs, reason codes, ranking metrics, or private implementation details. Forensic mode may add safe IDs, hashes, reason codes, counts, and object/fragment/region references. Neither mode exposes raw recovered text, raw OCR text, pixels, streams, JavaScript bodies, embedded content, or private paths by default.
 
 The explanations are technical review aids. They are not legal conclusions, do not identify an actor, do not attribute intent, and do not mean that every redaction is reversible.
+
+Correlation Engine Phase 1 can reference explanation IDs as cautious supporting context. An explanation contributes only when it applies to the correlated page or document scope; it does not convert a correlation into proof.

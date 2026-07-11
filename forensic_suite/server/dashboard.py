@@ -1150,6 +1150,35 @@ function renderForensicExplanations(payload) {
     return html + "</div>";
 }
 
+function renderForensicCorrelations(payload) {
+    if (!payload || !Array.isArray(payload.correlations)
+            || payload.correlations.length === 0) {
+        return "";
+    }
+    let html = "<h4>Correlations</h4><div class='grid'>";
+    for (const item of payload.correlations) {
+        const pages = Array.isArray(item.related_pages) ? item.related_pages : [];
+        const observed = Array.isArray(item.observed_facts) ? item.observed_facts : [];
+        const alternatives = Array.isArray(item.alternative_explanations) ? item.alternative_explanations : [];
+        const limitations = Array.isArray(item.limitations) ? item.limitations : [];
+        html += "<article class='card'>"
+            + "<h4>" + escapeHtml(item.category || "") + "</h4>"
+            + "<p><span class='badge'>" + escapeHtml(item.state || "") + "</span> "
+            + "<span class='badge'>score: " + escapeHtml(item.score || 0) + "</span> "
+            + "<span class='badge'>confidence: " + escapeHtml(item.confidence || "") + "</span></p>"
+            + "<p><b>Independent families/modules:</b> " + escapeHtml(item.independent_family_count || 0)
+            + " / " + escapeHtml(item.independent_module_count || 0) + "</p>"
+            + "<p><b>Pages:</b> " + escapeHtml(pageList(pages)) + "</p>"
+            + "<p><b>Observed facts:</b> " + escapeHtml(pageList(observed)) + "</p>"
+            + "<p><b>Interpretation:</b> " + escapeHtml(item.interpretation || "") + "</p>"
+            + "<p><b>Alternatives:</b> " + escapeHtml(pageList(alternatives)) + "</p>"
+            + "<p><b>Limitations:</b> " + escapeHtml(pageList(limitations)) + "</p>"
+            + "<p><b>Recommended action:</b> " + escapeHtml(item.recommended_review_action || "") + "</p>"
+            + "</article>";
+    }
+    return html + "</div>";
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -1310,6 +1339,9 @@ async function refreshDocumentResults() {
                 )
                 + renderForensicExplanations(
                     documentResult.forensic_explanations
+                )
+                + renderForensicCorrelations(
+                    documentResult.forensic_correlations
                 )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability

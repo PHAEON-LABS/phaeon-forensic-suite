@@ -2,6 +2,8 @@
 
 Explainable Forensics ranks image review findings supported by several independent analysis families above a single weak signal. These deterministic statistical inconsistencies require contextual forensic review and are not proof of manipulation, authorship, cause, or intent.
 
+The correlation engine counts ELA, JPEG, noise, sharpness, resampling, alpha, and copy-move as distinct bounded families. Multiple independent families outrank one weak family, but no correlation state means proven manipulation.
+
 Image Manipulation Detection Phase 2 records deterministic classical
 forensic signals that may require review. It does not use AI and does
 not prove that an image was manipulated.

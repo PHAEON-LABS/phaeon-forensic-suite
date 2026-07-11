@@ -174,6 +174,39 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     )
                 html.append("</div>")
 
+            correlations = document.get("forensic_correlations")
+            correlation_items = (
+                correlations.get("correlations", [])
+                if isinstance(correlations, dict)
+                else []
+            )
+            if correlation_items:
+                html.append("<h4>Correlations</h4><div class='grid'>")
+                for correlation in correlation_items:
+                    if not isinstance(correlation, dict):
+                        continue
+                    def correlation_list(key):
+                        values = correlation.get(key, [])
+                        if not isinstance(values, list):
+                            return ""
+                        return ", ".join(escape(str(value)) for value in values)
+                    html.append(
+                        "<article class='card'>"
+                        f"<h4>{escape(str(correlation.get('category', '')))}</h4>"
+                        f"<p><span class='badge'>{escape(str(correlation.get('state', '')))}</span>"
+                        f"<span class='badge'>score: {escape(str(correlation.get('score', '')))}</span>"
+                        f"<span class='badge'>confidence: {escape(str(correlation.get('confidence', '')))}</span></p>"
+                        f"<p><b>Independent families/modules:</b> {escape(str(correlation.get('independent_family_count', 0)))} / {escape(str(correlation.get('independent_module_count', 0)))}</p>"
+                        f"<p><b>Pages:</b> {correlation_list('related_pages')}</p>"
+                        f"<p><b>Observed facts:</b> {correlation_list('observed_facts')}</p>"
+                        f"<p><b>Interpretation:</b> {escape(str(correlation.get('interpretation', '')))}</p>"
+                        f"<p><b>Alternatives:</b> {correlation_list('alternative_explanations')}</p>"
+                        f"<p><b>Limitations:</b> {correlation_list('limitations')}</p>"
+                        f"<p><b>Recommended action:</b> {escape(str(correlation.get('recommended_review_action', '')))}</p>"
+                        "</article>"
+                    )
+                html.append("</div>")
+
             pdf_summary = document.get("pdf_structure")
 
             if pdf_summary:

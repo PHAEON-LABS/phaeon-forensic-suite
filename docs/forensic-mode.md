@@ -2,6 +2,8 @@
 
 Technical explanations follow the same privacy boundary. Standard mode shows concise review-safe content. Forensic mode may additionally show safe evidence IDs, reason codes, ranking metrics, and bounded object/fragment/region references. It does not enable raw text, OCR output, pixels, streams, JavaScript bodies, embedded content, or private paths by default.
 
+Correlations follow the same boundary. Standard mode shows category, state, bounded score, confidence, independent family/module counts, pages, and cautious review text. Forensic mode may additionally show safe evidence/explanation IDs and bounded region/object references.
+
 Forensic-Suite has two presentation policies:
 
 - Standard mode is the default. It keeps reports, API payloads,

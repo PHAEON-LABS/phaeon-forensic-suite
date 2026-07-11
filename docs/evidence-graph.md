@@ -2,6 +2,8 @@
 
 Explainable Forensics Phase 1 adds bounded `explanation` nodes. Existing evidence nodes connect to an explanation with deterministic `supports` edges, while the document contains each explanation node. Explanations reference only safe node IDs; raw content is never copied into the graph. See [explainable-forensics.md](explainable-forensics.md).
 
+Correlation Engine Phase 1 adds bounded `correlation` nodes. Correlation nodes link to supporting evidence and explanation nodes, while risk nodes support correlation review priority. Node and edge IDs remain stable and graph-wide node/edge caps still apply. See [correlation-engine.md](correlation-engine.md).
+
 The Unified Evidence Graph correlates existing Forensic-Suite findings
 into a bounded, privacy-safe workspace model. It is intended as a
 navigation and correlation aid, not as proof of manipulation or proof

@@ -31,6 +31,9 @@ from forensic_suite.core.image_manipulation import (
 from forensic_suite.core.forensic_explanations import (
     sanitized_forensic_explanations,
 )
+from forensic_suite.core.forensic_correlation import (
+    sanitized_forensic_correlations,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -1113,6 +1116,9 @@ def document_presentation(
         "forensic_explanations": sanitized_forensic_explanations(
             document.metadata.get("forensic_explanations")
         ),
+        "forensic_correlations": sanitized_forensic_correlations(
+            document.metadata.get("forensic_correlations")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -1221,6 +1227,23 @@ def format_document_presentation(
     document_history = presentation.get("document_history")
     evidence_graph = presentation.get("evidence_graph")
     explanations = presentation.get("forensic_explanations")
+    correlations = presentation.get("forensic_correlations")
+
+    if isinstance(correlations, Mapping):
+        lines.append(
+            "Forensic correlations: "
+            f"{correlations.get('count', 0)} bounded review groups"
+        )
+        for correlation in correlations.get("correlations", [])[:5]:
+            if isinstance(correlation, Mapping):
+                lines.append(
+                    "- Correlation: "
+                    f"{correlation.get('category')} "
+                    f"[{correlation.get('state')}; score "
+                    f"{correlation.get('score')}; pages "
+                    f"{correlation.get('related_pages')}]: "
+                    f"{correlation.get('interpretation')}"
+                )
 
     if isinstance(explanations, Mapping):
         lines.append(

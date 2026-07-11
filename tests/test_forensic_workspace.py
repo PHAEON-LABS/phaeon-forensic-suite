@@ -19,6 +19,7 @@ from forensic_suite.core.forensic_workspace import (
     PDF_RECOVERABILITY,
     UNIFIED_WORKSPACE,
     EXPLAINABLE_FORENSICS,
+    FORENSIC_CORRELATION,
     build_forensic_workspace_metadata,
     sanitized_forensic_workspace,
 )
@@ -74,6 +75,7 @@ class ForensicWorkspaceTests(unittest.TestCase):
                 DOCUMENT_HISTORY,
                 UNIFIED_WORKSPACE,
                 EXPLAINABLE_FORENSICS,
+                FORENSIC_CORRELATION,
             ),
         )
 

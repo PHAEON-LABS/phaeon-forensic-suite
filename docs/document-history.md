@@ -2,6 +2,8 @@
 
 Revision structures combined with metadata consistency signals can produce a document-history explanation. Embedded files, actions, and JavaScript markers produce a separate active-content review explanation. Counts and marker types are reported; content bodies and metadata values remain hidden by default.
 
+Correlation groups may link revision/history signals with recoverability or active-content markers. These signals may come from different revisions or legitimate workflows; the correlation does not establish execution, cause, actor, or intent.
+
 Document History Analysis Phase 1 detects structural PDF signals that
 may indicate revision history, embedded material, actions, or metadata
 inconsistency relevant to forensic review.

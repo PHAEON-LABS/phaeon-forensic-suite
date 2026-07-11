@@ -27,6 +27,9 @@ from forensic_suite.core.forensic_mode import (
 from forensic_suite.core.forensic_explanations import (
     generate_forensic_explanations,
 )
+from forensic_suite.core.forensic_correlation import (
+    generate_forensic_correlations,
+)
 from forensic_suite.core.forensic_workspace import (
     build_forensic_workspace_metadata,
 )
@@ -928,6 +931,12 @@ def build_document_results(
         )
         document.metadata["forensic_explanations"] = (
             generate_forensic_explanations(
+                document,
+                mode_policy=policy,
+            )
+        )
+        document.metadata["forensic_correlations"] = (
+            generate_forensic_correlations(
                 document,
                 mode_policy=policy,
             )

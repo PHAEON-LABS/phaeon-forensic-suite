@@ -16,6 +16,7 @@ IMAGE_MANIPULATION = "image_manipulation"
 DOCUMENT_HISTORY = "document_history"
 UNIFIED_WORKSPACE = "unified_workspace"
 EXPLAINABLE_FORENSICS = "explainable_forensics"
+FORENSIC_CORRELATION = "forensic_correlation"
 
 EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
@@ -25,6 +26,7 @@ EVIDENCE_AREAS = (
     DOCUMENT_HISTORY,
     UNIFIED_WORKSPACE,
     EXPLAINABLE_FORENSICS,
+    FORENSIC_CORRELATION,
 )
 
 EXTENSION_POINTS = {
@@ -81,6 +83,12 @@ EXTENSION_POINTS = {
         "evidence_support_edges",
         "ranked_review_actions",
         "safe_standard_and_forensic_views",
+    ),
+    FORENSIC_CORRELATION: (
+        "independent_signal_taxonomy",
+        "bounded_correlation_groups",
+        "shared_region_review_priority",
+        "correlation_graph_edges",
     ),
 }
 
