@@ -36,6 +36,7 @@ NODE_CATEGORIES = {
     "page_finding",
     "explanation",
     "correlation",
+    "confidence",
 }
 
 EDGE_RELATIONS = {
@@ -367,6 +368,7 @@ def build_evidence_graph(
     _add_cross_page_nodes(builder, document, page_nodes)
     _add_explanation_nodes(builder, document)
     _add_correlation_nodes(builder, document)
+    _add_confidence_nodes(builder, document)
     return builder.payload()
 
 
@@ -465,6 +467,86 @@ def _add_correlation_nodes(
             builder.add_edge(
                 risk_id, node, relation="supports",
                 reason_code="risk_supports_correlation_review_priority",
+                confidence="medium",
+            )
+
+
+def _add_confidence_nodes(
+    builder: _GraphBuilder,
+    document: DocumentAnalysisResult,
+) -> None:
+    payload = document.metadata.get("forensic_confidence")
+    sections = (
+        payload.get("sections", [])
+        if isinstance(payload, Mapping)
+        else []
+    )
+    for section in sections[:8]:
+        if not isinstance(section, Mapping):
+            continue
+        confidence_id = str(section.get("id", ""))
+        node = builder.add_node(
+            confidence_id,
+            category="confidence",
+            source="forensic_confidence",
+            reason_code=str(section.get("domain", "confidence")),
+            confidence=str(section.get("level", "insufficient_evidence")),
+            severity="review_priority",
+            count=_non_negative_int(section.get("score")),
+        )
+        builder.add_edge(
+            "document", node, relation="contains",
+            reason_code="document_contains_confidence_section",
+            confidence="high",
+        )
+        for key, relation, reason in (
+            ("supporting_correlation_ids", "supports", "confidence_links_supporting_correlation"),
+            ("supporting_explanation_ids", "correlates_with", "confidence_links_supporting_explanation"),
+            ("supporting_evidence_node_ids", "supports", "confidence_links_supporting_evidence"),
+        ):
+            references = section.get(key, [])
+            if not isinstance(references, list):
+                continue
+            for reference in references[:MAX_SAFE_NODE_REFERENCES]:
+                builder.add_edge(
+                    node, str(reference), relation=relation,
+                    reason_code=reason,
+                    confidence=str(section.get("level", "low")),
+                )
+        builder.add_edge(
+            "document:risk:pdf_structure", node,
+            relation="correlates_with",
+            reason_code="document_review_priority_links_confidence",
+            confidence="medium",
+        )
+        correlation_ids = set(
+            str(value)
+            for value in section.get("supporting_correlation_ids", [])
+            if isinstance(section.get("supporting_correlation_ids"), list)
+        )
+        correlation_payload = document.metadata.get("forensic_correlations")
+        correlations = (
+            correlation_payload.get("correlations", [])
+            if isinstance(correlation_payload, Mapping)
+            else []
+        )
+        related_pages = {
+            _safe_page(page)
+            for correlation in correlations
+            if isinstance(correlation, Mapping)
+            and str(correlation.get("id", "")) in correlation_ids
+            for page in (
+                correlation.get("related_pages", [])
+                if isinstance(correlation.get("related_pages"), list)
+                else []
+            )
+            if _safe_page(page) >= 1
+        }
+        for page_number in sorted(related_pages)[:MAX_SAFE_NODE_REFERENCES]:
+            builder.add_edge(
+                f"page:{page_number}:risk:pdf_structure", node,
+                relation="correlates_with",
+                reason_code="page_review_priority_links_confidence",
                 confidence="medium",
             )
 

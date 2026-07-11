@@ -20,6 +20,7 @@ from forensic_suite.core.forensic_workspace import (
     UNIFIED_WORKSPACE,
     EXPLAINABLE_FORENSICS,
     FORENSIC_CORRELATION,
+    FORENSIC_CONFIDENCE,
     build_forensic_workspace_metadata,
     sanitized_forensic_workspace,
 )
@@ -76,6 +77,7 @@ class ForensicWorkspaceTests(unittest.TestCase):
                 UNIFIED_WORKSPACE,
                 EXPLAINABLE_FORENSICS,
                 FORENSIC_CORRELATION,
+                FORENSIC_CONFIDENCE,
             ),
         )
 

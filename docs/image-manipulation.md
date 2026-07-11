@@ -4,6 +4,8 @@ Explainable Forensics ranks image review findings supported by several independe
 
 The correlation engine counts ELA, JPEG, noise, sharpness, resampling, alpha, and copy-move as distinct bounded families. Multiple independent families outrank one weak family, but no correlation state means proven manipulation.
 
+Image-manipulation review confidence rewards independent families and traceable regions. ELA without noise/sharpness support and isolated copy-move candidates receive contradiction penalties. This domain remains separate from recoverability and never means confirmed manipulation.
+
 Image Manipulation Detection Phase 2 records deterministic classical
 forensic signals that may require review. It does not use AI and does
 not prove that an image was manipulated.

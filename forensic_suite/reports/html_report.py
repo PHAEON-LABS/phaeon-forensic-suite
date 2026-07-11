@@ -207,6 +207,45 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     )
                 html.append("</div>")
 
+            confidence = document.get("forensic_confidence")
+            confidence_sections = (
+                confidence.get("sections", [])
+                if isinstance(confidence, dict)
+                else []
+            )
+            if confidence_sections:
+                html.append("<h4>Confidence</h4><div class='grid'>")
+                for section in confidence_sections:
+                    if not isinstance(section, dict):
+                        continue
+                    def confidence_list(key):
+                        values = section.get(key, [])
+                        if not isinstance(values, list):
+                            return ""
+                        return ", ".join(escape(str(value)) for value in values)
+                    coverage = section.get("coverage_summary", {})
+                    html.append(
+                        "<article class='card'>"
+                        f"<h4>{escape(str(section.get('domain', '')))}</h4>"
+                        f"<p><span class='badge'>score: {escape(str(section.get('score', 0)))}</span>"
+                        f"<span class='badge'>level: {escape(str(section.get('level', '')))}</span></p>"
+                        f"<p><b>Dimensions:</b> strength {escape(str(section.get('evidence_strength', 0)))}, "
+                        f"independence {escape(str(section.get('evidence_independence', 0)))}, "
+                        f"traceability {escape(str(section.get('traceability', 0)))}, "
+                        f"reproducibility {escape(str(section.get('reproducibility', 0)))}, "
+                        f"coverage {escape(str(section.get('analysis_coverage', 0)))}, "
+                        f"quality {escape(str(section.get('data_quality', 0)))}, "
+                        f"uncertainty {escape(str(section.get('uncertainty', 0)))}</p>"
+                        f"<p><b>Positive factors:</b> {confidence_list('positive_factors')}</p>"
+                        f"<p><b>Negative factors:</b> {confidence_list('negative_factors')}</p>"
+                        f"<p><b>Limitations:</b> {confidence_list('limitations')}</p>"
+                        f"<p><b>Coverage:</b> {escape(str(coverage))}</p>"
+                        f"<p><b>Correlations:</b> {confidence_list('supporting_correlation_ids')} "
+                        f"<b>Explanations:</b> {confidence_list('supporting_explanation_ids')}</p>"
+                        "</article>"
+                    )
+                html.append("</div>")
+
             pdf_summary = document.get("pdf_structure")
 
             if pdf_summary:

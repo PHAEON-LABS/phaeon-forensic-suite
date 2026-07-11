@@ -4,6 +4,8 @@ Explainable Forensics reports confirmed recoverability only when the trace recor
 
 The correlation engine links qualifying structure, recoverability, risk, and explanation nodes. It does not create a visual-redaction correlation for rectangle-before-text ordering.
 
+PDF recoverability confidence rewards confirmed later-overlay ordering and page/object traces. Rectangle-before-text or an overlay without a qualifying recoverability trace remains insufficient or low and cannot imply image manipulation.
+
 Forensic-Suite 2.10-dev adds a Phase 1 PDF recoverability check for a
 narrow case: PDF text operators that remain in the content stream and are
 painted over by later rectangle overlays. This is object-model recovery,

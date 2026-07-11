@@ -34,6 +34,9 @@ from forensic_suite.core.forensic_explanations import (
 from forensic_suite.core.forensic_correlation import (
     sanitized_forensic_correlations,
 )
+from forensic_suite.core.forensic_confidence import (
+    sanitized_forensic_confidence,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -1119,6 +1122,9 @@ def document_presentation(
         "forensic_correlations": sanitized_forensic_correlations(
             document.metadata.get("forensic_correlations")
         ),
+        "forensic_confidence": sanitized_forensic_confidence(
+            document.metadata.get("forensic_confidence")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -1228,6 +1234,35 @@ def format_document_presentation(
     evidence_graph = presentation.get("evidence_graph")
     explanations = presentation.get("forensic_explanations")
     correlations = presentation.get("forensic_correlations")
+    confidence = presentation.get("forensic_confidence")
+
+    if isinstance(confidence, Mapping):
+        overall_confidence = confidence.get("overall")
+        if isinstance(overall_confidence, Mapping):
+            lines.append(
+                "Overall review confidence: "
+                f"{overall_confidence.get('score')} "
+                f"[{overall_confidence.get('level')}], "
+                f"coverage {overall_confidence.get('analysis_coverage')}, "
+                f"uncertainty {overall_confidence.get('uncertainty')}"
+            )
+            positives = overall_confidence.get("positive_factors", [])
+            negatives = overall_confidence.get("negative_factors", [])
+            if positives:
+                lines.append("- Confidence positive: " + ", ".join(str(value) for value in positives[:3]))
+            if negatives:
+                lines.append("- Confidence negative: " + ", ".join(str(value) for value in negatives[:3]))
+        domain_sections = [
+            section for section in confidence.get("sections", [])
+            if isinstance(section, Mapping)
+            and section.get("domain") != "overall_document_review_confidence"
+        ]
+        for section in sorted(domain_sections, key=lambda item: (-int(item.get("score", 0)), str(item.get("domain"))))[:3]:
+            lines.append(
+                "- Domain confidence: "
+                f"{section.get('domain')}={section.get('score')} "
+                f"[{section.get('level')}]"
+            )
 
     if isinstance(correlations, Mapping):
         lines.append(

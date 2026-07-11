@@ -17,6 +17,7 @@ DOCUMENT_HISTORY = "document_history"
 UNIFIED_WORKSPACE = "unified_workspace"
 EXPLAINABLE_FORENSICS = "explainable_forensics"
 FORENSIC_CORRELATION = "forensic_correlation"
+FORENSIC_CONFIDENCE = "forensic_confidence"
 
 EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
@@ -27,6 +28,7 @@ EVIDENCE_AREAS = (
     UNIFIED_WORKSPACE,
     EXPLAINABLE_FORENSICS,
     FORENSIC_CORRELATION,
+    FORENSIC_CONFIDENCE,
 )
 
 EXTENSION_POINTS = {
@@ -89,6 +91,12 @@ EXTENSION_POINTS = {
         "bounded_correlation_groups",
         "shared_region_review_priority",
         "correlation_graph_edges",
+    ),
+    FORENSIC_CONFIDENCE: (
+        "multidimensional_confidence",
+        "domain_separation",
+        "coverage_and_uncertainty",
+        "factor_breakdown",
     ),
 }
 

@@ -4,6 +4,8 @@ Technical explanations follow the same privacy boundary. Standard mode shows con
 
 Correlations follow the same boundary. Standard mode shows category, state, bounded score, confidence, independent family/module counts, pages, and cautious review text. Forensic mode may additionally show safe evidence/explanation IDs and bounded region/object references.
 
+Confidence follows the same boundary. Standard mode shows domain scores, levels, separate dimensions, positive/negative factors, coverage, uncertainty, and limitations. Forensic mode may add safe correlation/explanation/evidence IDs and bounded numeric diagnostics; it does not expose raw content.
+
 Forensic-Suite has two presentation policies:
 
 - Standard mode is the default. It keeps reports, API payloads,

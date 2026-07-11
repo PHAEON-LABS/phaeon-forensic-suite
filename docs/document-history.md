@@ -4,6 +4,8 @@ Revision structures combined with metadata consistency signals can produce a doc
 
 Correlation groups may link revision/history signals with recoverability or active-content markers. These signals may come from different revisions or legitimate workflows; the correlation does not establish execution, cause, actor, or intent.
 
+Document-history confidence rewards revision structure and bounded active-content markers. Metadata inconsistency without revision evidence is penalized. The score describes review support only and cannot imply intent.
+
 Document History Analysis Phase 1 detects structural PDF signals that
 may indicate revision history, embedded material, actions, or metadata
 inconsistency relevant to forensic review.

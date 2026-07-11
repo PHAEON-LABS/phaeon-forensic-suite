@@ -15,3 +15,5 @@ States are `isolated_signal`, `weak_correlation`, `multi_signal_review`, `indepe
 ## Privacy and limits
 
 Output is capped at 16 groups per document and four per page. Standard mode omits supporting node IDs, explanation IDs, and region/object references. Forensic mode may show those safe references plus numeric metrics. Neither mode exposes recovered text, OCR text, pixels, streams/operators, JavaScript bodies, embedded file content, or private absolute paths by default.
+
+Confidence Engine Phase 1 consumes bounded correlation scores, unique families/modules, traceability, alternatives, and safe references as explainable factors. Duplicate correlations are deduplicated and cannot increase confidence independence.

@@ -1179,6 +1179,40 @@ function renderForensicCorrelations(payload) {
     return html + "</div>";
 }
 
+function renderForensicConfidence(payload) {
+    if (!payload || !Array.isArray(payload.sections)
+            || payload.sections.length === 0) {
+        return "";
+    }
+    let html = "<h4>Confidence</h4><div class='grid'>";
+    for (const item of payload.sections) {
+        const positive = Array.isArray(item.positive_factors) ? item.positive_factors : [];
+        const negative = Array.isArray(item.negative_factors) ? item.negative_factors : [];
+        const limitations = Array.isArray(item.limitations) ? item.limitations : [];
+        const correlations = Array.isArray(item.supporting_correlation_ids) ? item.supporting_correlation_ids : [];
+        const explanations = Array.isArray(item.supporting_explanation_ids) ? item.supporting_explanation_ids : [];
+        html += "<article class='card'>"
+            + "<h4>" + escapeHtml(item.domain || "") + "</h4>"
+            + "<p><span class='badge'>score: " + escapeHtml(item.score || 0) + "</span> "
+            + "<span class='badge'>level: " + escapeHtml(item.level || "") + "</span></p>"
+            + "<p><b>Dimensions:</b> strength " + escapeHtml(item.evidence_strength || 0)
+            + ", independence " + escapeHtml(item.evidence_independence || 0)
+            + ", traceability " + escapeHtml(item.traceability || 0)
+            + ", reproducibility " + escapeHtml(item.reproducibility || 0)
+            + ", coverage " + escapeHtml(item.analysis_coverage || 0)
+            + ", quality " + escapeHtml(item.data_quality || 0)
+            + ", uncertainty " + escapeHtml(item.uncertainty || 0) + "</p>"
+            + "<p><b>Positive factors:</b> " + escapeHtml(pageList(positive)) + "</p>"
+            + "<p><b>Negative factors:</b> " + escapeHtml(pageList(negative)) + "</p>"
+            + "<p><b>Limitations:</b> " + escapeHtml(pageList(limitations)) + "</p>"
+            + "<p><b>Coverage:</b> " + escapeHtml(JSON.stringify(item.coverage_summary || {})) + "</p>"
+            + "<p><b>Correlations:</b> " + escapeHtml(pageList(correlations))
+            + " <b>Explanations:</b> " + escapeHtml(pageList(explanations)) + "</p>"
+            + "</article>";
+    }
+    return html + "</div>";
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -1342,6 +1376,9 @@ async function refreshDocumentResults() {
                 )
                 + renderForensicCorrelations(
                     documentResult.forensic_correlations
+                )
+                + renderForensicConfidence(
+                    documentResult.forensic_confidence
                 )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability

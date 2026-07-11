@@ -4,6 +4,8 @@ Cross-family OCR support can produce an `image_recoverability_candidate` explana
 
 Correlation groups distinguish an isolated OCR pipeline from independent cross-family support. Duplicate pipelines from the same transformation family do not inflate independence. Spatial overlap with an image inconsistency region raises review priority only.
 
+Image recoverability confidence rewards cross-family agreement, stable metrics, and spatial traceability. It penalizes isolated pipelines, absent spatial traces, and enhanced OCR that does not improve baseline confidence. It never means confirmed recovery.
+
 Image Recoverability Phase 1 runs a fixed set of deterministic,
 classical image enhancement pipelines and compares their OCR metrics
 against baseline OCR. It is a review aid for weak, obscured,

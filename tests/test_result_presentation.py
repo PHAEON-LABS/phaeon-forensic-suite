@@ -450,6 +450,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "evidence_graph",
                 "forensic_explanations",
                 "forensic_correlations",
+                "forensic_confidence",
                 "pdf_candidate_notice",
                 "cross_page_findings",
                 "pages",
