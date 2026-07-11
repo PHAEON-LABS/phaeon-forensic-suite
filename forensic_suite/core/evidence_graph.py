@@ -37,6 +37,7 @@ NODE_CATEGORIES = {
     "explanation",
     "correlation",
     "confidence",
+    "investigation_item",
 }
 
 EDGE_RELATIONS = {
@@ -369,6 +370,7 @@ def build_evidence_graph(
     _add_explanation_nodes(builder, document)
     _add_correlation_nodes(builder, document)
     _add_confidence_nodes(builder, document)
+    _add_investigation_nodes(builder, document)
     return builder.payload()
 
 
@@ -549,6 +551,59 @@ def _add_confidence_nodes(
                 reason_code="page_review_priority_links_confidence",
                 confidence="medium",
             )
+
+
+def _add_investigation_nodes(
+    builder: _GraphBuilder,
+    document: DocumentAnalysisResult,
+) -> None:
+    payload = document.metadata.get("investigation_plan")
+    items = payload.get("items", []) if isinstance(payload, Mapping) else []
+    for item in items[:24]:
+        if not isinstance(item, Mapping):
+            continue
+        item_id = str(item.get("id", ""))
+        node = builder.add_node(
+            item_id, category="investigation_item",
+            source="investigation_engine",
+            reason_code=str(item.get("category", "investigation_item")),
+            confidence=str(item.get("priority_level", "informational")),
+            severity=str(item.get("priority_level", "informational")),
+            pages=(item.get("related_pages", []) if isinstance(item.get("related_pages"), list) else []),
+            count=_non_negative_int(item.get("priority_score")),
+        )
+        builder.add_edge(
+            "document", node, relation="contains",
+            reason_code="document_contains_investigation_item", confidence="high",
+        )
+        for key, relation, reason in (
+            ("supporting_confidence_ids", "supports", "investigation_links_confidence"),
+            ("supporting_correlation_ids", "supports", "investigation_links_correlation"),
+            ("supporting_explanation_ids", "correlates_with", "investigation_links_explanation"),
+            ("supporting_evidence_node_ids", "supports", "investigation_links_evidence"),
+        ):
+            references = item.get(key, [])
+            if isinstance(references, list):
+                for reference in references[:MAX_SAFE_NODE_REFERENCES]:
+                    builder.add_edge(
+                        node, str(reference), relation=relation,
+                        reason_code=reason,
+                        confidence=str(item.get("priority_level", "low")),
+                    )
+        for page in item.get("related_pages", []) if isinstance(item.get("related_pages"), list) else []:
+            builder.add_edge(
+                node, f"page:{_safe_page(page)}", relation="affects_page",
+                reason_code="investigation_targets_page", confidence="high",
+            )
+        references = item.get("related_regions_or_objects", [])
+        if isinstance(references, list):
+            for reference in references[:MAX_SAFE_NODE_REFERENCES]:
+                if str(reference) in builder.nodes:
+                    builder.add_edge(
+                        node, str(reference), relation="correlates_with",
+                        reason_code="investigation_targets_region_or_object",
+                        confidence="medium",
+                    )
 
 
 def _add_page_nodes(

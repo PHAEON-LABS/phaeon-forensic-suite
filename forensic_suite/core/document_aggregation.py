@@ -33,6 +33,9 @@ from forensic_suite.core.forensic_correlation import (
 from forensic_suite.core.forensic_confidence import (
     generate_forensic_confidence,
 )
+from forensic_suite.core.investigation_engine import (
+    generate_investigation_plan,
+)
 from forensic_suite.core.forensic_workspace import (
     build_forensic_workspace_metadata,
 )
@@ -946,6 +949,12 @@ def build_document_results(
         )
         document.metadata["forensic_confidence"] = (
             generate_forensic_confidence(
+                document,
+                mode_policy=policy,
+            )
+        )
+        document.metadata["investigation_plan"] = (
+            generate_investigation_plan(
                 document,
                 mode_policy=policy,
             )

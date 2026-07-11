@@ -18,6 +18,7 @@ UNIFIED_WORKSPACE = "unified_workspace"
 EXPLAINABLE_FORENSICS = "explainable_forensics"
 FORENSIC_CORRELATION = "forensic_correlation"
 FORENSIC_CONFIDENCE = "forensic_confidence"
+INVESTIGATION_ENGINE = "investigation_engine"
 
 EVIDENCE_AREAS = (
     PDF_RECOVERABILITY,
@@ -29,6 +30,7 @@ EVIDENCE_AREAS = (
     EXPLAINABLE_FORENSICS,
     FORENSIC_CORRELATION,
     FORENSIC_CONFIDENCE,
+    INVESTIGATION_ENGINE,
 )
 
 EXTENSION_POINTS = {
@@ -97,6 +99,12 @@ EXTENSION_POINTS = {
         "domain_separation",
         "coverage_and_uncertainty",
         "factor_breakdown",
+    ),
+    INVESTIGATION_ENGINE: (
+        "prioritized_review_plan",
+        "deduplicated_review_targets",
+        "completion_criteria",
+        "bounded_review_workload",
     ),
 }
 

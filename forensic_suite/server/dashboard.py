@@ -1213,6 +1213,41 @@ function renderForensicConfidence(payload) {
     return html + "</div>";
 }
 
+function renderInvestigationPlan(payload) {
+    if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
+        return "";
+    }
+    const summary = payload.summary || {};
+    let html = "<h4>Investigation Plan</h4>"
+        + "<p>Items: " + escapeHtml(summary.total_items || 0)
+        + " | Priorities: " + escapeHtml(JSON.stringify(summary.counts_by_priority || {}))
+        + " | Top pages: " + escapeHtml(pageList(summary.top_pages || []))
+        + " | Workload: " + escapeHtml(summary.estimated_review_workload_minutes || 0) + " minutes</p>"
+        + "<div class='grid'>";
+    for (const item of payload.items) {
+        const pages = Array.isArray(item.related_pages) ? item.related_pages : [];
+        const confidence = Array.isArray(item.supporting_confidence_ids) ? item.supporting_confidence_ids : [];
+        const correlations = Array.isArray(item.supporting_correlation_ids) ? item.supporting_correlation_ids : [];
+        const limitations = Array.isArray(item.limitations) ? item.limitations : [];
+        const completion = Array.isArray(item.completion_criteria) ? item.completion_criteria : [];
+        html += "<article class='card'>"
+            + "<h4>#" + escapeHtml(item.rank || "") + " " + escapeHtml(item.title || "") + "</h4>"
+            + "<p><span class='badge'>" + escapeHtml(item.priority_level || "") + "</span> "
+            + "<span class='badge'>score: " + escapeHtml(item.priority_score || 0) + "</span> "
+            + "<span class='badge'>" + escapeHtml(item.category || "") + "</span></p>"
+            + "<p><b>Target:</b> " + escapeHtml(item.review_target_type || "")
+            + " pages " + escapeHtml(pageList(pages)) + "</p>"
+            + "<p><b>Reason:</b> " + escapeHtml(item.reason_for_priority || "") + "</p>"
+            + "<p><b>Confidence/correlations:</b> " + escapeHtml(pageList(confidence))
+            + " / " + escapeHtml(pageList(correlations)) + "</p>"
+            + "<p><b>Action:</b> " + escapeHtml(item.recommended_review_action || "") + "</p>"
+            + "<p><b>Limitations:</b> " + escapeHtml(pageList(limitations)) + "</p>"
+            + "<p><b>Completion:</b> " + escapeHtml(pageList(completion)) + "</p>"
+            + "</article>";
+    }
+    return html + "</div>";
+}
+
 function renderFindings(findings) {
     if (!Array.isArray(findings) || findings.length === 0) {
         return "<p class='small'>Keine dokumentweiten Befunde.</p>";
@@ -1379,6 +1414,9 @@ async function refreshDocumentResults() {
                 )
                 + renderForensicConfidence(
                     documentResult.forensic_confidence
+                )
+                + renderInvestigationPlan(
+                    documentResult.investigation_plan
                 )
                 + renderPdfRecoverability(
                     documentResult.pdf_recoverability

@@ -6,6 +6,8 @@ Correlations follow the same boundary. Standard mode shows category, state, boun
 
 Confidence follows the same boundary. Standard mode shows domain scores, levels, separate dimensions, positive/negative factors, coverage, uncertainty, and limitations. Forensic mode may add safe correlation/explanation/evidence IDs and bounded numeric diagnostics; it does not expose raw content.
 
+Investigation plans follow the same boundary. Standard mode shows concise ranked actions, pages, reasons, limitations, and completion criteria. Forensic mode may add safe supporting IDs, region/object references, reason metrics, hashes, and numeric values. Raw content still requires an existing explicit export flow and is never enabled by the plan itself.
+
 Forensic-Suite has two presentation policies:
 
 - Standard mode is the default. It keeps reports, API payloads,

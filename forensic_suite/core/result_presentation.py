@@ -37,6 +37,9 @@ from forensic_suite.core.forensic_correlation import (
 from forensic_suite.core.forensic_confidence import (
     sanitized_forensic_confidence,
 )
+from forensic_suite.core.investigation_engine import (
+    sanitized_investigation_plan,
+)
 
 
 MAX_PRESENTATION_PAGE_REFERENCES = 200
@@ -1125,6 +1128,9 @@ def document_presentation(
         "forensic_confidence": sanitized_forensic_confidence(
             document.metadata.get("forensic_confidence")
         ),
+        "investigation_plan": sanitized_investigation_plan(
+            document.metadata.get("investigation_plan")
+        ),
         "pdf_candidate_notice": (
             PDF_CANDIDATE_NOTICE
             if pdf_summary is not None
@@ -1235,6 +1241,23 @@ def format_document_presentation(
     explanations = presentation.get("forensic_explanations")
     correlations = presentation.get("forensic_correlations")
     confidence = presentation.get("forensic_confidence")
+    investigation = presentation.get("investigation_plan")
+
+    if isinstance(investigation, Mapping):
+        summary = investigation.get("summary", {})
+        lines.append(
+            "Investigation plan: "
+            f"{investigation.get('item_count', 0)} items, "
+            f"estimated workload {summary.get('estimated_review_workload_minutes', 0)} minutes"
+        )
+        for item in investigation.get("items", [])[:5]:
+            if isinstance(item, Mapping):
+                lines.append(
+                    f"- Investigation #{item.get('rank')}: "
+                    f"{item.get('priority_level')} {item.get('category')} "
+                    f"score={item.get('priority_score')} pages={item.get('related_pages')}; "
+                    f"{item.get('reason_for_priority')} Action: {item.get('recommended_review_action')}"
+                )
 
     if isinstance(confidence, Mapping):
         overall_confidence = confidence.get("overall")

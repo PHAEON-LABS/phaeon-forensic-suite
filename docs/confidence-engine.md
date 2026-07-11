@@ -27,3 +27,5 @@ Overall review confidence is deliberately not an average. It uses 75% of the str
 ## Privacy
 
 Standard mode shows dimensions, factors, limitations, coverage, and uncertainty without node/correlation/explanation IDs or diagnostic metrics. Forensic mode may add safe IDs and bounded numeric diagnostics. Neither mode exposes recovered text, OCR text, pixels, PDF streams/operators, JavaScript bodies, embedded content, or private paths by default.
+
+Investigation Engine Phase 1 uses confidence as one bounded priority input. Confidence never replaces review value: incomplete coverage can create an early completion task even when evidence strength is low.

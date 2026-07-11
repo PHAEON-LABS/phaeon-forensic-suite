@@ -246,6 +246,46 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                     )
                 html.append("</div>")
 
+            investigation = document.get("investigation_plan")
+            investigation_items = (
+                investigation.get("items", [])
+                if isinstance(investigation, dict)
+                else []
+            )
+            if investigation_items:
+                summary = investigation.get("summary", {})
+                html.append(
+                    "<h4>Investigation Plan</h4>"
+                    f"<p>Items: {escape(str(summary.get('total_items', 0)))} | "
+                    f"Priorities: {escape(str(summary.get('counts_by_priority', {})))} | "
+                    f"Top pages: {escape(str(summary.get('top_pages', [])))} | "
+                    f"Workload: {escape(str(summary.get('estimated_review_workload_minutes', 0)))} minutes</p>"
+                    "<div class='grid'>"
+                )
+                for item in investigation_items:
+                    if not isinstance(item, dict):
+                        continue
+                    def investigation_list(key):
+                        values = item.get(key, [])
+                        if not isinstance(values, list):
+                            return ""
+                        return ", ".join(escape(str(value)) for value in values)
+                    html.append(
+                        "<article class='card'>"
+                        f"<h4>#{escape(str(item.get('rank', '')))} {escape(str(item.get('title', '')))}</h4>"
+                        f"<p><span class='badge'>{escape(str(item.get('priority_level', '')))}</span>"
+                        f"<span class='badge'>score: {escape(str(item.get('priority_score', 0)))}</span>"
+                        f"<span class='badge'>{escape(str(item.get('category', '')))}</span></p>"
+                        f"<p><b>Target:</b> {escape(str(item.get('review_target_type', '')))} pages {investigation_list('related_pages')}</p>"
+                        f"<p><b>Reason:</b> {escape(str(item.get('reason_for_priority', '')))}</p>"
+                        f"<p><b>Confidence/correlations:</b> {investigation_list('supporting_confidence_ids')} / {investigation_list('supporting_correlation_ids')}</p>"
+                        f"<p><b>Action:</b> {escape(str(item.get('recommended_review_action', '')))}</p>"
+                        f"<p><b>Limitations:</b> {investigation_list('limitations')}</p>"
+                        f"<p><b>Completion:</b> {investigation_list('completion_criteria')}</p>"
+                        "</article>"
+                    )
+                html.append("</div>")
+
             pdf_summary = document.get("pdf_structure")
 
             if pdf_summary:

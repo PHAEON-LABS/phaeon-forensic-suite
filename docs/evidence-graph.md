@@ -6,6 +6,8 @@ Correlation Engine Phase 1 adds bounded `correlation` nodes. Correlation nodes l
 
 Confidence Engine Phase 1 adds six stable `confidence` nodes. Each links to bounded supporting correlation, explanation, and evidence nodes. Document review-priority context links to confidence nodes without changing the existing graph caps. See [confidence-engine.md](confidence-engine.md).
 
+Investigation Engine Phase 1 adds bounded `investigation_item` nodes. Each item links to supporting confidence, correlation, explanation, evidence, page, and existing safe region/object nodes. Stable graph-wide node and edge caps remain controlling. See [investigation-engine.md](investigation-engine.md).
+
 The Unified Evidence Graph correlates existing Forensic-Suite findings
 into a bounded, privacy-safe workspace model. It is intended as a
 navigation and correlation aid, not as proof of manipulation or proof

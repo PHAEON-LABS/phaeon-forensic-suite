@@ -15,3 +15,5 @@ The explanations are technical review aids. They are not legal conclusions, do n
 Correlation Engine Phase 1 can reference explanation IDs as cautious supporting context. An explanation contributes only when it applies to the correlated page or document scope; it does not convert a correlation into proof.
 
 Confidence sections may link explanation IDs as review context and count them once. Alternatives and limitations contribute to uncertainty and penalties; explanation wording remains available so a confidence score never replaces its basis.
+
+Investigation items reuse explanation facts, limitations, and recommended actions as bounded context. Explanation IDs are shown only in forensic mode and do not turn a review recommendation into a conclusion.
