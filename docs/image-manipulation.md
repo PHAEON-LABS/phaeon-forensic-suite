@@ -1,6 +1,6 @@
 # Image Manipulation Detection Phase 2
 
-Image Manipulation Detection Phase 1 records deterministic classical
+Image Manipulation Detection Phase 2 records deterministic classical
 forensic signals that may require review. It does not use AI and does
 not prove that an image was manipulated.
 

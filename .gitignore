@@ -19,6 +19,12 @@ releases/
 dist/
 build/
 .release-build-*/
+exports/
+recovered-text-exports/
+image-recoverability-exports/
+generated-images/
+enhanced-images/
+altered-images/
 
 # Lokale Einstellungen und Datenbanken
 settings.json

@@ -80,3 +80,7 @@ database.
 Regional recoverability nodes link bounded geometry to adaptively selected
 pipeline nodes and candidate groups. Spatial correlation with image signals is
 supporting context only; references never contain raw OCR text or pixels.
+
+The explicit image-recoverability export may contain safe relative artifact
+IDs associated with pipeline or region IDs in its separate manifest. Export
+destinations and absolute paths are not copied into the default evidence graph.

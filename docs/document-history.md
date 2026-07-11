@@ -46,6 +46,8 @@ Standard mode and forensic mode both keep default output safe:
 
 ## Current Limits
 
+These limitations remain unchanged in the 2.11 development checkpoint.
+
 Unused or deleted object inventory is not yet robustly implemented.
 Phase 1 records this as unsupported instead of guessing. Full PDF
 revision reconstruction, embedded file extraction, JavaScript analysis,

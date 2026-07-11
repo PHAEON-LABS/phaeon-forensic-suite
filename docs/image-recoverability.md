@@ -147,6 +147,11 @@ The controlled image export deliberately remains masked/hash-only. The
 existing recovered-text permission applies to the separate PDF text export;
 it does not authorize image OCR text.
 
+OCR competition uses conservative normalization, cross-family support,
+baseline comparison, plausibility penalties, and bounded candidate grouping to
+reduce isolated/noisy false positives. These controls improve review ranking;
+they do not turn pipeline agreement into confirmed recovery.
+
 ## Integration
 
 Image recoverability is attached to page metadata and summarized at the

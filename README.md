@@ -14,7 +14,10 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   Overlays, inklusive kontrolliertem recovered-text Export
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
-  Image Manipulation Review-Signale
+  Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
+  und Copy-Move-Kandidaten
+- adaptiv begrenzte regionale Image-Recoverability und kontrollierter,
+  expliziter Bildvergleichsexport
 - HTML-Report, PySide6-GUI und lokales Server-Dashboard
 
 PDF-Struktursignale sind technische Hinweise. Sie koennen eine moegliche
@@ -25,12 +28,12 @@ Bild-Recoverability, OCR-Konsens, ELA, Rausch- und Schaerfesignale sind
 ebenfalls Review-Hinweise. Sie bestaetigen keine Wiederherstellung und
 beweisen keine Manipulation.
 
-## Stand 2.10-dev
+## Stand 2.11-dev
 
 Der aktuelle Entwicklungsstand ist dokumentiert in:
 
 ```text
-docs/v210-status.md
+docs/v211-status.md
 ```
 
 ## Start

@@ -9,7 +9,7 @@ Image Recoverability Phase 1 is documented separately in
 and objective OCR comparison, but enhanced OCR remains a candidate for
 review rather than confirmed recovery.
 
-Image Manipulation Detection Phase 1 is documented separately in
+Image Manipulation Detection Phase 2 is documented separately in
 `docs/image-manipulation.md`. It adds ELA, JPEG, noise, sharpness,
 alpha, and unsupported extension-point indicators as review signals,
 not proof of manipulation.
@@ -45,8 +45,9 @@ content in JSON, API payloads, dashboard views, or default reports.
 
 Forensic mode may add safe numeric references in the evidence graph,
 such as entropy or edge density values associated with a signal. It
-still must not expose raw pixels or embed source images unless a future
-explicit export/debug option is added.
+still does not expose raw pixels or embed source images. The explicit
+Image Recoverability export is a separate bounded derived-image workflow;
+it does not export general raw image-forensics pixels.
 
 ## Current Limits
 

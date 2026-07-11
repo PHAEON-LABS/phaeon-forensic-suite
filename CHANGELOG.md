@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.11-dev
+
+- Image Manipulation Detection Phase 2 mit begrenzten Resampling-Signalen,
+  drei festen JPEG-Recompression-Qualitaeten und deterministischen,
+  getrennten Copy-Move-Kandidaten
+- adaptive, signalgesteuerte Image-Recoverability mit Preset-Grenzen,
+  maximal vier Regionen und maximal drei Pipelines je Region
+- konservativere OCR-Pipeline-Competition und False-Positive-Behandlung;
+  Konsens und regionale Verbesserung bleiben Review-Hinweise
+- gehaerteter Integrationstest-Runner mit eigener Prozessgruppe je Test,
+  aeusserem Timeout, Kindprozess-Bereinigung und datensparsamer Laufzeitdiagnose
+- kontrollierter Image-Recoverability-Export mit explizitem Zielverzeichnis,
+  Top-N-/Regionsoptionen, deterministischen PNGs/Manifesten und lokaler,
+  statischer Vergleichsseite
+- Exportgrenzen: maximal 16 Seiten, 8 Top-Pipelines je Seite, 4 Regionen,
+  3 Pipelines je Region, 64 Dateien und 1400 Pixel Bilddimension
+- Regressionstest-Stand: 211 Tests OK; Integrationstest-Stand: 3 Tests OK
+
+Hinweis: OCR-Konsens, regionale Enhancement-Erfolge, Copy-Move-Kandidaten und
+ELA-/JPEG-/Rausch-/Schaerfe-/Resampling-Signale bleiben pruefpflichtige
+Hinweise. OCR-Rohtext und Bilder werden nicht automatisch ausgegeben.
+
 ## 2.10-dev
 
 - Forensic Mode und Forensic Workspace mit privacy-sicherer

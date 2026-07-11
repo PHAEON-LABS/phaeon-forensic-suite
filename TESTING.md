@@ -9,7 +9,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.10-dev`:
+Aktueller Stand fuer `2.11-dev`:
 
 ```text
 211 Tests OK
@@ -26,6 +26,9 @@ python3 -m unittest tests.test_cli_safety -v
 Geprüft werden unter anderem:
 
 - Quick- und Standard-Presets
+- feste Image-Recoverability-Grenzen: Quick ueberspringt die Competition,
+  Standard maximal 8, Deep maximal 16 und Expert maximal 28 Pipelines;
+  maximal 4 Regionen und maximal 3 Pipelines pro Region
 - adaptive OpenCV-Threadempfehlung
 - Byte- und Anzahllimit des Vorschau-Caches
 - sichere CLI-Hilfe ohne Jobstart
@@ -100,7 +103,7 @@ kein deterministischer Laufzeitfehler. Zur Einordnung zuerst jedes
 Integrationsmodul einzeln und danach die gesamte Suite mindestens zweimal
 ausfuehren; wiederholte Fehler desselben Tests gelten als reproduzierbar.
 
-Aktueller Integrationstest-Stand fuer `2.10-dev`:
+Aktueller Integrationstest-Stand fuer `2.11-dev`:
 
 ```text
 3 Tests OK
@@ -318,5 +321,5 @@ tests/test_result_presentation.py
 Statusdokument:
 
 ```text
-docs/v210-status.md
+docs/v211-status.md
 ```

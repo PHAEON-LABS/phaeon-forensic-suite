@@ -49,6 +49,9 @@ transformation steps, review state, ranking score, bounded OCR metrics,
 candidate hash, masked preview, region bbox, and safe relative artifact IDs.
 It contains no absolute export path and no raw OCR text.
 
+The package is an explicit derived-image export, not a raw-content permission.
+Raw OCR text remains excluded even when forensic mode is active.
+
 ## Bounds and failure behavior
 
 - maximum image dimension: 1400 pixels

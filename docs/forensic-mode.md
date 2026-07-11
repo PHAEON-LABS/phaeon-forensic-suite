@@ -17,9 +17,9 @@ contains analyzable data. A finding can confirm that PDF text data
 remains behind a later visual overlay; it cannot prove that every
 redaction technique is recoverable.
 
-## Current 2.10 Status
+## Current 2.11 Status
 
-The 2.10 foundation adds:
+The 2.10 foundation and current 2.11 development line include:
 
 - An explicit forensic mode policy model.
 - A deterministic forensic workspace metadata model.
@@ -62,11 +62,10 @@ The 2.10 foundation adds:
   repeated OCR candidates across enhancement pipelines and
   transformation families. It ranks cross-family support above isolated
   OCR output, but still treats all OCR consensus as review-only.
-- Image Manipulation Detection Phase 1, which records deterministic ELA,
-  JPEG, local noise, local sharpness, alpha/transparency, and explicit
-  unsupported extension states for resampling and copy-move analysis.
-  These signals can raise review priority but are not proof of
-  manipulation.
+- Image Manipulation Detection Phase 2, which adds bounded resampling,
+  multi-quality JPEG recompression, and deterministic separated copy-move
+  candidates to the existing ELA, JPEG, local noise, local sharpness, and
+  alpha/transparency review signals. None is proof of manipulation.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -96,9 +95,10 @@ Image recoverability, manipulation, and image forensics:
 - noise analysis: implemented as bounded regional inconsistency signal
 - sharpness analysis: implemented as bounded regional inconsistency
   signal
-- clone detection: structured unsupported extension point in Phase 1
-- resampling indicators: structured unsupported extension point in
-  Phase 1
+- clone detection: bounded deterministic copy-move candidates implemented in
+  Phase 2; candidates are not confirmed cloning
+- resampling indicators: bounded horizontal and vertical periodic indicators
+  implemented in Phase 2, with explicit unsupported states for unsuitable data
 
 Document history analysis:
 
