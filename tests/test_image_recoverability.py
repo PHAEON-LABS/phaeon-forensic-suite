@@ -457,6 +457,10 @@ class ImageRecoverabilityTests(unittest.TestCase):
                 }
             ),
         )
+        recoverability["export_path"] = PRIVATE_PATH
+        recoverability["exported_images"] = [
+            f"{PRIVATE_PATH}/enhanced.png"
+        ]
         record = _record(recoverability)
         document = build_document_results(
             job_records=[record],
@@ -475,6 +479,8 @@ class ImageRecoverabilityTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_PATH, serialized)
         self.assertNotIn("raw_pixels", serialized)
         self.assertNotIn("raw_text", serialized)
+        self.assertNotIn("export_path", serialized)
+        self.assertNotIn("exported_images", serialized)
         self.assertIn("image_recoverability", serialized)
 
     def test_forensic_mode_adds_only_allowed_safe_detail(self):

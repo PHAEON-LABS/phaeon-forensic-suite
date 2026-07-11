@@ -53,6 +53,11 @@ For each pipeline the result records:
 Raw enhanced images are not embedded in API, dashboard, CLI, or HTML
 report output by default.
 
+Enhanced images can be written only through the explicit local export
+described in [Image Recoverability Export](image-recoverability-export.md).
+The export is separate from result presentation and does not add image paths
+or pixels to API, dashboard, default report, or evidence-graph metadata.
+
 ## Ranking
 
 Candidate ranking compares each pipeline with the baseline pipelines.
@@ -137,6 +142,10 @@ text, raw pixels, enhanced images, or private paths.
 Forensic mode may add safe graph references such as pipeline IDs,
 candidate group IDs, and candidate hashes. Raw candidate text still
 requires a separate explicit export or future debug option.
+
+The controlled image export deliberately remains masked/hash-only. The
+existing recovered-text permission applies to the separate PDF text export;
+it does not authorize image OCR text.
 
 ## Integration
 

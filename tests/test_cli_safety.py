@@ -64,6 +64,7 @@ class CliSafetyTests(unittest.TestCase):
         self.assertIn("--forensic-mode", result.stdout)
         self.assertIn("--benchmark", result.stdout)
         self.assertIn("--limit", result.stdout)
+        self.assertIn("--export-image-recoverability", result.stdout)
         self.assertFalse(database_exists)
 
     def test_version_does_not_start_job(self):
@@ -85,6 +86,25 @@ class CliSafetyTests(unittest.TestCase):
     def test_export_recovered_text_requires_path(self):
         result, database_exists = self.run_cli(
             "--export-recovered-text",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(database_exists)
+
+    def test_image_region_export_requires_destination(self):
+        result, database_exists = self.run_cli(
+            "--export-image-regions",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(database_exists)
+
+    def test_image_export_top_n_is_bounded_before_analysis(self):
+        result, database_exists = self.run_cli(
+            "--export-image-recoverability",
+            "export",
+            "--export-top-image-pipelines",
+            "9",
         )
 
         self.assertNotEqual(result.returncode, 0)
@@ -161,6 +181,59 @@ class CliSafetyTests(unittest.TestCase):
         self.assertNotIn(SECRET_TEXT, stdout.getvalue())
         self.assertNotIn(str(source_path.parent), stdout.getvalue())
         export.assert_not_called()
+
+    def test_cli_does_not_export_images_without_explicit_option(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-cli-image-export-"
+        ) as temporary:
+            results = self._analysis_results(
+                str(Path(temporary) / "private" / "case" / "document.pdf")
+            )
+            with patch(
+                "forensic_suite.core.pipeline.analyze_all",
+                return_value=results,
+            ), patch(
+                "forensic_suite.core.image_recoverability_export.export_image_recoverability"
+            ) as export:
+                code = forensic_suite_cli.main(["--no-report"])
+
+        self.assertEqual(code, 0)
+        export.assert_not_called()
+
+    def test_cli_explicit_image_export_uses_bounded_options(self):
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-cli-image-export-"
+        ) as temporary:
+            root = Path(temporary)
+            destination = root / "chosen-export"
+            results = self._analysis_results(
+                str(root / "private" / "case" / "document.pdf")
+            )
+            with patch(
+                "forensic_suite.core.pipeline.analyze_all",
+                return_value=results,
+            ), patch(
+                "forensic_suite.core.image_recoverability_export.export_image_recoverability",
+                return_value=destination,
+            ) as export:
+                code = forensic_suite_cli.main(
+                    [
+                        "--no-report",
+                        "--export-image-recoverability",
+                        str(destination),
+                        "--export-top-image-pipelines",
+                        "2",
+                        "--export-image-regions",
+                    ]
+                )
+
+        self.assertEqual(code, 0)
+        export.assert_called_once_with(
+            results,
+            destination,
+            top_n=2,
+            include_regions=True,
+        )
 
     def test_cli_forensic_mode_is_explicit_and_privacy_safe(self):
         with tempfile.TemporaryDirectory(

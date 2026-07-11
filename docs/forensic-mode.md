@@ -32,6 +32,8 @@ The 2.10 foundation adds:
   - `unified_workspace`
 - Safe integration into document aggregation and result presentation.
 - CLI opt-in with `--forensic-mode`.
+- Explicit controlled image-recoverability export with a required new
+  destination directory. It remains opt-in independently of forensic mode.
 - Count-only PDF structure context for clipping paths, masks,
   optional content groups, nested forms, incremental updates, object
   streams, and xref anomalies. These are supporting review signals, not
@@ -153,3 +155,9 @@ Unified Forensic Workspace:
 - Adaptive regional recoverability may expose pipeline IDs, reason codes,
   bounded bboxes, hashes, masked previews and numeric robustness metrics.
   Existing policy does not authorize raw OCR text or raw pixels by default.
+- `--forensic-mode` never starts an image export. Enhanced images require
+  `--export-image-recoverability DIR`; regional crops additionally require
+  `--export-image-regions`. The controlled export still excludes raw OCR text.
+- Export artifact references are relative IDs inside the explicit manifest.
+  Absolute export destinations are not copied into result or evidence-graph
+  metadata.

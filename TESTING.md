@@ -12,7 +12,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.10-dev`:
 
 ```text
-202 Tests OK
+211 Tests OK
 ```
 
 ## Einzelnes Testmodul
@@ -36,6 +36,9 @@ Geprüft werden unter anderem:
 - Dokumenthistorie, Forensic Workspace und Unified Evidence Graph
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Review-Signale
+- kontrollierter Image-Recoverability-Export: explizites Ziel, Top-N- und
+  Dateigrenzen, deterministische Manifeste, HTML-Escaping, Kollisionsschutz,
+  Quellbild-Unveraenderlichkeit und Bereinigung unvollstaendiger Exporte
 - sichere Ergebnis-Praesentation ohne private Pfade oder Rohtexte
 - deterministischer synthetischer PDF-Validierungskorpus
 

@@ -136,6 +136,28 @@ def build_parser():
             "Auswahl in diese Datei."
         ),
     )
+    parser.add_argument(
+        "--export-image-recoverability",
+        metavar="DIR",
+        default=None,
+        help=(
+            "Exportiert ausgewaehlte Image-Recoverability-Bilder und "
+            "eine lokale Vergleichsseite ausdruecklich in dieses neue "
+            "Verzeichnis. OCR-Rohtext bleibt verborgen."
+        ),
+    )
+    parser.add_argument(
+        "--export-top-image-pipelines",
+        metavar="N",
+        type=positive_int,
+        default=3,
+        help="Exportiert hoechstens N Top-Pipelines pro Seite (maximal 8).",
+    )
+    parser.add_argument(
+        "--export-image-regions",
+        action="store_true",
+        help="Nimmt begrenzte regionale Crops und Overlays in den Export auf.",
+    )
 
     return parser
 
@@ -445,6 +467,19 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if (
+        args.export_image_regions
+        and not args.export_image_recoverability
+    ):
+        parser.error(
+            "--export-image-regions erfordert "
+            "--export-image-recoverability DIR"
+        )
+    if args.export_top_image_pipelines > 8:
+        parser.error(
+            "--export-top-image-pipelines darf hoechstens 8 sein."
+        )
+
     from forensic_suite.core.analysis_settings import (
         load_analysis_settings,
     )
@@ -588,6 +623,22 @@ def main(argv=None):
         print(
             "Recovered-text-Export:",
             recovered_path,
+        )
+
+    if args.export_image_recoverability:
+        from forensic_suite.core.image_recoverability_export import (
+            export_image_recoverability,
+        )
+
+        image_export_path = export_image_recoverability(
+            results,
+            Path(args.export_image_recoverability),
+            top_n=args.export_top_image_pipelines,
+            include_regions=args.export_image_regions,
+        )
+        print(
+            "Image-Recoverability-Export:",
+            image_export_path,
         )
 
     if report is not None:
