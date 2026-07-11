@@ -12,7 +12,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.10-dev`:
 
 ```text
-194 Tests OK
+202 Tests OK
 ```
 
 ## Einzelnes Testmodul
@@ -73,6 +73,29 @@ Geprüft werden:
 - erzeugte Ausgabedateien
 - `--no-report` ohne HTML-Bericht
 - Abschluss innerhalb von 180 Sekunden
+
+Der Runner startet jeden Test in einer eigenen Prozessgruppe und setzt
+zusaetzlich zu den testinternen Subprozessgrenzen eine aeussere Frist von
+standardmaessig 300 Sekunden. Bei einem Timeout wird zuerst die gesamte
+Prozessgruppe beendet und nach einer kurzen Karenz erzwungen aufgeraeumt. So
+bleiben insbesondere keine Python- oder Tesseract-Kindprozesse zurueck. Die
+Frist kann fuer langsamere, kontrollierte Systeme begrenzt angepasst werden:
+
+```bash
+FORENSIC_INTEGRATION_TEST_TIMEOUT=600 ./run_integration_tests.sh
+```
+
+Die Ausgabe enthaelt pro Test den Namen, die Laufzeit und einen festen
+Timeout-Grundcode. Recoverability-Diagnosen nennen nur Preset, ausgewaehlte
+Pipeline- und Regionsanzahl sowie die Anzahl der OCR-Timeouts. Private Pfade
+und OCR-Rohtext werden nicht ausgegeben.
+
+In eingeschraenkten Sandboxen konkurrieren Test-Runner, Python-Pipeline,
+Pipeline-Threads und die von pytesseract gestarteten Tesseract-Prozesse um
+dieselben Prozess- und CPU-Grenzen. Ein einzelner Timeout ist deshalb noch
+kein deterministischer Laufzeitfehler. Zur Einordnung zuerst jedes
+Integrationsmodul einzeln und danach die gesamte Suite mindestens zweimal
+ausfuehren; wiederholte Fehler desselben Tests gelten als reproduzierbar.
 
 Aktueller Integrationstest-Stand fuer `2.10-dev`:
 

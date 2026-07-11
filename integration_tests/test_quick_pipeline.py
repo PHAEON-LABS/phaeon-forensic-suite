@@ -14,6 +14,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from integration_tests.runtime_diagnostics import (
+    report_recoverability_runtime,
+)
+
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 CLI = PROJECT_DIR / "forensic_suite_cli.py"
@@ -158,6 +162,19 @@ class QuickPipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(
                 len(payload.get("filters", [])),
                 9,
+            )
+            recoverability = payload.get("image_recoverability", {})
+            self.assertEqual(
+                recoverability.get("adaptive_selection", {}).get(
+                    "selected_count"
+                ),
+                0,
+            )
+            self.assertEqual(recoverability.get("pipelines"), [])
+            report_recoverability_runtime(
+                test_name="quick_pipeline_end_to_end",
+                preset="quick",
+                recoverability=recoverability,
             )
 
             produced_files = [

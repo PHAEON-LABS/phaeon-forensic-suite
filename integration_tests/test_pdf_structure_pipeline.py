@@ -17,6 +17,10 @@ from pypdf.generic import (
     NameObject,
 )
 
+from integration_tests.runtime_diagnostics import (
+    report_recoverability_runtime,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SECRET_TEXT = "SYNTHETIC_SECRET_MUST_NOT_LEAK"
@@ -237,6 +241,12 @@ class PdfStructurePipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(summary["document_count"], 1)
 
             document = summary["documents"][0]
+            raw_result = document["pages"][0]["metadata"]["raw_result"]
+            report_recoverability_runtime(
+                test_name="pdf_structure_pipeline",
+                preset="quick",
+                recoverability=raw_result.get("image_recoverability"),
+            )
             self.assertEqual(
                 document["source_name"],
                 "synthetic-structure.pdf",

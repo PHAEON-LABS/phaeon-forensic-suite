@@ -29,10 +29,10 @@ capped below 30 pipelines. It includes:
 
 There is no combinatorial pipeline engine in Phase 1.
 
-The quick and standard analysis presets record an explicit
-`unsupported` / not-attempted image recoverability payload instead of
-running the full OCR comparison pass. Deep and expert presets run the
-Phase 1 comparison automatically.
+The quick analysis preset records an explicit `unsupported` /
+not-attempted image recoverability payload instead of running OCR
+competition. Standard, deep, and expert run bounded adaptive selections
+of at most 8, 16, and 28 pipelines respectively.
 
 ## Recorded Metrics
 
@@ -161,3 +161,24 @@ its runtime contract. At most four deterministic regions are evaluated and each 
 most three selected pipelines. Region output contains only stable IDs, bounded
 bboxes, masked preview/hash, family support, confidence and robustness metrics.
 No OCR consensus is confirmed recovery.
+
+## Runtime diagnostics and process limits
+
+Recoverability runtime reporting is deliberately content-free. It may report
+the preset, selected pipeline count, selected region count, and a fixed OCR
+timeout reason code. It does not report OCR text, exception messages, input
+paths, or enhanced pixels. Each OCR call remains bounded by the configured
+governor timeout and the recoverability-specific maximum.
+
+The integration runner adds an outer per-test deadline and owns a separate
+process group for every test. On timeout it terminates the group, including
+nested Python and Tesseract children, then escalates to a forced stop only
+after a short grace period. This outer limit does not replace or loosen the
+inner OCR and CLI timeouts.
+
+Restricted sandboxes may impose shared process, CPU, or memory limits across
+the runner, pipeline threads, and Tesseract subprocesses. A sandbox-contention
+timeout should be distinguished from a runtime regression by running the test
+alone and repeating the complete suite. A failure that follows the same test
+across those runs is treated as deterministic; an isolated outer timeout with
+otherwise passing repetitions is recorded as environment contention.

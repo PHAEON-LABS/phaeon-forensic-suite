@@ -768,6 +768,7 @@ def analyze_image_recoverability(
                     "text": str(metrics.get("text", "")),
                     "image_summary": image_summary,
                     "error_type": "",
+                    "error_reason": "",
                     "score": 0.0,
                 }
             )
@@ -797,6 +798,11 @@ def analyze_image_recoverability(
                     "text": "",
                     "image_summary": {},
                     "error_type": type(exc).__name__,
+                    "error_reason": (
+                        "ocr_timeout"
+                        if "timeout" in str(exc).casefold()
+                        else "pipeline_error"
+                    ),
                     "score": 0.0,
                 }
             )

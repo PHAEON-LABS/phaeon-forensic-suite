@@ -12,6 +12,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from integration_tests.runtime_diagnostics import (
+    report_recoverability_runtime,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -141,6 +145,13 @@ class MultipageTiffIntegrationTests(unittest.TestCase):
             self.assertEqual(
                 [row[3] for row in rows],
                 ["done", "done"],
+            )
+
+            first_payload = json.loads(rows[0][4])
+            report_recoverability_runtime(
+                test_name="multipage_tiff_end_to_end",
+                preset="quick",
+                recoverability=first_payload.get("image_recoverability"),
             )
 
             result_names = [

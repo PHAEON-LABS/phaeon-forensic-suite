@@ -319,6 +319,7 @@ def _safe_pipeline(pipeline: Mapping[str, Any]) -> dict[str, Any]:
             pipeline.get("image_summary")
         ),
         "error_type": str(pipeline.get("error_type", "")),
+        "error_reason": str(pipeline.get("error_reason", ""))[:40],
     }
 
 

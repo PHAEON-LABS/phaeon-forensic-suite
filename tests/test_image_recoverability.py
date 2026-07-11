@@ -24,6 +24,8 @@ from forensic_suite.core.result_presentation import (
     document_presentation,
 )
 from forensic_suite.engines.image_recoverability import (
+    MAX_RECOVERABILITY_REGIONS,
+    MAX_REGION_PIPELINES,
     PIPELINES,
     PRESET_PIPELINE_LIMITS,
     analyze_image_recoverability,
@@ -230,10 +232,44 @@ class ImageRecoverabilityTests(unittest.TestCase):
         self.assertIn("ir_02_contrast_stretch", metadata["selected_pipeline_ids"])
 
     def test_all_preset_pipeline_limits_are_enforced(self):
-        for preset, limit in PRESET_PIPELINE_LIMITS.items():
+        expected_limits = {
+            "quick": 2,
+            "standard": 8,
+            "deep": 16,
+            "expert": 28,
+        }
+        self.assertEqual(PRESET_PIPELINE_LIMITS, expected_limits)
+        for preset, limit in expected_limits.items():
             selected, metadata = select_adaptive_pipelines(red_channel_text_image(), preset=preset)
             self.assertLessEqual(len(selected), limit)
             self.assertEqual(metadata["limit"], limit)
+
+    def test_regional_execution_limits_are_fixed(self):
+        self.assertEqual(MAX_RECOVERABILITY_REGIONS, 4)
+        self.assertEqual(MAX_REGION_PIPELINES, 3)
+
+    def test_ocr_timeout_records_only_a_safe_reason(self):
+        def runner(_image, *, max_width, timeout):
+            raise RuntimeError(
+                "Tesseract timeout at /private/case/secret.png"
+            )
+
+        result = analyze_image_recoverability(
+            low_contrast_text_image(),
+            preset="standard",
+            ocr_runner=runner,
+        )
+
+        self.assertTrue(result["pipelines"])
+        self.assertTrue(
+            all(
+                item["error_reason"] == "ocr_timeout"
+                for item in result["pipelines"]
+            )
+        )
+        serialized = json.dumps(result, sort_keys=True)
+        self.assertNotIn("/private/case", serialized)
+        self.assertNotIn("secret.png", serialized)
 
     def test_regional_candidates_have_stable_safe_geometry(self):
         def runner(_image, *, max_width, timeout):
@@ -241,7 +277,10 @@ class ImageRecoverabilityTests(unittest.TestCase):
         first = analyze_image_recoverability(low_contrast_text_image(), preset="standard", ocr_runner=runner)
         second = analyze_image_recoverability(low_contrast_text_image(), preset="standard", ocr_runner=runner)
         self.assertEqual(first["regional_candidates"], second["regional_candidates"])
-        self.assertLessEqual(len(first["regional_candidates"]), 4)
+        self.assertLessEqual(
+            len(first["regional_candidates"]),
+            MAX_RECOVERABILITY_REGIONS,
+        )
         for region in first["regional_candidates"]:
             self.assertTrue(region["region_id"].startswith("irr_"))
             self.assertEqual(len(region["bbox"]), 4)
