@@ -16,6 +16,11 @@ It does not use AI. It does not claim that every redaction can be
 reversed. OCR output from an enhanced pipeline is a candidate that
 requires validation.
 
+The [Unredacter Integration Phase 1 audit](unredacter-integration-audit.md)
+reviewed block-pixelation hypothesis matching. No code or dependency was
+integrated: the technique requires a bounded evidence model and synthetic
+negative controls before it could meet recoverability and privacy rules.
+
 ## Pipeline Set
 
 The Phase 1 pipeline set is bounded and ordered. Pipeline IDs are stable

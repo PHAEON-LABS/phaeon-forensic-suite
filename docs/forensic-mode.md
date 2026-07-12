@@ -1,5 +1,10 @@
 # Forensic Mode and Workspace Foundation
 
+The [Unredacter Integration Phase 1 audit](unredacter-integration-audit.md)
+did not change forensic-mode output. Guessed text and raster hypotheses remain
+excluded from default and forensic presentation; no external code, fixture, or
+dependency was integrated.
+
 Technical explanations follow the same privacy boundary. Standard mode shows concise review-safe content. Forensic mode may additionally show safe evidence IDs, reason codes, ranking metrics, and bounded object/fragment/region references. It does not enable raw text, OCR output, pixels, streams, JavaScript bodies, embedded content, or private paths by default.
 
 Correlations follow the same boundary. Standard mode shows category, state, bounded score, confidence, independent family/module counts, pages, and cautious review text. Forensic mode may additionally show safe evidence/explanation IDs and bounded region/object references.
