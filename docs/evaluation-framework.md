@@ -66,3 +66,12 @@ Reports and baselines are local inputs/outputs. The runner never overwrites a
 baseline, and generated reports, fixtures, exports, images, and baselines must
 not be committed. A suite runtime limit skips remaining cases explicitly; it
 does not silently convert them into true negatives.
+
+## Relationship to the benchmark suite
+
+The Phase 1 evaluation dataset is deliberately curated and verifies known
+deterministic contracts. The separate [Benchmark Suite](benchmark-suite.md)
+uses harder boundary, adversarial, ambiguous, and malformed fixtures to expose
+threshold weaknesses and unsupported areas. Its lower metrics do not contradict
+the evaluation result: the two suites answer different questions, and neither
+establishes real-world forensic accuracy.

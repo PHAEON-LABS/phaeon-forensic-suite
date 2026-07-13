@@ -32,6 +32,11 @@ Current safe signals include:
 - metadata timestamp inconsistency count
 - unused object inventory as an explicit unsupported placeholder
 
+The [Benchmark Suite](benchmark-suite.md) exercises benign repeated EOF
+markers, metadata-only changes, embedded/action inventories, and explicit
+unsupported structure contracts. These count-based markers can justify review,
+but cannot determine whether a revision or attachment is suspicious.
+
 These signals are supporting review indicators. They are not proof of
 manipulation, not proof of data leakage, and not evidence that all
 redactions are reversible.

@@ -22,6 +22,8 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   Confidence-Bereiche und priorisierte Untersuchungsschritte
 - kuratierte synthetische Evaluation mit expliziter Coverage-, Laufzeit- und
   Stabilitaetsauswertung
+- deterministischer Boundary-Benchmark mit schwierigeren, adversarialen und
+  mehrdeutigen PDF-/Bildfaellen sowie ehrlicher Unsupported-/Fehlerausweisung
 - HTML-Report, PySide6-GUI und lokales Server-Dashboard
 
 PDF-Struktursignale sind technische Hinweise. Sie koennen eine moegliche
@@ -75,3 +77,13 @@ Deterministische technische Evaluation (lokale, ignorierte Reports):
 
 Details und Grenzen stehen in
 [`docs/evaluation-framework.md`](docs/evaluation-framework.md).
+
+Anspruchsvollerer deterministischer Benchmark (lokale, ignorierte Reports):
+
+```bash
+./forensic_benchmark.py --repeat 2
+```
+
+Der Benchmark ist absichtlich kein Accuracy-Versprechen. Aktuelle bekannte
+Grenzen und die Interpretation der Ergebnisse beschreibt
+[`docs/benchmark-suite.md`](docs/benchmark-suite.md).

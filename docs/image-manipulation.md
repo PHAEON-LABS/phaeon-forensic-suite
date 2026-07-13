@@ -4,6 +4,12 @@ Synthetic copied-patch and repeated-pattern controls are tracked by the
 [Evaluation Framework](evaluation-framework.md); review signals remain cautious
 technical outcomes rather than manipulation conclusions.
 
+The [Benchmark Suite](benchmark-suite.md) adds legitimate resizing,
+recompression, repeated natural/tiled textures, screenshot-like edges, altered
+copy candidates, and ambiguous compositing-style fixtures. Several designated
+hard negatives currently produce review signals. They remain documented
+false positives rather than evidence of actual manipulation.
+
 Explainable Forensics ranks image review findings supported by several independent analysis families above a single weak signal. These deterministic statistical inconsistencies require contextual forensic review and are not proof of manipulation, authorship, cause, or intent.
 
 The correlation engine counts ELA, JPEG, noise, sharpness, resampling, alpha, and copy-move as distinct bounded families. Multiple independent families outrank one weak family, but no correlation state means proven manipulation.

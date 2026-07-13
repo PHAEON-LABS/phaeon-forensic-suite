@@ -3,6 +3,9 @@
 The deterministic [Evaluation Framework](docs/evaluation-framework.md) measures
 synthetic signal quality, hard-negative behavior, runtime, coverage, and repeat
 stability. Run `./forensic_evaluate.py --repeat 2`; reports remain ignored.
+The harder [Benchmark Suite](docs/benchmark-suite.md) adds boundary,
+adversarial, ambiguous, and malformed cases without changing production
+thresholds to protect a score.
 
 Die Tests verwenden ausschließlich temporäre Verzeichnisse und verändern
 keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
@@ -16,7 +19,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.12-dev`:
 
 ```text
-270 Tests OK
+282 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
@@ -24,6 +27,7 @@ Zusaetzliche validierte Mengen:
 - 3 End-to-End-Integrationstests
 - 16 deterministische PDF-Validierungskorpusfaelle
 - 42 Evaluationsfaelle in 10 Domaenen
+- 72 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 
 ## Evaluation Framework
 
@@ -61,6 +65,39 @@ Baselines werden nicht automatisch erzeugt oder ueberschrieben. Reports und
 Baselines bleiben lokal unter dem ignorierten `reports/`-Baum. Repeat-Laeufe
 vergleichen normalisierte Ausgaben, Scores und States ohne explizite
 Laufzeitfelder; unerwartete Abweichungen verletzen die Determinismus-Gate.
+
+## Benchmark Suite
+
+Der Benchmark erweitert die kuratierte Evaluation um schwierigere
+deterministische Grenzfaelle. Er erzwingt fuer mehrdeutige Faelle keine binaere
+Ground Truth, sondern prueft erlaubte Outcome-Mengen. Erwartete Unsupported-
+und Malformed-Resultate bleiben als `unsupported` oder `error` sichtbar und
+gehen nie als True Negatives in die binaeren Metriken ein.
+
+```bash
+./forensic_benchmark.py --repeat 2
+./forensic_benchmark.py --list-cases
+./forensic_benchmark.py --domain image_manipulation --difficulty adversarial
+```
+
+Read-only Baseline-Vergleich mit Regressionsexit:
+
+```bash
+./forensic_benchmark.py --repeat 2 \
+  --baseline reports/benchmark/baselines/phase1.json \
+  --fail-on-regression
+```
+
+Der Vergleich erkennt neue Hard-Negative-Fehlalarme und False Negatives,
+mehr Unsupported-/Error-Faelle, schlechtere Coverage oder Deterministik sowie
+Laufzeitregressionen nach Domaene und Schwierigkeit. Baselines werden nie
+automatisch ueberschrieben. Reports und Baselines unter `reports/benchmark/`
+bleiben ignoriert und lokal.
+
+Ein Repeat-Override wird auf fuenf Durchlaeufe begrenzt. Case- und
+Suite-Laufzeitbudgets sind explizit; nach Erreichen eines Suite-Limits werden
+verbleibende Faelle als `skipped` ausgewiesen. Report-Hashes normalisieren
+Laufzeitfelder, nicht aber Outcomes, States oder bounded diagnostics.
 
 ## Einzelnes Testmodul
 
