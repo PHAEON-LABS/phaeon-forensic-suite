@@ -451,12 +451,47 @@ def _copy_move_signal(gray: np.ndarray) -> dict[str, Any]:
                     "target_bbox": [target[0], target[1], block, block],
                     "similarity_score": _round(similarity), "displacement": [dx, dy],
                     "support_count": 1, "reason_code": "separated_similar_blocks"})
-    pairs = sorted(pairs, key=lambda p: (-p["similarity_score"], p["candidate_id"]))[:MAX_COPY_MOVE_PAIRS]
+    raw_pair_count = len(pairs)
+    unique_neighborhoods = {
+        tuple(candidate["source_bbox"][:2])
+        for candidate in pairs
+    } | {
+        tuple(candidate["target_bbox"][:2])
+        for candidate in pairs
+    }
+    displacement_diversity = len(
+        {tuple(candidate["displacement"]) for candidate in pairs}
+    )
+    repeated_pattern_context = (
+        raw_pair_count >= MAX_COPY_MOVE_PAIRS + 4
+        and len(unique_neighborhoods) >= 8
+        and displacement_diversity >= 4
+    )
+    pairs = sorted(
+        pairs,
+        key=lambda p: (-p["similarity_score"], p["candidate_id"]),
+    )[:MAX_COPY_MOVE_PAIRS]
+    if repeated_pattern_context:
+        pairs = []
     state = STATUS_WEAK_REVIEW_SIGNAL if pairs else STATUS_NO_SIGNIFICANT_SIGNAL
     return {"state": state, "supported": True,
             "score": pairs[0]["similarity_score"] if pairs else 0.0,
             "candidate_count": len(pairs), "candidates": pairs,
-            "reason_code": "copy_move_candidates_present" if pairs else "no_copy_move_candidate"}
+            "raw_match_count": min(raw_pair_count, MAX_COPY_MOVE_BLOCKS),
+            "unique_neighborhood_support": min(
+                len(unique_neighborhoods), MAX_COPY_MOVE_BLOCKS
+            ),
+            "displacement_diversity": min(
+                displacement_diversity, MAX_COPY_MOVE_BLOCKS
+            ),
+            "repeated_pattern_context": repeated_pattern_context,
+            "reason_code": (
+                "repeated_pattern_copy_move_suppressed"
+                if repeated_pattern_context
+                else "copy_move_candidates_present"
+                if pairs
+                else "no_copy_move_candidate"
+            )}
 
 
 def _noise_signal(
@@ -655,6 +690,22 @@ def analyze_image_manipulation(
     alpha, alpha_regions = _alpha_signal(image, source_path=source_path)
     resampling = _resampling_signal(gray)
     copy_move = _copy_move_signal(gray)
+    repeated_pattern_dependency = bool(
+        copy_move.get("repeated_pattern_context")
+        and resampling.get("state") == STATUS_REVIEW_REQUIRED
+    )
+    if (
+        not repeated_pattern_dependency
+        and resampling.get("state") == STATUS_WEAK_REVIEW_SIGNAL
+        and float(sharpness.get("global_estimate", 0.0)) < 10.0
+        and noise.get("state") == STATUS_NO_SIGNIFICANT_SIGNAL
+        and copy_move.get("state") == STATUS_NO_SIGNIFICANT_SIGNAL
+    ):
+        resampling = {
+            **resampling,
+            "state": STATUS_NO_SIGNIFICANT_SIGNAL,
+            "reason_code": "weak_periodicity_in_low_detail_texture",
+        }
     regions = (
         ela_regions
         + noise_regions
@@ -670,6 +721,14 @@ def analyze_image_manipulation(
         resampling,
         copy_move,
     ]
+    effective_signal_items = [
+        item
+        for item in signal_items
+        if not (
+            repeated_pattern_dependency
+            and item is resampling
+        )
+    ]
     reason_codes = sorted(
         {
             str(item.get("reason_code", ""))
@@ -677,9 +736,12 @@ def analyze_image_manipulation(
             if str(item.get("reason_code", ""))
         }
     )
+    if repeated_pattern_dependency:
+        reason_codes.append("repeated_pattern_dependent_signals")
+        reason_codes.sort()
     review_signal_count = sum(
         1
-        for item in signal_items
+        for item in effective_signal_items
         if item.get("state")
         in {
             STATUS_WEAK_REVIEW_SIGNAL,
@@ -688,14 +750,17 @@ def analyze_image_manipulation(
     )
     signal_count = sum(
         1
-        for item in signal_items
+        for item in effective_signal_items
         if item.get("state") != STATUS_NO_SIGNIFICANT_SIGNAL
         and item.get("state") != STATUS_UNSUPPORTED
     )
 
     if review_signal_count >= 2:
         status = STATUS_MULTIPLE_INCONSISTENCY_SIGNALS
-    elif any(item.get("state") == STATUS_REVIEW_REQUIRED for item in signal_items):
+    elif any(
+        item.get("state") == STATUS_REVIEW_REQUIRED
+        for item in effective_signal_items
+    ):
         status = STATUS_REVIEW_REQUIRED
     elif review_signal_count == 1:
         status = STATUS_WEAK_REVIEW_SIGNAL

@@ -222,6 +222,21 @@ def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
     result["vertical_score"] = _safe_float(
         data.get("vertical_score"), minimum=0.0, maximum=1.0
     )
+    result["raw_match_count"] = min(
+        _non_negative_int(data.get("raw_match_count")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["unique_neighborhood_support"] = min(
+        _non_negative_int(data.get("unique_neighborhood_support")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["displacement_diversity"] = min(
+        _non_negative_int(data.get("displacement_diversity")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["repeated_pattern_context"] = bool(
+        data.get("repeated_pattern_context")
+    )
     candidates = []
     for item in data.get("candidates", [])[:MAX_COPY_MOVE_CANDIDATES]:
         if not isinstance(item, Mapping):

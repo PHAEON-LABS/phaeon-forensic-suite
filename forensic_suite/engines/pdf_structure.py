@@ -243,6 +243,74 @@ def _center_inside(
     )
 
 
+def _expand_box(
+    box: tuple[float, float, float, float],
+    tolerance: float,
+) -> tuple[float, float, float, float]:
+    return (
+        box[0] - tolerance,
+        box[1] - tolerance,
+        box[2] + tolerance,
+        box[3] + tolerance,
+    )
+
+
+def _overlap_evidence(
+    text_box: tuple[float, float, float, float],
+    overlay_box: tuple[float, float, float, float],
+    *,
+    font_size: float,
+    character_count: int,
+) -> dict[str, Any]:
+    text_area = max(1.0, _area(text_box))
+    overlay_area = max(1.0, _area(overlay_box))
+    intersection_area = _intersection_area(text_box, overlay_box)
+    text_coverage = intersection_area / text_area
+    overlay_coverage = intersection_area / overlay_area
+    tolerance = min(2.5, max(0.5, font_size * 0.12))
+    tolerant_area = _intersection_area(
+        _expand_box(text_box, tolerance),
+        overlay_box,
+    )
+    estimated_characters = min(
+        max(0, character_count),
+        max(0, character_count) * text_coverage,
+    )
+    overlay_thickness = min(
+        max(0.0, overlay_box[2] - overlay_box[0]),
+        max(0.0, overlay_box[3] - overlay_box[1]),
+    )
+    conventional = (
+        intersection_area > 0.0
+        and (
+            _center_inside(text_box, overlay_box)
+            or text_coverage >= 0.35
+        )
+    )
+    partial = (
+        intersection_area >= max(1.0, font_size * font_size * 0.40)
+        and overlay_coverage >= 0.40
+        and estimated_characters >= 0.75
+        and overlay_thickness >= max(1.0, font_size * 0.45)
+    )
+    tolerance_only = (
+        intersection_area == 0.0
+        and tolerant_area >= max(1.0, font_size * tolerance * 0.50)
+        and overlay_thickness >= max(1.0, font_size * 0.45)
+    )
+
+    return {
+        "intersection_area": intersection_area,
+        "text_coverage_ratio": text_coverage,
+        "overlay_coverage_ratio": overlay_coverage,
+        "estimated_covered_character_count": estimated_characters,
+        "geometry_tolerance": tolerance,
+        "conventional": conventional,
+        "partial": partial,
+        "tolerance_only": tolerance_only,
+    }
+
+
 def _color_class(
     color_space: str,
     values: tuple[float, ...],
@@ -620,20 +688,30 @@ def _pypdf_page_inventory(
                 float(value)
                 for value in fragment["bbox"]
             )
-            text_area = max(1.0, _area(text_box))
-            overlap_area = _intersection_area(
+            evidence = _overlap_evidence(
                 text_box,
                 rectangle_box,
+                font_size=max(
+                    1.0,
+                    float(fragment.get("font_size_estimate", 1.0)),
+                ),
+                character_count=int(fragment.get("characters", 0)),
             )
-            overlap_ratio = overlap_area / text_area
+            overlap_area = float(evidence["intersection_area"])
+            overlap_ratio = float(evidence["text_coverage_ratio"])
 
             if (
-                _center_inside(
-                    text_box,
-                    rectangle_box,
-                )
-                or overlap_ratio >= 0.35
+                evidence["conventional"]
+                or evidence["partial"]
+                or evidence["tolerance_only"]
             ):
+                partial_reason = (
+                    "imperfect_bbox_alignment_partial_overlap"
+                    if evidence["tolerance_only"]
+                    else "small_partial_text_overlay"
+                    if evidence["partial"] and not evidence["conventional"]
+                    else "text_operator_under_later_overlay"
+                )
                 overlap = {
                     "rectangle_index": rectangle_index,
                     "text_fragment_index": text_index,
@@ -643,6 +721,21 @@ def _pypdf_page_inventory(
                     ),
                     "rectangle_painted_after_text": True,
                     "geometry_estimated": True,
+                    "text_coverage_ratio": round(
+                        float(evidence["text_coverage_ratio"]), 4
+                    ),
+                    "overlay_coverage_ratio": round(
+                        float(evidence["overlay_coverage_ratio"]), 4
+                    ),
+                    "intersection_area": round(overlap_area, 3),
+                    "estimated_covered_character_count": round(
+                        float(evidence["estimated_covered_character_count"]),
+                        3,
+                    ),
+                    "geometry_tolerance_used": round(
+                        float(evidence["geometry_tolerance"]), 3
+                    ),
+                    "partial_overlap_reason_code": partial_reason,
                     "overlay_candidate": bool(
                         rectangle["overlay_candidate"]
                     ),
@@ -668,17 +761,31 @@ def _pypdf_page_inventory(
                         overlap_area,
                         3,
                     ),
-                    "reason_code": (
-                        "text_operator_under_later_overlay"
+                    "text_coverage_ratio": round(overlap_ratio, 4),
+                    "overlay_coverage_ratio": round(
+                        float(evidence["overlay_coverage_ratio"]), 4
                     ),
+                    "estimated_covered_character_count": round(
+                        float(evidence["estimated_covered_character_count"]),
+                        3,
+                    ),
+                    "geometry_tolerance_used": round(
+                        float(evidence["geometry_tolerance"]), 3
+                    ),
+                    "partial_overlap_reason_code": partial_reason,
+                    "reason_code": partial_reason,
                     "confidence": (
                         "high"
                         if rectangle["overlay_candidate"]
+                        and not evidence["tolerance_only"]
                         else "medium"
                     ),
                 }
 
-                if rectangle["overlay_candidate"]:
+                if (
+                    rectangle["overlay_candidate"]
+                    and not evidence["tolerance_only"]
+                ):
                     confirmed_traces.append(trace)
                     overlaps.append(
                         {

@@ -377,6 +377,29 @@ class ImageRecoverabilityTests(unittest.TestCase):
         serialized = json.dumps(result, sort_keys=True)
         self.assertNotIn("confirmed_recovery", serialized)
 
+    def test_repeated_single_character_ocr_is_not_a_candidate(self):
+        repeated = analyze_image_recoverability(
+            low_contrast_text_image(),
+            preset="expert",
+            ocr_runner=ScriptedOcr(
+                {"ir_04_clahe": ("0 O 0 O", 46.0)}
+            ),
+        )
+        short_identifier = analyze_image_recoverability(
+            low_contrast_text_image(),
+            preset="expert",
+            ocr_runner=ScriptedOcr(
+                {"ir_04_clahe": ("A7", 76.0)}
+            ),
+        )
+
+        self.assertEqual(repeated["status"], STATUS_NO_IMPROVEMENT)
+        self.assertEqual(repeated["candidate_count"], 0)
+        self.assertGreater(short_identifier["candidate_count"], 0)
+        candidate = short_identifier["candidates"][0]
+        self.assertEqual(candidate["meaningful_token_count"], 1)
+        self.assertEqual(candidate["alphanumeric_ratio"], 1.0)
+
     def test_ranking_is_deterministic(self):
         responses = {
             "ir_02_contrast_stretch": ("ALPHA CANDIDATE", 82.0),

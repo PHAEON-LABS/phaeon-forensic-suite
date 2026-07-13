@@ -270,6 +270,26 @@ def _safe_candidate(candidate: Mapping[str, Any]) -> dict[str, Any]:
         "consistent_pipeline_count": _non_negative_int(
             candidate.get("consistent_pipeline_count")
         ),
+        "alphanumeric_ratio": _safe_float(
+            candidate.get("alphanumeric_ratio"), minimum=0.0, maximum=1.0
+        ),
+        "symbol_ratio": _safe_float(
+            candidate.get("symbol_ratio"), minimum=0.0, maximum=1.0
+        ),
+        "token_diversity": _safe_float(
+            candidate.get("token_diversity"), minimum=0.0, maximum=1.0
+        ),
+        "single_character_token_ratio": _safe_float(
+            candidate.get("single_character_token_ratio"),
+            minimum=0.0,
+            maximum=1.0,
+        ),
+        "meaningful_token_count": _non_negative_int(
+            candidate.get("meaningful_token_count")
+        ),
+        "character_transition_entropy": _safe_float(
+            candidate.get("character_transition_entropy"), minimum=0.0
+        ),
         "reason_codes": [
             str(reason)
             for reason in candidate.get("reason_codes", [])[:8]

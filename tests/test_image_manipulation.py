@@ -81,6 +81,18 @@ def _copy_move_image() -> np.ndarray:
     return image
 
 
+def _brightness_copy_image() -> np.ndarray:
+    rng = np.random.default_rng(20260713)
+    image = rng.integers(0, 256, size=(192, 192, 3), dtype=np.uint8)
+    patch = np.clip(
+        image[28:48, 28:48].astype(np.int16) + 18,
+        0,
+        255,
+    ).astype(np.uint8)
+    image[140:160, 140:160] = patch
+    return image
+
+
 def _resampled_image() -> np.ndarray:
     base = np.indices((80, 80)).sum(axis=0) % 2 * 255
     resized = cv2.resize(base.astype(np.uint8), (192, 192), interpolation=cv2.INTER_CUBIC)
@@ -151,6 +163,71 @@ class ImageManipulationTests(unittest.TestCase):
         image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
         result = analyze_image_manipulation(image)["copy_move"]
         self.assertNotEqual(result["state"], STATUS_REVIEW_REQUIRED)
+
+    def test_broad_repeating_patterns_are_not_independent_support(self):
+        rng = np.random.default_rng(20260713)
+        tile = rng.integers(0, 256, (24, 24), dtype=np.uint8)
+        tiled = cv2.cvtColor(np.tile(tile, (8, 8)), cv2.COLOR_GRAY2BGR)
+        screenshot = np.full((192, 192, 3), 245, np.uint8)
+        for y in range(0, 192, 24):
+            cv2.line(screenshot, (0, y), (191, y), (60, 60, 60), 1)
+        for x in range(0, 192, 32):
+            cv2.rectangle(
+                screenshot,
+                (x, 30),
+                (min(191, x + 20), 52),
+                (90, 140, 210),
+                -1,
+            )
+
+        for image in (tiled, screenshot):
+            result = analyze_image_manipulation(image)
+            self.assertEqual(result["status"], STATUS_NO_SIGNIFICANT_SIGNAL)
+            self.assertTrue(
+                result["copy_move"]["repeated_pattern_context"]
+            )
+            self.assertEqual(result["copy_move"]["candidate_count"], 0)
+            self.assertIn(
+                result["resampling"]["state"],
+                {STATUS_REVIEW_REQUIRED},
+            )
+            self.assertIn(
+                "repeated_pattern_dependent_signals",
+                result["reason_codes"],
+            )
+
+        copied = analyze_image_manipulation(_copy_move_image())
+        self.assertGreater(copied["copy_move"]["candidate_count"], 0)
+        self.assertFalse(copied["copy_move"]["repeated_pattern_context"])
+
+    def test_low_detail_texture_periodicity_is_contextual(self):
+        rng = np.random.default_rng(20260713)
+        noise = rng.normal(128, 28, (192, 192)).astype(np.float32)
+        texture = cv2.GaussianBlur(
+            np.clip(noise, 0, 255).astype(np.uint8),
+            (11, 11),
+            0,
+        )
+        result = analyze_image_manipulation(
+            cv2.cvtColor(texture, cv2.COLOR_GRAY2BGR)
+        )
+
+        self.assertEqual(result["status"], STATUS_NO_SIGNIFICANT_SIGNAL)
+        self.assertEqual(
+            result["resampling"]["reason_code"],
+            "weak_periodicity_in_low_detail_texture",
+        )
+        brightness_copy = analyze_image_manipulation(
+            _brightness_copy_image()
+        )
+        self.assertIn(
+            brightness_copy["status"],
+            {
+                STATUS_WEAK_REVIEW_SIGNAL,
+                STATUS_REVIEW_REQUIRED,
+                STATUS_MULTIPLE_INCONSISTENCY_SIGNALS,
+            },
+        )
     def test_output_is_deterministic_and_bounded(self):
         with tempfile.TemporaryDirectory(
             prefix="forensic-image-manipulation-"

@@ -57,10 +57,10 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["honesty"]["unexpected_error_count"], 0)
         self.assertEqual(result["status_counts"]["unsupported"] + result["status_counts"]["error"], 5)
 
-    def test_hard_negative_accounting_exposes_review_false_positive(self):
+    def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
-        self.assertEqual(result["hard_negative_false_positive_count"], 1)
-        self.assertFalse(result["quality_gates"]["passed"])
+        self.assertEqual(result["hard_negative_false_positive_count"], 0)
+        self.assertTrue(result["quality_gates"]["passed"])
 
     def test_normalized_hash_excludes_runtime_noise(self):
         first = run_benchmark(case_ids=["bench:pipeline:baseline-cross-family"], repeat=1)

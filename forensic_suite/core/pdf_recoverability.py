@@ -175,6 +175,15 @@ def _safe_trace(
     overlap_area = _finite_trace_number(
         item.get("overlap_area")
     )
+    evidence_numbers = {
+        key: _finite_trace_number(item.get(key))
+        for key in (
+            "text_coverage_ratio",
+            "overlay_coverage_ratio",
+            "estimated_covered_character_count",
+            "geometry_tolerance_used",
+        )
+    }
 
     if text_bbox is not None:
         trace["text_bbox"] = text_bbox
@@ -193,6 +202,16 @@ def _safe_trace(
 
     if overlap_area is not None:
         trace["overlap_area"] = overlap_area
+
+    for key, number in evidence_numbers.items():
+        if number is not None:
+            trace[key] = number
+
+    partial_reason = str(
+        item.get("partial_overlap_reason_code", "")
+    )[:80]
+    if partial_reason:
+        trace["partial_overlap_reason_code"] = partial_reason
 
     return trace
 

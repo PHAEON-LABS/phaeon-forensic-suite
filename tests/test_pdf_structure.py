@@ -579,6 +579,74 @@ class PdfStructureTests(unittest.TestCase):
                 1,
             )
 
+    def test_small_partial_overlays_use_bounded_geometry_evidence(self):
+        contents = (
+            b"BT /F1 12 Tf 100 700 Td "
+            b"(SENSITIVE TEST VALUE) Tj ET\n"
+        )
+        with tempfile.TemporaryDirectory(
+            prefix="forensic-pdf-small-overlap-"
+        ) as temporary:
+            root = Path(temporary)
+            partial = root / "partial.pdf"
+            one_character = root / "one-character.pdf"
+            underline = root / "underline.pdf"
+            imperfect = root / "imperfect.pdf"
+            create_custom_content_pdf(
+                partial,
+                contents + b"0 g 118 688 20 28 re f\n",
+            )
+            create_custom_content_pdf(
+                one_character,
+                contents + b"0 g 100 688 9 28 re f\n",
+            )
+            create_custom_content_pdf(
+                underline,
+                contents + b"0 g 100 697 120 2 re f\n",
+            )
+            create_custom_content_pdf(
+                imperfect,
+                contents + b"0 g 118 713 20 28 re f\n",
+            )
+
+            for source in (partial, one_character):
+                result = analyze_pdf_structure(source)
+                trace = result["pages"][0]["pdf_recoverability"][
+                    "traces"
+                ][0]
+                self.assertEqual(
+                    result["pages"][0]["pdf_recoverability"]["status"],
+                    "recoverable_text_confirmed",
+                )
+                self.assertEqual(
+                    trace["partial_overlap_reason_code"],
+                    "small_partial_text_overlay",
+                )
+                self.assertGreater(trace["overlay_coverage_ratio"], 0.4)
+                self.assertGreaterEqual(
+                    trace["estimated_covered_character_count"], 0.75
+                )
+                self.assertGreater(trace["geometry_tolerance_used"], 0.0)
+
+            negative = analyze_pdf_structure(underline)
+            self.assertEqual(
+                negative["summary"]["text_overlay_overlaps"], 0
+            )
+            possible = analyze_pdf_structure(imperfect)
+            self.assertEqual(
+                possible["summary"]["text_overlay_overlaps"], 0
+            )
+            self.assertEqual(
+                possible["pages"][0]["pdf_recoverability"]["status"],
+                "possible_recoverable_text",
+            )
+            self.assertEqual(
+                possible["pages"][0]["pdf_recoverability"]["traces"][0][
+                    "partial_overlap_reason_code"
+                ],
+                "imperfect_bbox_alignment_partial_overlap",
+            )
+
     def test_direct_form_xobject_is_inventoried(self):
         with tempfile.TemporaryDirectory(
             prefix="forensic-pdf-structure-"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 import hashlib
+import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -471,20 +472,61 @@ def _image_summary(image: np.ndarray) -> dict[str, float]:
     }
 
 
-def _plausibility_penalty(text: str, word_count: int) -> tuple[float, list[str]]:
+def _plausibility_metrics(text: str, tokens: list[str]) -> dict[str, Any]:
+    characters = [character for character in text if not character.isspace()]
+    alnum_count = sum(character.isalnum() for character in characters)
+    symbol_count = sum(not character.isalnum() for character in characters)
+    normalized_tokens = [token.casefold() for token in tokens if token]
+    single_character_count = sum(len(token) == 1 for token in normalized_tokens)
+    transitions = Counter(zip(characters, characters[1:]))
+    transition_total = sum(transitions.values())
+    transition_entropy = 0.0
+    if transition_total:
+        transition_entropy = -sum(
+            (count / transition_total) * math.log2(count / transition_total)
+            for count in transitions.values()
+        )
+
+    token_count = len(normalized_tokens)
+    token_diversity = len(set(normalized_tokens)) / max(1, token_count)
+    single_character_ratio = single_character_count / max(1, token_count)
+    meaningful_token_count = sum(
+        len(token) >= 2 and any(character.isalnum() for character in token)
+        for token in normalized_tokens
+    )
+    repeated_single_character_pattern = (
+        token_count >= 4
+        and single_character_ratio == 1.0
+        and token_diversity <= 0.5
+    )
+
+    return {
+        "alphanumeric_ratio": alnum_count / max(1, len(characters)),
+        "symbol_ratio": symbol_count / max(1, len(characters)),
+        "token_diversity": token_diversity,
+        "single_character_token_ratio": single_character_ratio,
+        "meaningful_token_count": meaningful_token_count,
+        "character_transition_entropy": transition_entropy,
+        "repeated_single_character_pattern": repeated_single_character_pattern,
+    }
+
+
+def _plausibility_penalty(
+    text: str,
+    tokens: list[str],
+) -> tuple[float, list[str], dict[str, Any]]:
     if not text:
-        return 0.0, []
+        return 0.0, [], _plausibility_metrics(text, tokens)
 
     reasons = []
     penalty = 0.0
-    alnum_count = sum(character.isalnum() for character in text)
-    ratio = alnum_count / max(1, len(text))
+    metrics = _plausibility_metrics(text, tokens)
 
-    if ratio < 0.45:
+    if metrics["alphanumeric_ratio"] < 0.45:
         penalty += 2.0
         reasons.append("low_alphanumeric_ratio")
 
-    if word_count == 1 and len(text) > 30:
+    if len(tokens) == 1 and len(text) > 30:
         penalty += 1.0
         reasons.append("single_long_token")
 
@@ -492,7 +534,11 @@ def _plausibility_penalty(text: str, word_count: int) -> tuple[float, list[str]]
         penalty += 2.0
         reasons.append("low_character_variety")
 
-    return penalty, reasons
+    if metrics["repeated_single_character_pattern"]:
+        penalty += 12.0
+        reasons.append("repeated_single_character_pattern")
+
+    return penalty, reasons, metrics
 
 
 def _rank_results(
@@ -567,9 +613,9 @@ def _rank_results(
             result.get("normalized_text", ""),
             0,
         )
-        penalty, penalty_reasons = _plausibility_penalty(
+        penalty, penalty_reasons, plausibility = _plausibility_penalty(
             result.get("text", ""),
-            result["word_count"],
+            ocr_tokens(str(result.get("text", ""))),
         )
 
         score = (
@@ -629,6 +675,18 @@ def _rank_results(
                     "confidence_improvement": confidence_improvement,
                     "high_confidence_token_improvement": high_improvement,
                     "consistent_pipeline_count": group_pipeline_count,
+                    "alphanumeric_ratio": plausibility["alphanumeric_ratio"],
+                    "symbol_ratio": plausibility["symbol_ratio"],
+                    "token_diversity": plausibility["token_diversity"],
+                    "single_character_token_ratio": plausibility[
+                        "single_character_token_ratio"
+                    ],
+                    "meaningful_token_count": plausibility[
+                        "meaningful_token_count"
+                    ],
+                    "character_transition_entropy": plausibility[
+                        "character_transition_entropy"
+                    ],
                     "reason_codes": reason_codes,
                 }
             )
@@ -637,6 +695,7 @@ def _rank_results(
         result["confidence_improvement"] = confidence_improvement
         result["high_confidence_token_improvement"] = high_improvement
         result["consistent_pipeline_count"] = consistent_count
+        result["plausibility"] = plausibility
 
     candidates.sort(
         key=lambda candidate: (
