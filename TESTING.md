@@ -13,11 +13,54 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.11-dev`:
+Aktueller Stand fuer `2.12-dev`:
 
 ```text
 270 Tests OK
 ```
+
+Zusaetzliche validierte Mengen:
+
+- 3 End-to-End-Integrationstests
+- 16 deterministische PDF-Validierungskorpusfaelle
+- 42 Evaluationsfaelle in 10 Domaenen
+
+## Evaluation Framework
+
+Der aktuelle Datensatz ist synthetisch und kuratiert. Er misst definierte
+technische Signale und Fixture-Erwartungen; die Metriken sind keine Schaetzung
+universeller oder realer forensischer Genauigkeit.
+
+Wiederholung und Stabilitaetspruefung:
+
+```bash
+./forensic_evaluate.py --repeat 2
+```
+
+Der validierte Lauf umfasst 41 ausgewertete Faelle und einen explizit
+unsupported Cross-Document-Correlation-Fall. Das entspricht 97.619% Coverage.
+Unsupported, skipped und error werden separat ausgewiesen und nie als True
+Negatives in TP/FP/TN/FN oder davon abgeleitete Metriken aufgenommen.
+
+Read-only Baseline-Vergleich:
+
+```bash
+./forensic_evaluate.py --repeat 2 \
+  --baseline reports/evaluation/baselines/v212-baseline.json
+```
+
+Regressionen als Exit-Code melden:
+
+```bash
+./forensic_evaluate.py --repeat 2 \
+  --baseline reports/evaluation/baselines/v212-baseline.json \
+  --fail-on-regression
+```
+
+Baselines werden nicht automatisch erzeugt oder ueberschrieben. Reports und
+Baselines bleiben lokal unter dem ignorierten `reports/`-Baum. Repeat-Laeufe
+vergleichen normalisierte Ausgaben, Scores und States ohne explizite
+Laufzeitfelder; unerwartete Abweichungen verletzen die Determinismus-Gate.
 
 ## Einzelnes Testmodul
 
@@ -107,7 +150,7 @@ kein deterministischer Laufzeitfehler. Zur Einordnung zuerst jedes
 Integrationsmodul einzeln und danach die gesamte Suite mindestens zweimal
 ausfuehren; wiederholte Fehler desselben Tests gelten als reproduzierbar.
 
-Aktueller Integrationstest-Stand fuer `2.11-dev`:
+Aktueller Integrationstest-Stand fuer `2.12-dev`:
 
 ```text
 3 Tests OK

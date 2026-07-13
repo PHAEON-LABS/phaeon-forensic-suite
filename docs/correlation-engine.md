@@ -1,5 +1,10 @@
 # Correlation Engine Phase 1
 
+The [Evaluation Framework](evaluation-framework.md) checks supported synthetic
+correlation outcomes and negative controls. Cross-document correlation remains
+explicitly unsupported and is reported as coverage rather than counted as a
+negative result.
+
 Correlation Engine Phase 1 groups privacy-safe technical signals that support the same document, page, object, or image region. It is deterministic and rule-based. It does not use AI or network access.
 
 Each group has a stable ID, category, bounded score, confidence, independence score, contributing modules and signal families, safe references, observed facts, a cautious interpretation, alternatives, limitations, and a recommended review action. A correlation raises review priority only; it is not proof, a legal conclusion, or an attribution of intent.

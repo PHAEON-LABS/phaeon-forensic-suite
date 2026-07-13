@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.12-dev
+
+- Explainable Forensics Phase 1 mit stabilen IDs, beobachteten Fakten,
+  vorsichtigen Interpretationen, Alternativen, Grenzen und Review-Aktionen
+- Correlation Engine Phase 1 fuer deterministische, begrenzte und
+  privacy-sichere Signalgruppen ohne Duplikat-Inflation
+- Confidence Engine Phase 1 mit getrennten Domaenen, nachvollziehbaren
+  Dimensionen, Unsicherheit und Unsupported-Scope-Abzug
+- Investigation Engine Phase 1 mit stabiler Priorisierung, Review-Zielen,
+  Completion-Kriterien und vorsichtiger Nicht-Gewissheits-Semantik
+- audit-only Unredacter-Vergleich; kein Quellcode, keine Assets und keine
+  Abhaengigkeiten wurden wegen Lizenz-, Zuverlaessigkeits- und
+  Datenschutzbedenken integriert
+- Evaluation Framework Phase 1 mit 42 kuratierten synthetischen Faellen in
+  10 Domaenen, binaeren und Multiclass-Metriken, Laufzeitbudgets,
+  Repeat-Stabilitaet und read-only Baseline-Vergleich
+- aktueller Evaluationslauf: 41 Faelle ausgewertet, 1 Fall explizit
+  unsupported, 97.619% Coverage, 0 Hard-Negative-False-Positives und
+  Precision/Recall/F1 von jeweils 1.0 auf diesem synthetischen Datensatz
+- Validierungsstand: 270 Unit-/Regressionstests, 3 Integrationstests und
+  16 PDF-Korpusfaelle
+
+Hinweis: Die Evaluationswerte gelten nur fuer den aktuellen deterministischen,
+synthetischen und kuratierten Datensatz. Sie sind keine Aussage ueber
+universelle oder reale forensische Genauigkeit. Unsupported-Faelle werden
+ausgewiesen und nicht als negative Treffer gezaehlt.
+
 ## 2.11-dev
 
 - Image Manipulation Detection Phase 2 mit begrenzten Resampling-Signalen,

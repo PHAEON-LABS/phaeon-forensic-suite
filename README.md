@@ -18,6 +18,10 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   und Copy-Move-Kandidaten
 - adaptiv begrenzte regionale Image-Recoverability und kontrollierter,
   expliziter Bildvergleichsexport
+- deterministische technische Erklaerungen, Korrelationen, getrennte
+  Confidence-Bereiche und priorisierte Untersuchungsschritte
+- kuratierte synthetische Evaluation mit expliziter Coverage-, Laufzeit- und
+  Stabilitaetsauswertung
 - HTML-Report, PySide6-GUI und lokales Server-Dashboard
 
 PDF-Struktursignale sind technische Hinweise. Sie koennen eine moegliche
@@ -28,12 +32,12 @@ Bild-Recoverability, OCR-Konsens, ELA, Rausch- und Schaerfesignale sind
 ebenfalls Review-Hinweise. Sie bestaetigen keine Wiederherstellung und
 beweisen keine Manipulation.
 
-## Stand 2.11-dev
+## Stand 2.12-dev
 
 Der aktuelle Entwicklungsstand ist dokumentiert in:
 
 ```text
-docs/v211-status.md
+docs/v212-status.md
 ```
 
 ## Start

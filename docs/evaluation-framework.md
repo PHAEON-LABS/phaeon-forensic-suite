@@ -1,5 +1,12 @@
 # Evaluation Framework Phase 1
 
+The validated 2.12 checkpoint run registers 42 cases across 10 domains: 41 are
+evaluated, one cross-document correlation case is explicitly unsupported, and
+coverage is 97.619%. With two repeats, normalized deterministic outputs remain
+stable. The run has zero hard-negative false positives and precision, recall,
+and F1 of 1.0 on this current synthetic, curated dataset only. These figures do
+not establish external or universal real-world accuracy.
+
 The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.

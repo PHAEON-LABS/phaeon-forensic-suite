@@ -122,3 +122,13 @@ Future work must be an independent clean implementation after license review,
 use only synthetic fixtures, report review candidates rather than recovered
 truth, remain local and deterministic, and preserve existing evidence,
 confidence, investigation, privacy, and export boundaries.
+
+## 2.12 checkpoint disposition
+
+The audit remains audit-only for the 2.12 development checkpoint. Unredacter
+code was not integrated because GPLv3 compatibility has not been established
+for this repository and the reviewed browser/font-dependent guessing approach
+did not satisfy the reliability, boundedness, privacy, and deterministic
+quality gates. This disposition does not claim that the audited demonstration
+is universally ineffective; it records why it is unsuitable for integration
+under the current Forensic-Suite requirements.

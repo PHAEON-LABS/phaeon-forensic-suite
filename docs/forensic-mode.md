@@ -30,9 +30,9 @@ contains analyzable data. A finding can confirm that PDF text data
 remains behind a later visual overlay; it cannot prove that every
 redaction technique is recoverable.
 
-## Current 2.11 Status
+## Current 2.12 Status
 
-The 2.10 foundation and current 2.11 development line include:
+The 2.10 foundation and the 2.11/2.12 development lines include:
 
 - An explicit forensic mode policy model.
 - A deterministic forensic workspace metadata model.
@@ -79,6 +79,12 @@ The 2.10 foundation and current 2.11 development line include:
   multi-quality JPEG recompression, and deterministic separated copy-move
   candidates to the existing ELA, JPEG, local noise, local sharpness, and
   alpha/transparency review signals. None is proof of manipulation.
+- Explainable Forensics, Correlation, Confidence, and Investigation Phase 1,
+  which organize safe technical signals into deterministic review context
+  without turning scores or priority into legal conclusions.
+- Evaluation Framework Phase 1, which evaluates curated synthetic fixture
+  contracts while keeping unsupported, skipped, and error coverage separate
+  from binary metrics.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose

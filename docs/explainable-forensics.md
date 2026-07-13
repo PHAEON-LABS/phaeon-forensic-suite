@@ -1,5 +1,11 @@
 # Explainable Forensics Phase 1
 
+For the 2.12 development checkpoint, these explanation contracts are included
+in the deterministic synthetic evaluation path through correlation,
+confidence, and investigation fixtures. Evaluation measures expected technical
+outcomes only and does not make an explanation a finding of fact or legal
+conclusion.
+
 Phase 1 converts privacy-safe forensic signals into deterministic technical explanations. It uses fixed rules only: no external AI, model inference, or network access is used.
 
 Each explanation separates observed facts, an inferred interpretation, alternative explanations, limitations, and a recommended review action. Stable IDs are derived from the category, affected pages, and reason codes. Ranking rewards independent evidence families and page/object/region traceability, penalizes incomplete or weak support, and uses stable tie-breaking. Output is capped at 20 explanations per document and four per page.
