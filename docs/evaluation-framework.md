@@ -75,3 +75,14 @@ uses harder boundary, adversarial, ambiguous, and malformed fixtures to expose
 threshold weaknesses and unsupported areas. Its lower metrics do not contradict
 the evaluation result: the two suites answer different questions, and neither
 establishes real-world forensic accuracy.
+
+The additional [Robustness and Generalization Suite](robustness-suite.md) is a
+third synthetic layer. Unlike the curated evaluation, it does not primarily
+verify known stable contracts; unlike the benchmark, it does not reuse the
+registered boundary fixtures as holdout evidence. It uses new fixed seeds and
+parameters, paired metamorphic transformations, and ordered mutation sweeps.
+
+Real-world external validation remains a separate fourth activity requiring
+representative governed samples and defensible ground truth. Curated evaluation,
+benchmarking, and independent synthetic robustness results cannot substitute for
+that evidence.

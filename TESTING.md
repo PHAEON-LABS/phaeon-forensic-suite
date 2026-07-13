@@ -407,3 +407,40 @@ Statusdokument:
 ```text
 docs/v211-status.md
 ```
+
+## Robustheits- und Generalisierungssuite
+
+Die unabhängige Robustheitssuite wird mit folgendem Befehl ausgeführt:
+
+```bash
+./forensic_robustness.py --repeat 2
+```
+
+Sie registriert Holdout-, metamorphe und Mutationstests getrennt von Evaluation
+und Benchmark. Lokale Berichte werden ausschließlich unter dem ignorierten Pfad
+`reports/robustness/` erzeugt. PDFs, Bilder, Pixel, Content-Streams sowie rohe
+OCR- oder wiederhergestellte Texte werden nicht in Berichte übernommen und nicht
+versioniert.
+
+Gezielte Aufrufe:
+
+```bash
+./forensic_robustness.py --family holdout
+./forensic_robustness.py --domain pdf_recoverability
+./forensic_robustness.py --case robust:mutation:pdf-overlap-width
+./forensic_robustness.py --list-cases
+```
+
+Die vier Validierungsebenen sind bewusst getrennt:
+
+1. Die kuratierte Evaluation prüft bekannte stabile Verträge.
+2. Der Benchmark prüft schwierige, adversarielle und mehrdeutige Grenzen.
+3. Die Robustheitssuite prüft neue Holdouts, Invarianten und geordnete
+   Grenzwertmutationen.
+4. Externe Realweltvalidierung benötigt separat kontrollierte repräsentative
+   Daten und Ground Truth.
+
+Perfekte synthetische Evaluation- oder Benchmarkwerte sind kein Nachweis
+universeller oder realer Genauigkeit. In Phase 1 werden Produktionsschwellen
+aufgrund von Robustheitsfehlern nicht nachjustiert; neue Schwächen werden für eine
+spätere Härtungsphase sichtbar dokumentiert.

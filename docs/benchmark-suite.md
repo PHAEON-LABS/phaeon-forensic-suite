@@ -116,3 +116,13 @@ does not measure a locally installed OCR engine. OCR consensus is not confirmed
 recovery, manipulation-review signals are not proof of manipulation, and
 confidence or investigation priority remains a review aid rather than a legal
 or forensic conclusion.
+
+## Relationship to robustness testing
+
+The benchmark measures registered difficult boundaries and is allowed to retain
+known weaknesses honestly. The separate [Robustness and Generalization Suite](robustness-suite.md)
+uses independently registered holdouts, metamorphic relations, and mutation
+sweeps with different parameters and seeds. Its purpose is to detect whether a
+benchmark improvement generalizes rather than merely fitting known fixtures.
+Perfect benchmark metrics do not establish perfect holdout behavior or external
+real-world accuracy.
