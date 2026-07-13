@@ -12,7 +12,11 @@ false positives rather than evidence of actual manipulation.
 
 Explainable Forensics ranks image review findings supported by several independent analysis families above a single weak signal. These deterministic statistical inconsistencies require contextual forensic review and are not proof of manipulation, authorship, cause, or intent.
 
-The correlation engine counts ELA, JPEG, noise, sharpness, resampling, alpha, and copy-move as distinct bounded families. Multiple independent families outrank one weak family, but no correlation state means proven manipulation.
+Page-level manipulation aggregation treats ELA and JPEG-grid measures as one
+compression-derived family. Noise, sharpness, localized resampling, alpha, and
+coherent copy-move support remain distinct only when their evidence is not
+explained by broad repeated-pattern context. Multiple independent families
+outrank one weak family, but no correlation state means proven manipulation.
 
 Image-manipulation review confidence rewards independent families and traceable regions. ELA without noise/sharpness support and isolated copy-move candidates receive contradiction penalties. This domain remains separate from recoverability and never means confirmed manipulation.
 
@@ -40,11 +44,15 @@ Phase 2 implements a bounded set of numeric signals:
   variance statistics.
 - Alpha/transparency inconsistency using alpha presence, non-opaque
   pixel ratio, and abrupt alpha-boundary indicators.
-- Horizontal and vertical bounded periodic interpolation indicators.
-  Unsuitable sources are explicitly `unsupported`; a signal is not proof.
-- Deterministic grayscale copy-move candidates with stable IDs, separated
-  bbox pairs, similarity, displacement and support count. Candidate and
-  pair counts are capped and never described as confirmed cloning.
+- Horizontal and vertical bounded periodic interpolation indicators. Global
+  periodicity is informational; review requires localized disagreement and an
+  independently localized noise or sharpness region. Unsuitable sources are
+  explicitly `unsupported`; a signal is not proof.
+- Deterministic grayscale copy-move candidates with stable IDs, separated bbox
+  pairs, brightness-tolerant low-frequency similarity, displacement-cluster
+  density, neighborhood entropy, and support counts. Broad buckets and candidate
+  counts are capped; repeated-pattern prevalence is contextual and candidates
+  are never described as confirmed cloning.
 - Three fixed-quality in-memory JPEG recompressions, assessed together
   with block-grid phase and ELA. No single indicator establishes manipulation.
 

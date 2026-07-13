@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 import hashlib
 import math
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -474,8 +475,13 @@ def _image_summary(image: np.ndarray) -> dict[str, float]:
 
 def _plausibility_metrics(text: str, tokens: list[str]) -> dict[str, Any]:
     characters = [character for character in text if not character.isspace()]
+    folded_characters = [character.casefold() for character in characters]
     alnum_count = sum(character.isalnum() for character in characters)
     symbol_count = sum(not character.isalnum() for character in characters)
+    punctuation_count = sum(
+        unicodedata.category(character).startswith("P")
+        for character in characters
+    )
     normalized_tokens = [token.casefold() for token in tokens if token]
     single_character_count = sum(len(token) == 1 for token in normalized_tokens)
     transitions = Counter(zip(characters, characters[1:]))
@@ -491,9 +497,42 @@ def _plausibility_metrics(text: str, tokens: list[str]) -> dict[str, Any]:
     token_diversity = len(set(normalized_tokens)) / max(1, token_count)
     single_character_ratio = single_character_count / max(1, token_count)
     meaningful_token_count = sum(
-        len(token) >= 2 and any(character.isalnum() for character in token)
+        any(character.isalnum() for character in token)
+        and (
+            len(token) >= 2
+            or any(ord(character) > 127 for character in token)
+        )
         for token in normalized_tokens
     )
+    token_frequencies = Counter(normalized_tokens)
+    repeated_token_ratio = (
+        max(token_frequencies.values()) / token_count
+        if token_count and max(token_frequencies.values()) >= 2
+        else 0.0
+    )
+    longest_run = 0
+    current_run = 0
+    prior = None
+    for character in folded_characters:
+        if character == prior:
+            current_run += 1
+        else:
+            current_run = 1
+            prior = character
+        longest_run = max(longest_run, current_run)
+    transition_diversity = len(transitions) / max(1, transition_total)
+    periodic_score = 0.0
+    for period in (1, 2, 3):
+        if len(folded_characters) < period * 3:
+            continue
+        matches = sum(
+            folded_characters[index] == folded_characters[index - period]
+            for index in range(period, len(folded_characters))
+        )
+        periodic_score = max(
+            periodic_score,
+            matches / max(1, len(folded_characters) - period),
+        )
     repeated_single_character_pattern = (
         token_count >= 4
         and single_character_ratio == 1.0
@@ -503,10 +542,16 @@ def _plausibility_metrics(text: str, tokens: list[str]) -> dict[str, Any]:
     return {
         "alphanumeric_ratio": alnum_count / max(1, len(characters)),
         "symbol_ratio": symbol_count / max(1, len(characters)),
+        "punctuation_ratio": punctuation_count / max(1, len(characters)),
+        "unique_character_ratio": len(set(folded_characters)) / max(1, len(characters)),
         "token_diversity": token_diversity,
         "single_character_token_ratio": single_character_ratio,
         "meaningful_token_count": meaningful_token_count,
         "character_transition_entropy": transition_entropy,
+        "character_transition_diversity": transition_diversity,
+        "repeated_token_ratio": repeated_token_ratio,
+        "longest_repeated_character_run": longest_run,
+        "periodic_character_score": periodic_score,
         "repeated_single_character_pattern": repeated_single_character_pattern,
     }
 
@@ -522,8 +567,11 @@ def _plausibility_penalty(
     penalty = 0.0
     metrics = _plausibility_metrics(text, tokens)
 
-    if metrics["alphanumeric_ratio"] < 0.45:
-        penalty += 2.0
+    non_alphanumeric_penalty = 18.0 * (
+        1.0 - metrics["alphanumeric_ratio"]
+    )
+    if non_alphanumeric_penalty:
+        penalty += non_alphanumeric_penalty
         reasons.append("low_alphanumeric_ratio")
 
     if len(tokens) == 1 and len(text) > 30:
@@ -534,9 +582,22 @@ def _plausibility_penalty(
         penalty += 2.0
         reasons.append("low_character_variety")
 
-    if metrics["repeated_single_character_pattern"]:
-        penalty += 12.0
-        reasons.append("repeated_single_character_pattern")
+    repetition_penalty = 25.0 * metrics["repeated_token_ratio"]
+    if metrics["longest_repeated_character_run"] >= 3:
+        run_ratio = metrics["longest_repeated_character_run"] / max(
+            1,
+            len([character for character in text if not character.isspace()]),
+        )
+        repetition_penalty += 12.0 * run_ratio
+        reasons.append("long_repeated_character_run")
+    if metrics["periodic_character_score"] >= 0.8:
+        repetition_penalty += 8.0 * metrics["periodic_character_score"]
+        reasons.append("highly_periodic_character_pattern")
+    if repetition_penalty:
+        penalty += repetition_penalty
+        reasons.append("repeated_character_or_token_pattern")
+
+    metrics["repetition_penalty"] = repetition_penalty
 
     return penalty, reasons, metrics
 
@@ -639,7 +700,19 @@ def _rank_results(
             reason_codes.append("multi_pipeline_text_consistency")
         reason_codes.extend(penalty_reasons)
 
-        if result["pipeline_id"] not in BASELINE_PIPELINE_IDS and score > 0:
+        has_meaningful_shape = bool(
+            plausibility["alphanumeric_ratio"] > 0.0
+            and (
+                plausibility["meaningful_token_count"] > 0
+                or plausibility["character_transition_diversity"] > 0.0
+            )
+        )
+
+        if (
+            result["pipeline_id"] not in BASELINE_PIPELINE_IDS
+            and score > 0
+            and has_meaningful_shape
+        ):
             group = group_by_hash.get(result.get("text_sha256", ""))
             group_id = str(group.get("group_id", "")) if group else ""
             group_pipeline_count = (
@@ -686,6 +759,25 @@ def _rank_results(
                     ],
                     "character_transition_entropy": plausibility[
                         "character_transition_entropy"
+                    ],
+                    "punctuation_ratio": plausibility["punctuation_ratio"],
+                    "unique_character_ratio": plausibility[
+                        "unique_character_ratio"
+                    ],
+                    "character_transition_diversity": plausibility[
+                        "character_transition_diversity"
+                    ],
+                    "repeated_token_ratio": plausibility[
+                        "repeated_token_ratio"
+                    ],
+                    "longest_repeated_character_run": plausibility[
+                        "longest_repeated_character_run"
+                    ],
+                    "periodic_character_score": plausibility[
+                        "periodic_character_score"
+                    ],
+                    "repetition_penalty": plausibility[
+                        "repetition_penalty"
                     ],
                     "reason_codes": reason_codes,
                 }

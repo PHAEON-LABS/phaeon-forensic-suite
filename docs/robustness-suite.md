@@ -6,11 +6,11 @@ generalizes to new deterministic parameter combinations. It does not establish
 proof, intent, legal conclusions, universal accuracy, or real-world external
 validity.
 
-Phase 1 is intentionally a first-pass measurement. Production detection and
-scoring thresholds are not tuned in response to its results. New false positives,
-false negatives, invariant failures, and unstable transitions remain visible for
-a later hardening phase unless a crash, privacy leak, or clearly generic framework
-defect requires correction.
+Phase 1 was intentionally a first-pass measurement. Robustness-Driven Hardening
+Phase 2 addresses generic text-shape, repeated-pattern, evidence-dependence, and
+global-versus-local resampling causes exposed by that measurement. Production
+code still contains no robustness case IDs, fixture names, seeds, dimensions, or
+expected labels.
 
 ## Registry and families
 
@@ -27,6 +27,11 @@ PDF recoverability, image recoverability, and image manipulation:
 
 One nested-Form PDF recoverability case is explicitly unsupported. It contributes
 to coverage and honesty accounting, never to the negative class.
+Existing traversal safely inventories direct and nested Form XObjects, but it does
+not yet produce a recursive operator sequence with composed transformation
+matrices and inherited resource dictionaries. Without that geometry and render
+order, nested-Form recoverability remains unsupported rather than inferred from
+count-only evidence.
 
 Fixture bytes, PDFs, images, pixels, content streams, OCR text, recovered text,
 and private paths are never included in reports. Stable fixture fingerprints,
@@ -63,11 +68,37 @@ unsupported/error states, bounded runtime, and absence of benchmark IDs or
 fixture-generator names in production engine code. A failed quality gate remains
 reported but does not turn a hard negative into an ambiguous case.
 
-Phase 1 currently preserves every designated holdout positive but exposes new
-hard-negative review signals in punctuation-like OCR, independently generated
-motifs, UI-like layouts, and legitimate whole-image resizing. These are
-characterization findings for a later benchmark-driven hardening phase, not proof
-of manipulation or recovery.
+The Phase 2 hardening retains every designated holdout positive and removes the
+four Phase 1 hard-negative findings. Repeated-symbol OCR now has one monotonic
+transition, while the copy-similarity sweep has no state oscillation. These
+synthetic outcomes remain characterization evidence, not proof of manipulation,
+recovery, general real-world accuracy, or an absence of other false positives.
+
+## Hardened boundary rules
+
+OCR text-shape scoring uses Unicode-aware alphanumeric tokens. Symbol dominance
+adds a continuous penalty up to 18 score units. A repeated token contributes its
+dominance ratio times 25; long character runs contribute their covered-character
+ratio times 12; highly periodic sequences add their periodicity score times 8.
+Symbol-only output is not candidate-eligible. A short mixed identifier or Unicode
+token remains eligible when it has a meaningful token or a non-zero alphanumeric
+transition. These are deterministic review-ranking boundaries, not language or
+dictionary judgments.
+
+Copy-move support requires at least four distinctive neighborhoods in a coherent
+displacement cluster, cluster density of at least 0.6, and local entropy of at
+least 3. Broad matching buckets are capped at 32 positions. Widespread matches
+with at least six pairs, twelve neighborhoods, and three displacements establish
+repeated-pattern context; many coherent displacement alternatives suppress the
+copy interpretation. A bounded 1.125 scale comparison requires a unique cluster
+with at least five supporting neighborhoods. This preserves compact exact,
+brightness-adjusted, blurred, and lightly scaled copied regions while reducing
+tiled, motif, and interface-edge matches.
+
+Whole-image periodicity is informational. A resampling review signal requires a
+local score of at least 0.14 and at least 0.10 disagreement from the local median,
+plus an independently localized noise or sharpness region. ELA and JPEG-grid
+measures share one compression-derived family for page-level signal counting.
 
 ## Metamorphic and mutation scope
 

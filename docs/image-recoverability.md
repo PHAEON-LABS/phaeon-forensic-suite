@@ -173,6 +173,14 @@ baseline comparison, plausibility penalties, and bounded candidate grouping to
 reduce isolated/noisy false positives. These controls improve review ranking;
 they do not turn pipeline agreement into confirmed recovery.
 
+Text-shape plausibility is language-agnostic and Unicode-aware. Candidate ranking
+records only bounded numeric ratios and counts for alphanumeric and punctuation
+content, unique characters, transition diversity, repeated tokens, longest runs,
+and short-period repetition. Symbol-only output is not candidate-eligible, while
+short mixed identifiers and non-Latin alphanumeric tokens remain eligible.
+Repetition penalties increase continuously with dominance rather than relying on
+a dictionary or a fixture-specific rejection rule.
+
 ## Integration
 
 Image recoverability is attached to page metadata and summarized at the

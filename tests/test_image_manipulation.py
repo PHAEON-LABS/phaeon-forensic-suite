@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -93,10 +94,87 @@ def _brightness_copy_image() -> np.ndarray:
     return image
 
 
+def _scaled_copy_image() -> np.ndarray:
+    image = np.random.default_rng(44107).integers(
+        0,
+        256,
+        (192, 192, 3),
+        dtype=np.uint8,
+    )
+    patch = cv2.resize(
+        image[36:56, 36:56].copy(),
+        (22, 22),
+        interpolation=cv2.INTER_LINEAR,
+    )
+    image[132:154, 140:162] = patch
+    return image
+
+
+def _whole_resized_image() -> np.ndarray:
+    base = np.random.default_rng(55109).integers(
+        0,
+        256,
+        (89, 103, 3),
+        dtype=np.uint8,
+    )
+    return cv2.resize(base, (208, 184), interpolation=cv2.INTER_LANCZOS4)
+
+
 def _resampled_image() -> np.ndarray:
     base = np.indices((80, 80)).sum(axis=0) % 2 * 255
     resized = cv2.resize(base.astype(np.uint8), (192, 192), interpolation=cv2.INTER_CUBIC)
     return cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR)
+
+
+def _localized_resampled_patch_image() -> np.ndarray:
+    image = np.full((192, 192, 3), 128, np.uint8)
+    checker = np.indices((24, 24)).sum(axis=0) % 2 * 255
+    patch = cv2.resize(
+        checker.astype(np.uint8),
+        (64, 64),
+        interpolation=cv2.INTER_CUBIC,
+    )
+    image[64:128, 64:128] = cv2.cvtColor(
+        patch,
+        cv2.COLOR_GRAY2BGR,
+    )
+    return image
+
+
+def _ui_layout_image(*, copied_patch: bool) -> np.ndarray:
+    image = np.full((192, 224, 3), 246, np.uint8)
+    for y in (20, 54, 92, 132, 168):
+        cv2.line(image, (8, y), (215, y), (194, 194, 194), 1)
+    for x in (16, 56, 104, 152, 192):
+        cv2.rectangle(image, (x, 66), (min(223, x + 20), 86), (70, 130, 190), -1)
+    if copied_patch:
+        patch = np.random.default_rng(91827).integers(
+            0,
+            256,
+            (32, 32, 3),
+            dtype=np.uint8,
+        )
+        image[16:48, 24:56] = patch
+        image[144:176, 176:208] = patch
+    return image
+
+
+def _independent_motif_image() -> np.ndarray:
+    image = np.full((192, 224, 3), 230, np.uint8)
+    for index in range(15):
+        center = (18 + (index % 5) * 44, 26 + (index // 5) * 62)
+        cv2.ellipse(
+            image,
+            center,
+            (6 + index % 4, 5 + (index * 2) % 5),
+            index * 13,
+            0,
+            360,
+            (35 + index * 9, 75 + index * 5, 125 + index * 3),
+            -1,
+            cv2.LINE_AA,
+        )
+    return image
 
 
 def _record_with_manipulation(payload: dict) -> dict:
@@ -150,11 +228,23 @@ class ImageManipulationTests(unittest.TestCase):
             dx, dy = candidate["displacement"]
             self.assertGreaterEqual(dx * dx + dy * dy, 32 * 32)
 
-    def test_resampling_is_explicit_and_bounded(self):
+    def test_global_resampling_is_informational_and_local_disagreement_reviews(self):
         result = analyze_image_manipulation(_resampled_image())["resampling"]
         self.assertTrue(result["supported"])
-        self.assertIn(result["state"], {STATUS_WEAK_REVIEW_SIGNAL, STATUS_REVIEW_REQUIRED})
+        self.assertEqual(result["state"], STATUS_NO_SIGNIFICANT_SIGNAL)
+        self.assertTrue(result["global_periodicity_informational"])
         self.assertLessEqual(result["horizontal_score"], 1.0)
+        localized = analyze_image_manipulation(
+            _localized_resampled_patch_image()
+        )
+        self.assertIn(
+            localized["status"],
+            {STATUS_REVIEW_REQUIRED, STATUS_MULTIPLE_INCONSISTENCY_SIGNALS},
+        )
+        self.assertGreater(
+            localized["resampling"]["localized_candidate_count"],
+            0,
+        )
         unsupported = analyze_image_manipulation(_clean_image())["resampling"]
         self.assertEqual(unsupported["state"], STATUS_UNSUPPORTED)
 
@@ -189,7 +279,7 @@ class ImageManipulationTests(unittest.TestCase):
             self.assertEqual(result["copy_move"]["candidate_count"], 0)
             self.assertIn(
                 result["resampling"]["state"],
-                {STATUS_REVIEW_REQUIRED},
+                {STATUS_NO_SIGNIFICANT_SIGNAL},
             )
             self.assertIn(
                 "repeated_pattern_dependent_signals",
@@ -199,6 +289,100 @@ class ImageManipulationTests(unittest.TestCase):
         copied = analyze_image_manipulation(_copy_move_image())
         self.assertGreater(copied["copy_move"]["candidate_count"], 0)
         self.assertFalse(copied["copy_move"]["repeated_pattern_context"])
+
+    def test_ui_context_suppresses_layout_repetition_but_keeps_copied_region(self):
+        clean = analyze_image_manipulation(
+            _ui_layout_image(copied_patch=False)
+        )
+        copied = analyze_image_manipulation(
+            _ui_layout_image(copied_patch=True)
+        )
+
+        self.assertEqual(clean["status"], STATUS_NO_SIGNIFICANT_SIGNAL)
+        self.assertTrue(clean["copy_move"]["repeated_pattern_context"])
+        self.assertGreater(copied["copy_move"]["candidate_count"], 0)
+        self.assertIn(
+            copied["status"],
+            {
+                STATUS_WEAK_REVIEW_SIGNAL,
+                STATUS_REVIEW_REQUIRED,
+                STATUS_MULTIPLE_INCONSISTENCY_SIGNALS,
+            },
+        )
+
+    def test_independent_motifs_do_not_replace_coherent_copy_support(self):
+        motifs = analyze_image_manipulation(_independent_motif_image())
+        copied = analyze_image_manipulation(_copy_move_image())
+
+        self.assertEqual(motifs["status"], STATUS_NO_SIGNIFICANT_SIGNAL)
+        self.assertEqual(motifs["copy_move"]["candidate_count"], 0)
+        self.assertGreater(copied["copy_move"]["candidate_count"], 0)
+        self.assertGreaterEqual(
+            copied["copy_move"]["dominant_cluster_density"],
+            0.6,
+        )
+        self.assertGreaterEqual(
+            copied["copy_move"]["distinctive_neighborhood_support"],
+            4,
+        )
+
+    def test_scaled_copy_is_reviewable_but_whole_resize_is_informational(self):
+        scaled_copy = analyze_image_manipulation(_scaled_copy_image())
+        whole_resize = analyze_image_manipulation(_whole_resized_image())
+
+        self.assertGreater(
+            scaled_copy["copy_move"]["scaled_cluster_support"],
+            4,
+        )
+        self.assertEqual(scaled_copy["copy_move"]["scale_ratio"], 1.125)
+        self.assertIn(
+            scaled_copy["status"],
+            {
+                STATUS_WEAK_REVIEW_SIGNAL,
+                STATUS_REVIEW_REQUIRED,
+                STATUS_MULTIPLE_INCONSISTENCY_SIGNALS,
+            },
+        )
+        self.assertEqual(whole_resize["status"], STATUS_NO_SIGNIFICANT_SIGNAL)
+        self.assertTrue(whole_resize["resampling"]["supported"])
+        self.assertEqual(
+            whole_resize["resampling"]["state"],
+            STATUS_NO_SIGNIFICANT_SIGNAL,
+        )
+
+    def test_compression_derivatives_count_as_one_family(self):
+        review = {"state": STATUS_REVIEW_REQUIRED, "reason_code": "synthetic"}
+        unsupported = {"state": STATUS_UNSUPPORTED, "supported": False}
+        no_signal = {"state": STATUS_NO_SIGNIFICANT_SIGNAL}
+        with patch(
+            "forensic_suite.engines.image_manipulation._ela_signal",
+            return_value=(review, []),
+        ), patch(
+            "forensic_suite.engines.image_manipulation._jpeg_signal",
+            return_value=review,
+        ), patch(
+            "forensic_suite.engines.image_manipulation._noise_signal",
+            return_value=(no_signal, []),
+        ), patch(
+            "forensic_suite.engines.image_manipulation._sharpness_signal",
+            return_value=(no_signal, []),
+        ), patch(
+            "forensic_suite.engines.image_manipulation._alpha_signal",
+            return_value=(no_signal, []),
+        ), patch(
+            "forensic_suite.engines.image_manipulation._resampling_signal",
+            return_value=unsupported,
+        ), patch(
+            "forensic_suite.engines.image_manipulation._copy_move_signal",
+            return_value=unsupported,
+        ):
+            result = analyze_image_manipulation(
+                np.full((128, 128, 3), 127, np.uint8)
+            )
+
+        self.assertEqual(result["review_signal_count"], 1)
+        self.assertEqual(result["status"], STATUS_REVIEW_REQUIRED)
+        self.assertIn("compression_signals_correlated", result["reason_codes"])
 
     def test_low_detail_texture_periodicity_is_contextual(self):
         rng = np.random.default_rng(20260713)

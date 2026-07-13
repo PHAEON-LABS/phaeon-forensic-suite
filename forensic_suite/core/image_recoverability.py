@@ -37,7 +37,7 @@ MAX_IMAGE_RECOVERABILITY_CANDIDATES = 10
 MAX_MASKED_PREVIEW = 80
 MAX_REGIONAL_CANDIDATES = 8
 
-TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+TOKEN_RE = re.compile(r"[^\W_][\w.-]*", re.UNICODE)
 
 
 def _non_negative_int(value: Any) -> int:
@@ -289,6 +289,31 @@ def _safe_candidate(candidate: Mapping[str, Any]) -> dict[str, Any]:
         ),
         "character_transition_entropy": _safe_float(
             candidate.get("character_transition_entropy"), minimum=0.0
+        ),
+        "punctuation_ratio": _safe_float(
+            candidate.get("punctuation_ratio"), minimum=0.0, maximum=1.0
+        ),
+        "unique_character_ratio": _safe_float(
+            candidate.get("unique_character_ratio"), minimum=0.0, maximum=1.0
+        ),
+        "character_transition_diversity": _safe_float(
+            candidate.get("character_transition_diversity"),
+            minimum=0.0,
+            maximum=1.0,
+        ),
+        "repeated_token_ratio": _safe_float(
+            candidate.get("repeated_token_ratio"), minimum=0.0, maximum=1.0
+        ),
+        "longest_repeated_character_run": _non_negative_int(
+            candidate.get("longest_repeated_character_run")
+        ),
+        "periodic_character_score": _safe_float(
+            candidate.get("periodic_character_score"),
+            minimum=0.0,
+            maximum=1.0,
+        ),
+        "repetition_penalty": _safe_float(
+            candidate.get("repetition_penalty"), minimum=0.0
         ),
         "reason_codes": [
             str(reason)

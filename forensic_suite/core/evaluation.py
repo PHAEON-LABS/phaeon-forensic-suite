@@ -184,9 +184,18 @@ def _image_fixture(name: str) -> np.ndarray:
         image[30:90, 30:90, 3] = 80
         return image
     if name == "resampling_fixture":
-        base = np.indices((80, 80)).sum(axis=0) % 2 * 255
-        resized = cv2.resize(base.astype(np.uint8), (192, 192), interpolation=cv2.INTER_CUBIC)
-        return cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR)
+        image = np.full((192, 192, 3), 128, np.uint8)
+        base = np.indices((27, 27)).sum(axis=0) % 2 * 255
+        resized = cv2.resize(
+            base.astype(np.uint8),
+            (72, 72),
+            interpolation=cv2.INTER_CUBIC,
+        )
+        image[60:132, 60:132] = cv2.cvtColor(
+            resized,
+            cv2.COLOR_GRAY2BGR,
+        )
+        return image
     return np.full((180, 180, 3), 128, np.uint8)
 
 

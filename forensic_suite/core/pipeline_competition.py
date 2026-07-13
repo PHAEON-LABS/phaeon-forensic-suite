@@ -34,7 +34,7 @@ TRANSFORMATION_FAMILIES = {
 
 MAX_COMPETITION_GROUPS = 10
 MAX_GROUP_PIPELINES = 12
-TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*")
+TOKEN_RE = re.compile(r"[^\W_]+(?:[._-][^\W_]+)*", re.UNICODE)
 
 
 def _text_sha256(text: str) -> str:
@@ -187,6 +187,35 @@ def _plausibility_penalty(text: str, token_count: int) -> tuple[float, list[str]
     if len(set(text.casefold())) <= 3 and len(text) >= 8:
         penalty += 3.0
         reasons.append("low_character_variety")
+
+    tokens = normalized_tokens(text)
+    frequencies = {
+        token: tokens.count(token)
+        for token in set(tokens)
+    }
+    repeated_token_ratio = (
+        max(frequencies.values()) / len(tokens)
+        if tokens and max(frequencies.values()) >= 2
+        else 0.0
+    )
+    if repeated_token_ratio:
+        penalty += 25.0 * repeated_token_ratio
+        reasons.append("repeated_token_dominance")
+
+    compact = "".join(character.casefold() for character in text if character.isalnum())
+    longest_run = 0
+    current_run = 0
+    prior = None
+    for character in compact:
+        if character == prior:
+            current_run += 1
+        else:
+            current_run = 1
+            prior = character
+        longest_run = max(longest_run, current_run)
+    if longest_run >= 3:
+        penalty += 12.0 * longest_run / max(1, len(compact))
+        reasons.append("long_repeated_character_run")
 
     return penalty, reasons
 

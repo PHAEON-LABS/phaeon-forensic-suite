@@ -400,6 +400,32 @@ class ImageRecoverabilityTests(unittest.TestCase):
         self.assertEqual(candidate["meaningful_token_count"], 1)
         self.assertEqual(candidate["alphanumeric_ratio"], 1.0)
 
+    def test_symbol_dominance_penalty_preserves_identifiers_and_unicode(self):
+        controls = {
+            "punctuation": ("!!! ???", 82.0),
+            "repeated": ("O O O O", 82.0),
+            "mixed": ("O O A7 B8", 82.0),
+            "identifier": ("X9Q", 82.0),
+            "unicode": ("文書 例7", 82.0),
+        }
+        results = {
+            name: analyze_image_recoverability(
+                low_contrast_text_image(),
+                preset="expert",
+                ocr_runner=ScriptedOcr({"ir_04_clahe": response}),
+            )
+            for name, response in controls.items()
+        }
+
+        self.assertEqual(results["punctuation"]["candidate_count"], 0)
+        self.assertEqual(results["repeated"]["candidate_count"], 0)
+        self.assertGreater(results["mixed"]["candidate_count"], 0)
+        self.assertGreater(results["identifier"]["candidate_count"], 0)
+        self.assertGreater(results["unicode"]["candidate_count"], 0)
+        mixed = results["mixed"]["candidates"][0]
+        self.assertGreater(mixed["repetition_penalty"], 0.0)
+        self.assertGreater(mixed["character_transition_diversity"], 0.0)
+
     def test_ranking_is_deterministic(self):
         responses = {
             "ir_02_contrast_stretch": ("ALPHA CANDIDATE", 82.0),

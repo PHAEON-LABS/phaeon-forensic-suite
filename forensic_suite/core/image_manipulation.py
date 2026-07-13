@@ -222,6 +222,15 @@ def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
     result["vertical_score"] = _safe_float(
         data.get("vertical_score"), minimum=0.0, maximum=1.0
     )
+    result["localized_inconsistency_score"] = _safe_float(
+        data.get("localized_inconsistency_score"), minimum=0.0, maximum=1.0
+    )
+    result["localized_candidate_count"] = _non_negative_int(
+        data.get("localized_candidate_count")
+    )
+    result["global_periodicity_informational"] = bool(
+        data.get("global_periodicity_informational")
+    )
     result["raw_match_count"] = min(
         _non_negative_int(data.get("raw_match_count")),
         MAX_REGION_GEOMETRY_VALUE,
@@ -233,6 +242,32 @@ def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
     result["displacement_diversity"] = min(
         _non_negative_int(data.get("displacement_diversity")),
         MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["dominant_displacement_support"] = min(
+        _non_negative_int(data.get("dominant_displacement_support")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["dominant_cluster_density"] = _safe_float(
+        data.get("dominant_cluster_density"), minimum=0.0, maximum=1.0
+    )
+    result["distinctive_neighborhood_support"] = min(
+        _non_negative_int(data.get("distinctive_neighborhood_support")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["coherent_displacement_count"] = min(
+        _non_negative_int(data.get("coherent_displacement_count")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["broad_bucket_count"] = min(
+        _non_negative_int(data.get("broad_bucket_count")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["scaled_cluster_support"] = min(
+        _non_negative_int(data.get("scaled_cluster_support")),
+        MAX_REGION_GEOMETRY_VALUE,
+    )
+    result["scale_ratio"] = _safe_float(
+        data.get("scale_ratio"), minimum=0.0, maximum=4.0
     )
     result["repeated_pattern_context"] = bool(
         data.get("repeated_pattern_context")
@@ -255,6 +290,9 @@ def _safe_extension(value: Any, *, default_reason: str) -> dict[str, Any]:
             "target_bbox": [_non_negative_int(v) for v in target],
             "similarity_score": _safe_float(
                 item.get("similarity_score"), minimum=0.0, maximum=1.0
+            ),
+            "neighborhood_entropy": _safe_float(
+                item.get("neighborhood_entropy"), minimum=0.0
             ),
             "displacement": [int(max(-MAX_REGION_GEOMETRY_VALUE,
                 min(MAX_REGION_GEOMETRY_VALUE, int(v)))) for v in displacement],

@@ -64,12 +64,19 @@ class RobustnessTests(unittest.TestCase):
         by_id = {row["case_id"]: row for row in first["cases"]}
         self.assertEqual(by_id["robust:mutation:pdf-overlap-width"]["transition_points"], [8])
         self.assertEqual(by_id["robust:mutation:manip-displacement"]["transition_points"], [24])
+        self.assertEqual(by_id["robust:mutation:ocr-repeated-ratio"]["transition_points"], [0.5])
+        self.assertLessEqual(
+            len(by_id["robust:mutation:manip-copy-similarity"]["transition_points"]),
+            1,
+        )
+        self.assertEqual(first["mutation_metrics"]["unstable_transition_count"], 0)
 
-    def test_holdout_failures_are_reported_not_reclassified(self):
+    def test_holdout_controls_pass_without_reclassifying_unsupported(self):
         result = run_robustness(families=["holdout"], repeat=1, repository_root=ROOT)
         self.assertEqual(result["status_counts"]["unsupported"], 1)
         self.assertEqual(result["holdout_metrics"]["evaluated"], 26)
-        self.assertGreater(result["hard_negative_false_positive_count"], 0)
+        self.assertEqual(result["hard_negative_false_positive_count"], 0)
+        self.assertEqual(result["false_negative_count"], 0)
         self.assertFalse(result["honesty"]["unsupported_or_error_counted_as_negative"])
         self.assertNotIn(
             "robust:holdout:pdf-recovery:nested-form",
