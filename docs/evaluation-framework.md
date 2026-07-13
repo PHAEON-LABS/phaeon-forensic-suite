@@ -1,0 +1,61 @@
+# Evaluation Framework Phase 1
+
+The framework measures deterministic technical signals against synthetic
+fixture expectations. It does not establish proof, intent, legal conclusions,
+or forensic certainty. Production scoring is not adjusted to improve metrics.
+
+Run `./forensic_evaluate.py`; local JSON and text reports are written to the
+ignored `reports/evaluation/` directory. Reports contain stable IDs, fixture
+names, labels, states, bounded counts, metrics, hashes, reasons, and runtimes,
+never raw PDF/OCR content, pixels, streams, or private paths.
+
+## Dataset and coverage
+
+Immutable cases record stable IDs and fingerprints, domain, synthetic fixture,
+binary expectation, expected/forbidden signals, optional allowed states,
+negative-control status, and runtime budget. Phase 1 registers ten domains:
+PDF visual redaction, PDF recoverability, document history, image forensics,
+image recoverability, image manipulation, pipeline competition, correlation,
+confidence, and investigation priority.
+
+PDF cases execute existing corpus builders and the real structure analyzer.
+Image statistics and manipulation cases execute real deterministic analyzers.
+Recoverability and competition use scripted OCR observations to avoid local OCR
+version variance. Correlation, confidence, and investigation execute the real
+engines against privacy-safe synthetic document metadata. Cross-document
+correlation remains explicitly `unsupported`; it is coverage, not a negative.
+
+The initial registry includes black and white overlays, rectangles before and
+after text, transparency, Form XObjects, layers/OCG, incremental-update,
+embedded-file, JavaScript/action, metadata, and plain PDF controls. Image cases
+include solid, low-contrast, channel-specific, noisy, copied-patch,
+repeated-texture, alpha, resampling, JPEG, and recompression fixtures.
+
+## Metrics and stability
+
+Binary metrics include TP, FP, TN, FN, precision, recall/sensitivity,
+specificity, false-positive and false-negative rates, and F1. Multiclass helpers
+provide exact and allowed-state accuracy, a confusion matrix, per-class values,
+and macro averages. Coverage keeps
+`evaluated`, `unsupported`, `skipped`, and `error` separate.
+
+Cases record runtime and budgets plus bounded pipeline, region, preset, and
+timeout counts. Per-domain and overall aggregates include mean, median, maximum,
+and total runtime. Memory is reported as `not_collected` because Phase 1 has no
+robust cross-platform standard-library estimate. Repetition
+compares normalized observations and hashes while excluding runtime fields.
+
+CLI options include `--domain`, `--case`, `--output-dir`, `--repeat`,
+`--max-runtime-seconds`, `--baseline`, and `--fail-on-regression`. Baselines are
+read-only. `--metric-tolerance` and `--runtime-tolerance` adjust comparison
+thresholds. Comparison detects new false positives/negatives, metric decreases,
+runtime regression, and determinism regression. No baseline is overwritten.
+
+Initial gates require no hard-negative false positives, no loss of known PDF
+recoverability cases, deterministic output, bounded runtime, honest unsupported
+coverage, and privacy-safe reports. Comparison tolerances are explicit.
+
+Reports and baselines are local inputs/outputs. The runner never overwrites a
+baseline, and generated reports, fixtures, exports, images, and baselines must
+not be committed. A suite runtime limit skips remaining cases explicitly; it
+does not silently convert them into true negatives.

@@ -62,3 +62,12 @@ PDF-Validierungskorpus:
 ```bash
 ./forensic_pdf_validation_corpus.py
 ```
+
+Deterministische technische Evaluation (lokale, ignorierte Reports):
+
+```bash
+./forensic_evaluate.py --repeat 2
+```
+
+Details und Grenzen stehen in
+[`docs/evaluation-framework.md`](docs/evaluation-framework.md).

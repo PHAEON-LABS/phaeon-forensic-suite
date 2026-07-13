@@ -1,5 +1,9 @@
 # Tests
 
+The deterministic [Evaluation Framework](docs/evaluation-framework.md) measures
+synthetic signal quality, hard-negative behavior, runtime, coverage, and repeat
+stability. Run `./forensic_evaluate.py --repeat 2`; reports remain ignored.
+
 Die Tests verwenden ausschließlich temporäre Verzeichnisse und verändern
 keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 
@@ -12,7 +16,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.11-dev`:
 
 ```text
-211 Tests OK
+270 Tests OK
 ```
 
 ## Einzelnes Testmodul

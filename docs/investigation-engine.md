@@ -1,5 +1,9 @@
 # Investigation Engine Phase 1
 
+The [Evaluation Framework](evaluation-framework.md) evaluates high-priority and
+negative-control investigation outcomes against synthetic document metadata.
+Production priority scoring is unchanged.
+
 Investigation Engine Phase 1 converts privacy-safe evidence, explanations, correlations, confidence sections, risk, recoverability, history, and image-analysis signals into a deterministic review plan. It recommends what to inspect first. It does not make legal conclusions, attribute intent, determine guilt, or replace human review.
 
 Each item has a stable ID, rank, bounded priority score and level, review target, safe references, supporting IDs, observed facts, priority reason, recommended action, expected review value, limitations, and completion criteria. Levels are `informational`, `low`, `medium`, `high`, and `urgent_review`. Urgent review means inspect first, not most likely true.

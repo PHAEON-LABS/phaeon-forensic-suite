@@ -1,5 +1,9 @@
 # Image Recoverability Phase 1
 
+Recoverability candidates and hard negatives are measured by the
+[Evaluation Framework](evaluation-framework.md). Scripted OCR observations keep
+evaluation independent of local OCR versions.
+
 Cross-family OCR support can produce an `image_recoverability_candidate` explanation. It remains a human-review candidate, not confirmed recovery; raw OCR text and pixels are excluded from explanations and default presentation.
 
 Correlation groups distinguish an isolated OCR pipeline from independent cross-family support. Duplicate pipelines from the same transformation family do not inflate independence. Spatial overlap with an image inconsistency region raises review priority only.

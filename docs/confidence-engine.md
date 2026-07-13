@@ -1,5 +1,9 @@
 # Confidence Engine Phase 1
 
+The [Evaluation Framework](evaluation-framework.md) evaluates strong and weak
+confidence outcomes against synthetic document metadata. It does not alter
+production confidence scoring to improve evaluation metrics.
+
 Confidence Engine Phase 1 summarizes deterministic review support without replacing the underlying evidence. Confidence is not truth, proof, intent attribution, or legal certainty. No AI or network access is used.
 
 The engine always keeps these domains separate: PDF recoverability, image recoverability, image-manipulation review, document history, cross-page patterns, and overall document review priority. A high score in one domain does not transfer to another domain.
