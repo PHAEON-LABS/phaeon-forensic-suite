@@ -24,6 +24,10 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   Stabilitaetsauswertung
 - deterministischer Boundary-Benchmark mit schwierigeren, adversarialen und
   mehrdeutigen PDF-/Bildfaellen sowie ehrlicher Unsupported-/Fehlerausweisung
+- unabhaengige Robustheits- und Generalisierungssuite mit Holdouts,
+  metamorphen Relationen und geordneten Mutationsreihen
+- thermisch kontrollierter Integrationstest-Runner mit Prozessgruppen,
+  Laufzeitdiagnosen und bereinigten, runner-eigenen Temporaerverzeichnissen
 - HTML-Report, PySide6-GUI und lokales Server-Dashboard
 
 PDF-Struktursignale sind technische Hinweise. Sie koennen eine moegliche
@@ -34,12 +38,12 @@ Bild-Recoverability, OCR-Konsens, ELA, Rausch- und Schaerfesignale sind
 ebenfalls Review-Hinweise. Sie bestaetigen keine Wiederherstellung und
 beweisen keine Manipulation.
 
-## Stand 2.12-dev
+## Stand 2.13-dev
 
 Der aktuelle Entwicklungsstand ist dokumentiert in:
 
 ```text
-docs/v212-status.md
+docs/v213-status.md
 ```
 
 ## Start
@@ -87,3 +91,14 @@ Anspruchsvollerer deterministischer Benchmark (lokale, ignorierte Reports):
 Der Benchmark ist absichtlich kein Accuracy-Versprechen. Aktuelle bekannte
 Grenzen und die Interpretation der Ergebnisse beschreibt
 [`docs/benchmark-suite.md`](docs/benchmark-suite.md).
+
+Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
+
+```bash
+./forensic_robustness.py --repeat 2
+```
+
+Der aktuelle Checkpoint umfasst 306 Unit-/Regressionstests und drei
+Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
+fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
+steht weiterhin aus.

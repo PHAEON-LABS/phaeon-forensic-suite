@@ -7,8 +7,10 @@ runtime regressions, and unsupported contracts honestly. Its metrics do not
 establish proof, intent, legal certainty, universal accuracy, or expected
 accuracy on external real-world material.
 
-No production scoring or thresholds were changed for Phase 1. A lower result
-on a harder fixture is retained when it accurately describes current behavior.
+Phase 1 first recorded weaknesses without changing production behavior to
+protect a score. Benchmark-Driven Hardening Phase 1 then addressed generic
+causes with regression coverage; production code contains no benchmark case
+IDs, fixture names, or expected labels.
 
 ## Registry and difficulty
 
@@ -78,7 +80,7 @@ Comparison detects new hard-negative false positives, new false negatives,
 increased unsupported/error counts, lower coverage, deterministic-output
 changes, and runtime regressions by domain and difficulty.
 
-## Phase 1 observed boundaries
+## Phase 1 result after hardening
 
 The validated two-repeat characterization evaluated 62 of 72 cases, reported
 7 as explicitly unsupported and 3 malformed cases as expected errors, and had
@@ -87,13 +89,12 @@ was 1.0 and normalized outputs, scores, and states were deterministic. Runtime
 is recorded in every report but remains an environment-specific observation
 rather than a portable performance promise.
 
-Across the 43 binary cases, precision was 0.785714, recall was 0.88, and F1 was
-0.830189. Six designated hard negatives produced positive review signals:
-repeated natural texture, tiled texture, screenshot-like edges, a copy-like
-repeated pattern, repeated OCR-like symbols, and no-text OCR-like texture.
-Small/partial and one-character PDF overlays exposed three false negatives
-across visual-redaction and recoverability expectations. These measurements are
-synthetic technical results, not conclusions about real documents or images.
+After generic hardening, precision, recall, and F1 are each 1.0 on the current
+binary cases, with zero hard-negative false positives. The earlier repeated
+texture, interface-edge, OCR-like texture, repeated-symbol, and small/partial
+PDF boundary failures remain covered as regression cases. This result applies
+only to this deterministic synthetic registry and does not estimate external
+real-world accuracy.
 
 The expected unsupported contracts are nested Form XObjects, object-stream
 references, a safely readable malformed-xref variant, attachment annotations,

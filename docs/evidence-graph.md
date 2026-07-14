@@ -1,6 +1,6 @@
 # Unified Evidence Graph Phase 1
 
-The 2.12 development line uses the bounded graph as shared traceability context
+The 2.13 development line uses the bounded graph as shared traceability context
 for explanations, correlations, confidence sections, and investigation items.
 Evaluation references stable categories and IDs but never copies raw fixture
 content or private paths into reports.

@@ -1,6 +1,6 @@
 # Explainable Forensics Phase 1
 
-For the 2.12 development checkpoint, these explanation contracts are included
+For the 2.13 development checkpoint, these explanation contracts are included
 in the deterministic synthetic evaluation path through correlation,
 confidence, and investigation fixtures. Evaluation measures expected technical
 outcomes only and does not make an explanation a finding of fact or legal

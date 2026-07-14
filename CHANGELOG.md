@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.13-dev
+
+- Benchmark Suite Phase 1 mit 72 deterministischen Faellen in 12 Domaenen,
+  expliziten Ambiguitaets-, Unsupported- und erwarteten Fehlerzustaenden sowie
+  read-only Baseline-Vergleich
+- Benchmark-Driven Hardening Phase 1 fuer generische PDF-Geometrie-,
+  OCR-Plausibilitaets- und Bildmustergrenzen; aktueller Lauf: 62 ausgewertet,
+  7 unsupported, 3 erwartete Fehler, Precision/Recall/F1 jeweils 1.0 und keine
+  Hard-Negative-Fehlalarme
+- Robustness and Generalization Suite Phase 1 mit 27 Holdouts, 8 metamorphen
+  Faellen und 8 Mutationsfaellen, getrennt von Evaluation und Benchmark
+- Robustness-Driven Hardening Phase 2 fuer Unicode-faehige Textformpruefung,
+  wiederholte Muster, Copy-Move-Evidenz und lokale statt globale
+  Resampling-Signale
+- aktueller Robustheitslauf: 42 von 43 Faellen ausgewertet, 1 nested-Form-Fall
+  unsupported, Precision/Recall/F1, Metamorphie-Passrate und
+  Mutationsmonotonie jeweils 1.0, keine instabilen Transitionen
+- thermisch stabilisierter Integrationstest-Runner mit weiterhin wirksamem
+  Hardware-Governor, eigener Prozessgruppe je Test, begrenztem Timeout,
+  Kindprozessbereinigung und runner-eigenem Temporaerbaum
+- Validierungsstand: 306 Unit-/Regressionstests, 3 Integrationstests und
+  16 PDF-Korpusfaelle
+
+Hinweis: Die perfekten Metriken gelten nur fuer die aktuellen
+deterministischen, synthetischen und kuratierten Mengen. Unsupported- und
+Fehlerfaelle bleiben explizit und werden nicht als negative Treffer gezaehlt.
+Eine externe Realweltvalidierung steht aus; Review-Signale und Confidence- oder
+Investigation-Ausgaben sind keine Beweise oder rechtlichen Schlussfolgerungen.
+
 ## 2.12-dev
 
 - Explainable Forensics Phase 1 mit stabilen IDs, beobachteten Fakten,

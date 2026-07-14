@@ -6,6 +6,9 @@ stability. Run `./forensic_evaluate.py --repeat 2`; reports remain ignored.
 The harder [Benchmark Suite](docs/benchmark-suite.md) adds boundary,
 adversarial, ambiguous, and malformed cases without changing production
 thresholds to protect a score.
+The independent [Robustness Suite](docs/robustness-suite.md) adds holdouts,
+metamorphic relations, and bounded mutation sweeps without reusing benchmark
+case IDs as production rules.
 
 Die Tests verwenden ausschließlich temporäre Verzeichnisse und verändern
 keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
@@ -16,10 +19,10 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.12-dev`:
+Aktueller Stand fuer `2.13-dev`:
 
 ```text
-282 Tests OK
+306 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
@@ -28,6 +31,7 @@ Zusaetzliche validierte Mengen:
 - 16 deterministische PDF-Validierungskorpusfaelle
 - 42 Evaluationsfaelle in 10 Domaenen
 - 72 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 43 Robustheitsfaelle: 27 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
 
@@ -187,11 +191,31 @@ kein deterministischer Laufzeitfehler. Zur Einordnung zuerst jedes
 Integrationsmodul einzeln und danach die gesamte Suite mindestens zweimal
 ausfuehren; wiederholte Fehler desselben Tests gelten als reproduzierbar.
 
-Aktueller Integrationstest-Stand fuer `2.12-dev`:
+Aktueller Integrationstest-Stand fuer `2.13-dev`:
 
 ```text
 3 Tests OK
 ```
+
+Der validierte thermische Referenzlauf auf dem aktuellen Host benoetigte etwa
+6.27 s fuer Quick, 12.95 s fuer PDF und 10.46 s fuer Mehrseiten-TIFF; die
+vollstaendige Suite benoetigte etwa 31.94 s. Der Integrationsanteil von
+`./check_release.sh` benoetigte etwa 28.43 s. Diese Werte sind
+umgebungsabhaengige Evidenz und keine portable Laufzeitgarantie.
+Weitere Details stehen in
+[`docs/integration-runtime.md`](docs/integration-runtime.md).
+
+Der Runner gibt vor und nach jedem Test eine inhalts- und pfadfreie
+`INTEGRATION_GOVERNOR`-Diagnose aus. Der Hardware-Governor bleibt aktiviert und
+wirksam; der Runner deaktiviert oder umgeht weder thermische Grenzwerte noch
+innere OCR-/CLI-Timeouts. Jeder Test laeuft in einer eigenen Prozessgruppe. Die
+validierten Laeufe hatten keine Timeouts und meldeten `active_children=0`.
+
+Der Runner erstellt einen eigenen Temporaerbaum mit Owner-PID, reicht ihn als
+`TMPDIR` an Kindprozesse weiter und entfernt nur diesen eindeutig benannten,
+runner-eigenen Baum. Aktive fremde Laeufe bleiben unangetastet; neue ownerlose
+Wurzeln erhalten eine Karenzzeit. Die validierten Laeufe meldeten
+`temporary_cleanup_complete`.
 
 ## Vollständige Release-Prüfung
 
@@ -201,6 +225,20 @@ Aktueller Integrationstest-Stand fuer `2.12-dev`:
 
 Diese Prüfung kombiniert die schnelle Qualitätsschranke mit dem echten
 End-to-End-Smoke-Test. Sie läuft bewusst nicht bei jedem Commit.
+
+## Baselines und Statuszaehlung
+
+Evaluation, Benchmark und Robustheit unterstuetzen read-only Baseline-Dateien
+unter ihren jeweils ignorierten Reportpfaden. Ein Baseline-Pfad darf nicht der
+aktive Reportpfad sein; Baselines werden nie automatisch erzeugt,
+ueberschrieben oder aktualisiert. Mit `--fail-on-regression` werden relevante
+Metrik-, Coverage-, Determinismus-, Status- und Laufzeitverschlechterungen als
+Fehlercode gemeldet.
+
+`unsupported`, `skipped` und `error` bleiben getrennte Status. Sie werden nicht
+als True Negatives oder andere binaere Klassen gezaehlt. Erwartete Fehler im
+Benchmark bleiben als Fehler sichtbar und muessen ihrem registrierten Vertrag
+entsprechen; unerwartete Fehler verletzen die Qualitaetsschranke.
 
 ## System-Doktor
 

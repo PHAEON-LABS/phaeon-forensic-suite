@@ -1,6 +1,6 @@
 # Evaluation Framework Phase 1
 
-The validated 2.12 checkpoint run registers 42 cases across 10 domains: 41 are
+The validated 2.13 checkpoint run registers 42 cases across 10 domains: 41 are
 evaluated, one cross-document correlation case is explicitly unsupported, and
 coverage is 97.619%. With two repeats, normalized deterministic outputs remain
 stable. The run has zero hard-negative false positives and precision, recall,
@@ -10,6 +10,10 @@ not establish external or universal real-world accuracy.
 The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.
+
+The result remains unchanged after benchmark- and robustness-driven hardening:
+42 registered, 41 evaluated, one unsupported, precision/recall/F1 of 1.0, zero
+hard-negative false positives, and deterministic normalized output.
 
 Run `./forensic_evaluate.py`; local JSON and text reports are written to the
 ignored `reports/evaluation/` directory. Reports contain stable IDs, fixture

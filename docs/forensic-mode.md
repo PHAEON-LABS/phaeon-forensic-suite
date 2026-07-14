@@ -30,9 +30,9 @@ contains analyzable data. A finding can confirm that PDF text data
 remains behind a later visual overlay; it cannot prove that every
 redaction technique is recoverable.
 
-## Current 2.12 Status
+## Current 2.13 Status
 
-The 2.10 foundation and the 2.11/2.12 development lines include:
+The 2.10 foundation and the 2.11-2.13 development lines include:
 
 - An explicit forensic mode policy model.
 - A deterministic forensic workspace metadata model.
@@ -85,6 +85,10 @@ The 2.10 foundation and the 2.11/2.12 development lines include:
 - Evaluation Framework Phase 1, which evaluates curated synthetic fixture
   contracts while keeping unsupported, skipped, and error coverage separate
   from binary metrics.
+- Benchmark Suite and Benchmark-Driven Hardening Phase 1, plus the independent
+  Robustness and Generalization Suite Phase 1 and Robustness-Driven Hardening
+  Phase 2. Perfect current synthetic metrics do not broaden forensic-mode
+  claims or permit stronger certainty wording.
 
 The current implementation does not add heavy image-forensics
 dependencies, does not render full PDF pages, and does not expose
@@ -97,7 +101,8 @@ PDF recoverability expansion:
 - clipping paths: count-only review signal
 - soft masks: count-only review signal
 - image masks: count-only review signal
-- nested Form XObjects: count-only review signal
+- nested Form XObjects: count-only review signal; recoverability remains
+  explicitly unsupported
 - optional content groups and layers: count-only review signal
 - incremental updates: count-only document-history signal
 - object streams: count-only structure signal
@@ -141,6 +146,8 @@ Unified Forensic Workspace:
 - confidence and reason model: safe confidence strings and reason codes
 - standard-vs-forensic presentation policy: default graph is
   privacy-safe; forensic mode may add safe references, not raw content
+- cross-document correlation: explicitly unsupported pending a bounded,
+  privacy-safe contract
 
 ## Safety Rules
 

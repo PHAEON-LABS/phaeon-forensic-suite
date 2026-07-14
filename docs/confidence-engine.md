@@ -4,7 +4,7 @@ The [Evaluation Framework](evaluation-framework.md) evaluates strong and weak
 confidence outcomes against synthetic document metadata. It does not alter
 production confidence scoring to improve evaluation metrics.
 
-The validated 2.12 evaluation result applies only to the current curated
+The validated 2.13 evaluation result applies only to the current curated
 synthetic fixtures. It does not calibrate confidence against real-world case
 frequency, ground truth, or legal standards.
 

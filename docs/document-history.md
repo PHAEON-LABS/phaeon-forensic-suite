@@ -57,7 +57,7 @@ Standard mode and forensic mode both keep default output safe:
 
 ## Current Limits
 
-These limitations remain unchanged in the 2.11 development checkpoint.
+These limitations remain unchanged in the 2.13 development checkpoint.
 
 Unused or deleted object inventory is not yet robustly implemented.
 Phase 1 records this as unsupported instead of guessing. Full PDF

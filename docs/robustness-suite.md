@@ -74,6 +74,13 @@ transition, while the copy-similarity sweep has no state oscillation. These
 synthetic outcomes remain characterization evidence, not proof of manipulation,
 recovery, general real-world accuracy, or an absence of other false positives.
 
+The validated two-repeat result evaluates 42 cases and reports the nested-Form
+case as the sole explicit unsupported contract. Holdout precision, recall, and
+F1 are each 1.0, with zero hard-negative false positives. Metamorphic pass rate
+and mutation monotonicity are each 1.0, there are zero unstable transitions,
+and normalized output is deterministic. Unsupported status is not a negative
+class.
+
 ## Hardened boundary rules
 
 OCR text-shape scoring uses Unicode-aware alphanumeric tokens. Symbol dominance

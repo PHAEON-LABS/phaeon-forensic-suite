@@ -6,9 +6,10 @@ technical outcomes rather than manipulation conclusions.
 
 The [Benchmark Suite](benchmark-suite.md) adds legitimate resizing,
 recompression, repeated natural/tiled textures, screenshot-like edges, altered
-copy candidates, and ambiguous compositing-style fixtures. Several designated
-hard negatives currently produce review signals. They remain documented
-false positives rather than evidence of actual manipulation.
+copy candidates, and ambiguous compositing-style fixtures. Generic
+repeated-pattern, copy-support, and localized-resampling hardening now keeps all
+designated benchmark and robustness hard negatives negative. This synthetic
+result is not evidence that real-world false positives are absent.
 
 Explainable Forensics ranks image review findings supported by several independent analysis families above a single weak signal. These deterministic statistical inconsistencies require contextual forensic review and are not proof of manipulation, authorship, cause, or intent.
 

@@ -7,8 +7,9 @@ evaluation independent of local OCR versions.
 The [Benchmark Suite](benchmark-suite.md) adds threshold-near text, degraded
 and partially occluded text, repeated-symbol controls, and no-text textures.
 Scripted deterministic observations isolate aggregation behavior from local OCR
-versions. Current false positives on OCR-like textures are reported as exposed
-weaknesses; they are not hidden by retuning the production engine.
+versions. Generic text-shape hardening now keeps the registered OCR-like
+textures and repeated-symbol controls negative; the perfect current synthetic
+result is not evidence of real-world OCR accuracy or confirmed recovery.
 
 Cross-family OCR support can produce an `image_recoverability_candidate` explanation. It remains a human-review candidate, not confirmed recovery; raw OCR text and pixels are excluded from explanations and default presentation.
 
