@@ -106,6 +106,20 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(by_id["bench:pdf-recovery:damaged-xref"]["observed_state"], "recoverable_text_confirmed")
         self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
 
+    def test_polygon_overlays_follow_paint_order(self):
+        result = run_benchmark(
+            case_ids=[
+                "bench:pdf-recovery:polygon-overlay",
+                "bench:pdf-recovery:polygon-background",
+            ],
+            repeat=2,
+        )
+        by_id = {row["case_id"]: row for row in result["cases"]}
+        self.assertEqual(by_id["bench:pdf-recovery:polygon-overlay"]["observed_state"], "recoverable_text_confirmed")
+        self.assertEqual(by_id["bench:pdf-recovery:polygon-background"]["observed_state"], "no_recoverable_content_detected")
+        self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
+        self.assertEqual(result["hard_negative_false_positive_count"], 0)
+
     def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)

@@ -97,6 +97,7 @@ def _case(
 
 EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:pdf-visual:black-overlay", "pdf_visual_redaction", "black_overlay_redaction", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap",), expected_page_or_region_count=1),
+    _case("eval:pdf-visual:polygon-overlay", "pdf_visual_redaction", "polygon_overlay_redaction", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap",), expected_page_or_region_count=1),
     _case("eval:pdf-visual:white-overlay", "pdf_visual_redaction", "white_overlay_redaction", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap",), expected_page_or_region_count=1),
     _case("eval:pdf-visual:rectangle-after", "pdf_visual_redaction", "rectangle_after_text", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap",), expected_page_or_region_count=1),
     _case("eval:pdf-visual:rectangle-before", "pdf_visual_redaction", "rectangle_before_text", "visual_redaction_signal", False, forbidden_signal_types=("later_overlay_overlap",), negative_control=True),
@@ -107,6 +108,7 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:pdf-visual:layers-ocg", "pdf_visual_redaction", "optional_content_group_marker", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap", "optional_content_group"), expected_page_or_region_count=1),
 
     _case("eval:pdf-recovery:black-overlay", "pdf_recoverability", "black_overlay_redaction", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
+    _case("eval:pdf-recovery:polygon-overlay", "pdf_recoverability", "polygon_overlay_redaction", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
     _case("eval:pdf-recovery:white-overlay", "pdf_recoverability", "white_overlay_redaction", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
     _case("eval:pdf-recovery:rectangle-after", "pdf_recoverability", "rectangle_after_text", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
     _case("eval:pdf-recovery:rectangle-before", "pdf_recoverability", "rectangle_before_text", "recoverable_text_present", False, expected_review_state="no_recoverable_content_detected", negative_control=True),

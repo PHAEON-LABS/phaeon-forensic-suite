@@ -11,7 +11,7 @@ The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.
 
-Current 2.15-dev result: 46 registered, 45 evaluated, one unsupported,
+Current 2.17-dev result: 48 registered, 47 evaluated, one unsupported,
 precision/recall/F1 of 1.0, zero hard-negative false positives, and
 deterministic normalized output. The two Form XObject overlay cases were
 corrected from negative controls to positives (their fixture paints the same

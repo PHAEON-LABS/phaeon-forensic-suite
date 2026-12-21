@@ -39,6 +39,9 @@ Each page reports a `clipping` block with `clip_operations`,
 `unresolved_clip_operations`, `clipped_rectangle_count` and
 `unresolved_clip_rectangle_count`.
 
+Since 2.17-dev the same rectangle recognition also turns filled rectangular
+polygons into overlays, see `docs/polygon-overlays.md`.
+
 ## Not covered
 
 - Text clipping modes (`Tr` 4–7) and clipping of text by paths.

@@ -126,6 +126,8 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:pdf-recovery:yellow-highlight", "holdout", "pdf_recoverability", "pdf_variant", seed=4205, parameters={"variant": "highlight", "font_size": 14, "alpha": 0.55}, expected_outcome=False, allowed_outcomes=("possible_recoverable_text", "no_recoverable_content_detected"), hard_negative=True),
     _case("robust:holdout:pdf-recovery:near-miss", "holdout", "pdf_recoverability", "pdf_variant", seed=4206, parameters={"variant": "near", "font_size": 11, "gap": 4, "gray": 0.03}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:nested-form", "holdout", "pdf_recoverability", "nested_form_variant", seed=4207, parameters={"font_size": 12, "depth": 2}, expected_outcome=True),
+    _case("robust:holdout:pdf-recovery:polygon-overlay", "holdout", "pdf_recoverability", "pdf_variant", seed=4211, parameters={"variant": "polygon", "font_size": 17, "gray": 0.06}, expected_outcome=True),
+    _case("robust:holdout:pdf-recovery:polygon-background", "holdout", "pdf_recoverability", "pdf_variant", seed=4212, parameters={"variant": "polygon_background", "font_size": 11, "gray": 0.04}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:clip-window", "holdout", "pdf_recoverability", "pdf_variant", seed=4209, parameters={"variant": "clip_window", "font_size": 15, "clip_width": 70, "gray": 0.05}, expected_outcome=True),
     _case("robust:holdout:pdf-recovery:clip-hidden", "holdout", "pdf_recoverability", "pdf_variant", seed=4210, parameters={"variant": "clip_hidden", "font_size": 13, "gray": 0.03}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:nested-form-background", "holdout", "pdf_recoverability", "nested_form_variant", seed=4208, parameters={"font_size": 12, "depth": 2, "order": "before"}, expected_outcome=False, hard_negative=True),
@@ -275,6 +277,14 @@ def _pdf_variant(case: RobustnessCase, root: Path, *, override: Mapping[str, Any
     elif variant == "order_sweep":
         before = not bool(params.get("order", 0))
         overlay_x, overlay_width = x - 3, estimated_width + 6
+    elif variant in {"polygon", "polygon_background"}:
+        before = variant == "polygon_background"
+        overlay_x, overlay_width = x - 4, estimated_width + 8
+        right, top = overlay_x + overlay_width, overlay_y + rect_height
+        overlay = color + (
+            f"{right:.3f} {top:.3f} m {overlay_x:.3f} {top:.3f} l "
+            f"{overlay_x:.3f} {overlay_y:.3f} l {right:.3f} {overlay_y:.3f} l h f\n"
+        ).encode("ascii")
     elif variant in {"clip_hidden", "clip_window"}:
         overlay_x, overlay_width = x - 3, estimated_width + 6
         clip_width = float(params.get("clip_width", estimated_width * 0.4))

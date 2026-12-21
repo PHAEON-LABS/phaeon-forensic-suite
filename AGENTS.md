@@ -73,7 +73,7 @@
 
 * Aktuelle bestätigte Basis für `2.16-dev`:
 
-  * 349 Unit-Tests
+  * 361 Unit-Tests
   * 3 Integrationstests
 * Jede Verhaltensänderung benötigt passende Unit-, Integrations- oder
   End-to-End-Tests.

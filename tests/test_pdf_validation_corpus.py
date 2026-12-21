@@ -32,6 +32,7 @@ EXPECTED_CASES = {
     "rotated_text_overlay",
     "clipping_path_marker",
     "clipping_hidden_overlay",
+    "polygon_overlay_redaction",
     "object_stream_overlay",
     "damaged_xref_overlay",
     "soft_mask_image_mask_marker",

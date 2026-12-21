@@ -22,16 +22,16 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.16-dev`:
 
 ```text
-349 Tests OK
+361 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
-- 20 deterministische PDF-Validierungskorpusfaelle
-- 46 Evaluationsfaelle in 10 Domaenen
-- 79 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
-- 46 Robustheitsfaelle: 30 Holdouts, 8 metamorphe und 8 Mutationsfaelle
+- 21 deterministische PDF-Validierungskorpusfaelle
+- 48 Evaluationsfaelle in 10 Domaenen
+- 81 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 48 Robustheitsfaelle: 32 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
 
@@ -429,6 +429,14 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_xref_recovery -v
 ```
 
 Details: `docs/object-streams-and-xref.md`.
+
+Seit `2.17-dev` gelten gefuellte Rechteck-Polygone als Overlay:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_polygon_overlay -v
+```
+
+Details: `docs/polygon-overlays.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

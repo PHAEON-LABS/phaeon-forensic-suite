@@ -752,7 +752,9 @@ def _pypdf_page_inventory(
         ]
     ] = []
     pending_path_exact = True
-    pending_subpaths: list[list[tuple[float, float]]] = []
+    # Subpaths built from m/l: page-space points, construction order and
+    # whether they contain a curve (curved subpaths are never rectangles).
+    pending_subpaths: list[dict[str, Any]] = []
     pending_clip_rule: bytes | None = None
     clipping = {
         "clip_operations": 0,
@@ -817,7 +819,11 @@ def _pypdf_page_inventory(
         exact = pending_path_exact
 
         for subpath in pending_subpaths:
-            polygon_box = _rectangle_from_points(subpath)
+            polygon_box = (
+                _rectangle_from_points(subpath["points"])
+                if not subpath["curved"]
+                else None
+            )
 
             if polygon_box is None:
                 exact = False
@@ -889,22 +895,31 @@ def _pypdf_page_inventory(
                 return
 
             pending_subpaths.append(
-                [
-                    _transform_point(
-                        _number(args[0]),
-                        _number(args[1]),
-                        effective_matrix(cm),
-                    )
-                ]
+                {
+                    "points": [
+                        _transform_point(
+                            _number(args[0]),
+                            _number(args[1]),
+                            effective_matrix(cm),
+                        )
+                    ],
+                    "order": operator_index,
+                    "curved": False,
+                }
             )
             return
 
         if op == b"l" and len(args) >= 2:
-            if not pending_subpaths or len(pending_subpaths[-1]) > 8:
+            if not pending_subpaths:
                 pending_path_exact = False
                 return
 
-            pending_subpaths[-1].append(
+            if len(pending_subpaths[-1]["points"]) > 8:
+                pending_subpaths[-1]["curved"] = True
+                pending_path_exact = False
+                return
+
+            pending_subpaths[-1]["points"].append(
                 _transform_point(
                     _number(args[0]),
                     _number(args[1]),
@@ -918,6 +933,8 @@ def _pypdf_page_inventory(
 
         if op in _PATH_CONSTRUCTION_OPERATORS:
             # Curves (c, v, y) cannot be represented as boxes.
+            if pending_subpaths:
+                pending_subpaths[-1]["curved"] = True
             pending_path_exact = False
             return
 
@@ -990,7 +1007,22 @@ def _pypdf_page_inventory(
                 fill_color[1],
             )
 
-            for raw_box, path_order in pending_rectangles:
+            # Opaque boxes drawn as closed four-corner polygons
+            # (m l l l h f) are painted exactly like "re f".
+            polygon_rectangles = [
+                (polygon_box, subpath["order"])
+                for subpath in pending_subpaths
+                if not subpath["curved"]
+                for polygon_box in [
+                    _rectangle_from_points(subpath["points"])
+                ]
+                if polygon_box is not None
+            ]
+
+            for raw_box, path_order in [
+                *pending_rectangles,
+                *polygon_rectangles,
+            ]:
                 box = _clip_box(raw_box, frame["clip"])
 
                 if box is None:

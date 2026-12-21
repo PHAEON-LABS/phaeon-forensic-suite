@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.17-dev
+
+- gefuellte Rechteck-Polygone (`m l l l h f`) gelten als Overlay wie `re f`:
+  Ecken nach CTM und Form-Matrizen achsparallel, vier Ecken, optionaler
+  Schlusspunkt, `h` optional; gekreuzte, schiefe, trapez- und rautenfoermige
+  Formen, Dreiecke und Teilpfade mit Kurven sind nie Overlays; gestrichene
+  Polygone ebenfalls nicht; Malreihenfolge, Farbe, Alpha, Forms und Clips
+  gelten unveraendert
+- neue Faelle: Korpus und Evaluation `polygon_overlay_redaction`, Benchmark
+  `polygon-overlay` und `polygon-background`, Robustheit
+  `polygon-overlay` und `polygon-background`
+- Stand: 361 Unit-/Regressionstests, 3 Integrationstests, 21 PDF-Korpus-,
+  48 Evaluations-, 81 Benchmark- und 48 Robustheitsfaelle; Evaluation,
+  Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
+  Hard-Negative-Fehlalarme
+
 ## 2.16-dev
 
 - beschaedigte, aber rekonstruierbare Querverweistabellen fuehren nicht mehr

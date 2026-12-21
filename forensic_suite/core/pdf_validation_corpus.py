@@ -227,6 +227,16 @@ def _black_overlay(path: Path) -> None:
     )
 
 
+def _polygon_overlay(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        PDF_TEXT_COMMAND
+        + b"0 g 95 688 m 305 688 l 305 716 l 95 716 l h f\n",
+    )
+    _write_pdf(writer, path)
+
+
 def _object_stream_overlay(path: Path) -> None:
     source = path.with_suffix(".source.pdf")
 
@@ -777,6 +787,24 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         minimum_summary={
             "text_fragments": 1,
             "clipping_paths": 1,
+            "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="polygon_overlay_redaction",
+        description=(
+            "Black four-corner polygon (m l l l h f) painted after text."
+        ),
+        builder=_polygon_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
             "overlay_candidates": 1,
             "text_overlay_overlaps": 1,
             "recoverable_text_fragments": 1,
