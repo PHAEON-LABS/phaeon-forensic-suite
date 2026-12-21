@@ -40,6 +40,7 @@ MAX_SAFE_SAMPLES = 5
 MAX_SAFE_TRACES = 10
 MAX_SAFE_STRUCTURE_SIGNALS = 16
 MAX_ABSOLUTE_TRACE_VALUE = 1_000_000_000.0
+MAX_TRACE_FORM_DEPTH = 64
 
 
 def _non_negative_int(value: Any) -> int:
@@ -207,6 +208,12 @@ def _safe_trace(
         if number is not None:
             trace[key] = number
 
+    for key in ("text_form_depth", "overlay_form_depth"):
+        depth = _non_negative_int(item.get(key))
+
+        if depth:
+            trace[key] = min(depth, MAX_TRACE_FORM_DEPTH)
+
     partial_reason = str(
         item.get("partial_overlap_reason_code", "")
     )[:80]
@@ -276,6 +283,7 @@ def page_recoverability_payload(
     traces: Sequence[Mapping[str, Any]] = (),
     structure_context: Mapping[str, Any] | None = None,
     include_raw_text: bool = False,
+    traversal_incomplete_reasons: Sequence[str] = (),
 ) -> dict[str, Any]:
     if analysis_skipped:
         status = RECOVERY_NOT_ATTEMPTED
@@ -295,6 +303,14 @@ def page_recoverability_payload(
             "Textoperatoren überschneiden spätere visuelle "
             "Elemente, aber Phase 1 kann die Deckung nicht "
             "abschließend bestätigen."
+        )
+    elif traversal_incomplete_reasons:
+        # A partial traversal must not be presented as a negative result.
+        status = RECOVERY_UNSUPPORTED
+        reason = (
+            "Form-XObject-Traversierung wurde begrenzt oder "
+            "abgebrochen; ohne Befund kann keine Aussage "
+            "getroffen werden."
         )
     else:
         status = RECOVERY_NO_CONTENT

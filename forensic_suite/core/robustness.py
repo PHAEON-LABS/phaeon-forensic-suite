@@ -125,7 +125,8 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:pdf-recovery:table-touch", "holdout", "pdf_recoverability", "pdf_variant", seed=4204, parameters={"variant": "table_touch", "font_size": 12, "thickness": 2}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:yellow-highlight", "holdout", "pdf_recoverability", "pdf_variant", seed=4205, parameters={"variant": "highlight", "font_size": 14, "alpha": 0.55}, expected_outcome=False, allowed_outcomes=("possible_recoverable_text", "no_recoverable_content_detected"), hard_negative=True),
     _case("robust:holdout:pdf-recovery:near-miss", "holdout", "pdf_recoverability", "pdf_variant", seed=4206, parameters={"variant": "near", "font_size": 11, "gap": 4, "gray": 0.03}, expected_outcome=False, hard_negative=True),
-    _case("robust:holdout:pdf-recovery:nested-form", "holdout", "pdf_recoverability", "nested_form_variant", seed=4207, parameters={"font_size": 12, "depth": 2}, expected_outcome=None, allowed_outcomes=("unsupported",), supported=False),
+    _case("robust:holdout:pdf-recovery:nested-form", "holdout", "pdf_recoverability", "nested_form_variant", seed=4207, parameters={"font_size": 12, "depth": 2}, expected_outcome=True),
+    _case("robust:holdout:pdf-recovery:nested-form-background", "holdout", "pdf_recoverability", "nested_form_variant", seed=4208, parameters={"font_size": 12, "depth": 2, "order": "before"}, expected_outcome=False, hard_negative=True),
 
     # Scripted OCR isolates deterministic ranking behavior from local OCR versions.
     _case("robust:holdout:image-recovery:contrast-four", "holdout", "image_recoverability", "recovery_variant", seed=5101, parameters={"variant": "low_contrast", "contrast": 4, "font_scale": 1.25, "response": "cross_family"}, expected_outcome=True),
@@ -314,9 +315,12 @@ def _nested_form_variant(case: RobustnessCase, root: Path) -> Path:
         NameObject("/Font"): DictionaryObject({NameObject("/F1"): _font_reference(writer)}),
         NameObject("/XObject"): DictionaryObject({NameObject("/Outer"): outer_ref}),
     })
+    params = _params(case)
+    text = _pdf_text(float(params.get("font_size", 12)), 110, 560)
+    form = b"q 1 0 0 1 105 556 cm /Outer Do Q\n"
     page[NameObject("/Contents")] = _content_stream(
         writer,
-        _pdf_text(12, 110, 560) + b"q 1 0 0 1 105 556 cm /Outer Do Q\n",
+        form + text if params.get("order") == "before" else text + form,
     )
     path = root / f"robust-{case.seed}-nested.pdf"
     _write_pdf(writer, path)
@@ -468,6 +472,8 @@ def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
         return {"status": "unsupported", "label": None, "state": "unsupported", "signals": (), "diagnostics": {}}
     if case.generator == "pdf_variant":
         value = _pdf_state(_pdf_variant(case, root), case.domain)
+    elif case.generator == "nested_form_variant":
+        value = _pdf_state(_nested_form_variant(case, root), case.domain)
     elif case.generator == "recovery_variant":
         image = _recovery_image(case)
         value = _recovery_state(image, _responses(str(_params(case).get("response", "none"))))

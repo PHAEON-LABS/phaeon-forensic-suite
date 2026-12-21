@@ -19,19 +19,19 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.13-dev`:
+Aktueller Stand fuer `2.14-dev`:
 
 ```text
-306 Tests OK
+327 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
-- 16 deterministische PDF-Validierungskorpusfaelle
-- 42 Evaluationsfaelle in 10 Domaenen
+- 17 deterministische PDF-Validierungskorpusfaelle
+- 44 Evaluationsfaelle in 10 Domaenen
 - 72 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
-- 43 Robustheitsfaelle: 27 Holdouts, 8 metamorphe und 8 Mutationsfaelle
+- 44 Robustheitsfaelle: 28 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
 
@@ -401,6 +401,17 @@ achsenparallele Hüllbox im Seitenkoordinatensystem inventarisiert.
 Direkte Form-XObjects werden zusätzlich über
 `/Resources` → `/XObject` → `/Subtype /Form` gezählt. Abweichungen zur
 pikepdf-Hilfsmethode werden als Warnung protokolliert.
+
+Seit `2.14-dev` werden Form-XObjects für die Recoverability rekursiv
+ausgewertet (zusammengesetzte Matrix, BBox-Clipping, geerbte Ressourcen,
+globale Malreihenfolge, Grenzen für Tiefe, Aufrufe, Zyklen und
+Datenmenge). Gezielte Tests:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_form_recoverability -v
+```
+
+Details: `docs/form-xobject-recoverability.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

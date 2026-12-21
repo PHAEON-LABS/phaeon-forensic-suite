@@ -14,10 +14,10 @@ expected labels.
 
 ## Registry and families
 
-The separately registered dataset contains 43 cases across PDF visual redaction,
+The separately registered dataset contains 44 cases across PDF visual redaction,
 PDF recoverability, image recoverability, and image manipulation:
 
-- 27 `holdout` cases use new dimensions, coordinates, font sizes, colors, seeds,
+- 28 `holdout` cases use new dimensions, coordinates, font sizes, colors, seeds,
   image layouts, and transformations that are not primary evaluation or benchmark
   fixtures.
 - 8 `metamorphic` cases compare paired inputs whose core state should remain the
@@ -25,13 +25,14 @@ PDF recoverability, image recoverability, and image manipulation:
 - 8 `mutation` cases sweep one bounded parameter at a time and report ordered
   states and transition points.
 
-One nested-Form PDF recoverability case is explicitly unsupported. It contributes
-to coverage and honesty accounting, never to the negative class.
-Existing traversal safely inventories direct and nested Form XObjects, but it does
-not yet produce a recursive operator sequence with composed transformation
-matrices and inherited resource dictionaries. Without that geometry and render
-order, nested-Form recoverability remains unsupported rather than inferred from
-count-only evidence.
+Until 2.13-dev the nested-Form PDF recoverability case was explicitly
+unsupported. Since 2.14-dev the analyzer traverses Form XObjects with composed
+matrices, BBox clipping, inherited resources and one global paint order (see
+`docs/form-xobject-recoverability.md`). The case is evaluated as a positive with
+unchanged fixture bytes, and the independent hard negative
+`robust:holdout:pdf-recovery:nested-form-background` paints the same nested form
+before the text. Incomplete traversals are reported as unsupported, never as
+negatives.
 
 Fixture bytes, PDFs, images, pixels, content streams, OCR text, recovered text,
 and private paths are never included in reports. Stable fixture fingerprints,
@@ -74,8 +75,8 @@ transition, while the copy-similarity sweep has no state oscillation. These
 synthetic outcomes remain characterization evidence, not proof of manipulation,
 recovery, general real-world accuracy, or an absence of other false positives.
 
-The validated two-repeat result evaluates 42 cases and reports the nested-Form
-case as the sole explicit unsupported contract. Holdout precision, recall, and
+The validated two-repeat result for 2.14-dev evaluates all 44 cases with no
+unsupported contract. Holdout precision, recall, and
 F1 are each 1.0, with zero hard-negative false positives. Metamorphic pass rate
 and mutation monotonicity are each 1.0, there are zero unstable transitions,
 and normalized output is deterministic. Unsupported status is not a negative

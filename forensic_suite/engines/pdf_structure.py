@@ -9,6 +9,12 @@ from typing import Any, Mapping
 
 import pikepdf
 from pypdf import PdfReader
+from pypdf.generic import (
+    ArrayObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    NameObject,
+)
 
 from forensic_suite.core.document_history import (
     document_history_payload,
@@ -23,6 +29,22 @@ MAX_PDF_PAGES = 1000
 MAX_DECODED_CONTENT_BYTES = 32 * 1024 * 1024
 MAX_TEXT_FRAGMENTS = 20_000
 MAX_RECTANGLES = 10_000
+MAX_FORM_XOBJECT_DEPTH = 8
+MAX_FORM_XOBJECT_INVOCATIONS = 256
+FORM_TRAVERSAL_DEPTH_LIMIT = "form_xobject_depth_limit"
+FORM_TRAVERSAL_CYCLE = "form_xobject_cycle"
+FORM_TRAVERSAL_INVOCATION_LIMIT = "form_xobject_invocation_limit"
+FORM_TRAVERSAL_CONTENT_BUDGET = "form_xobject_content_budget"
+FORM_TRAVERSAL_UNREADABLE = "form_xobject_unreadable"
+FORM_TRAVERSAL_REASON_CODES = (
+    FORM_TRAVERSAL_CONTENT_BUDGET,
+    FORM_TRAVERSAL_CYCLE,
+    FORM_TRAVERSAL_DEPTH_LIMIT,
+    FORM_TRAVERSAL_INVOCATION_LIMIT,
+    FORM_TRAVERSAL_UNREADABLE,
+)
+_IDENTITY_MATRIX = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+_TEXT_EXTRACTION_ORIENTATIONS = (0, 90, 180, 270)
 PDF_STRUCTURE_SIGNAL_KEYS = (
     "clipping_path_count",
     "soft_mask_count",
@@ -340,16 +362,20 @@ def _color_class(
 
 
 def _extgstate_alpha_map(page: Any) -> dict[str, float]:
-    mapping: dict[str, float] = {}
-
     try:
         resources = _dereference(
             page.get("/Resources")
         )
     except Exception:
-        return mapping
+        return {}
 
-    if not resources:
+    return _alpha_map_from_resources(resources)
+
+
+def _alpha_map_from_resources(resources: Any) -> dict[str, float]:
+    mapping: dict[str, float] = {}
+
+    if not resources or not _dict_like(resources):
         return mapping
 
     try:
@@ -411,6 +437,183 @@ def _recoverability_structure_context(
     }
 
 
+def _form_traversal_signals(
+    traversal: Any,
+) -> list[dict[str, Any]]:
+    if not isinstance(traversal, Mapping):
+        return []
+
+    reasons = traversal.get("incomplete_reasons")
+
+    if not isinstance(reasons, Mapping):
+        return []
+
+    signals = []
+
+    for reason in FORM_TRAVERSAL_REASON_CODES:
+        count = _non_negative_count(reasons.get(reason))
+
+        if count <= 0:
+            continue
+
+        signals.append(
+            {
+                "id": reason,
+                "count": count,
+                "status": "review",
+                "reason_code": reason,
+            }
+        )
+
+    return signals
+
+
+def _finite_matrix(value: Any) -> tuple[float, ...] | None:
+    if value is None:
+        return _IDENTITY_MATRIX
+
+    try:
+        items = [
+            float(_number(_dereference(item)))
+            for item in _dereference(value)
+        ]
+    except Exception:
+        return None
+
+    if len(items) != 6 or not all(
+        math.isfinite(item)
+        for item in items
+    ):
+        return None
+
+    return tuple(items)
+
+
+def _finite_box(value: Any) -> tuple[float, float, float, float] | None:
+    try:
+        items = [
+            float(_number(_dereference(item)))
+            for item in _dereference(value)
+        ]
+    except Exception:
+        return None
+
+    if len(items) != 4 or not all(
+        math.isfinite(item)
+        for item in items
+    ):
+        return None
+
+    return (
+        min(items[0], items[2]),
+        min(items[1], items[3]),
+        max(items[0], items[2]),
+        max(items[1], items[3]),
+    )
+
+
+def _clip_box(
+    box: tuple[float, float, float, float],
+    clip: tuple[float, float, float, float] | None,
+) -> tuple[float, float, float, float] | None:
+    if clip is None:
+        return box
+
+    clipped = (
+        max(box[0], clip[0]),
+        max(box[1], clip[1]),
+        min(box[2], clip[2]),
+        min(box[3], clip[3]),
+    )
+
+    if clipped[2] <= clipped[0] or clipped[3] <= clipped[1]:
+        return None
+
+    return clipped
+
+
+def _xobject_identity(value: Any) -> tuple[Any, ...]:
+    reference = getattr(value, "indirect_reference", None)
+
+    if reference is not None:
+        try:
+            return (
+                "ref",
+                int(reference.idnum),
+                int(reference.generation),
+            )
+        except Exception:
+            pass
+
+    return ("object", id(_dereference(value)))
+
+
+def _masked_xobject_resources(resources: Any) -> DictionaryObject:
+    """Return resources whose XObjects pypdf must not recurse into.
+
+    The structure analyzer traverses Form XObjects itself so that the
+    composed matrix, clipping box, inherited state and paint order stay
+    under bounded control. pypdf only sees inert image placeholders.
+    """
+
+    masked = DictionaryObject()
+
+    if _dict_like(resources):
+        for key, value in resources.items():
+            masked[NameObject(str(key))] = value
+
+    xobjects = None
+
+    if _dict_like(resources):
+        try:
+            xobjects = _dereference(resources.get("/XObject"))
+        except Exception:
+            xobjects = None
+
+    if _dict_like(xobjects):
+        placeholders = DictionaryObject()
+
+        for name in xobjects.keys():
+            placeholders[NameObject(str(name))] = DictionaryObject(
+                {
+                    NameObject("/Subtype"): NameObject("/Image"),
+                }
+            )
+
+        masked[NameObject("/XObject")] = placeholders
+
+    if not masked:
+        # pypdf skips streams without resources entirely; a neutral entry
+        # keeps operator visiting active for drawing-only forms.
+        masked[NameObject("/ProcSet")] = ArrayObject(
+            [NameObject("/PDF")]
+        )
+
+    return masked
+
+
+def _has_form_xobject(resources: Any) -> bool:
+    if not _dict_like(resources):
+        return False
+
+    try:
+        xobjects = _dereference(resources.get("/XObject"))
+    except Exception:
+        return False
+
+    if not _dict_like(xobjects):
+        return False
+
+    for value in xobjects.values():
+        try:
+            if str(_dereference(value).get("/Subtype")) == "/Form":
+                return True
+        except Exception:
+            continue
+
+    return False
+
+
 def _pypdf_page_inventory(
     page: Any,
     *,
@@ -470,7 +673,38 @@ def _pypdf_page_inventory(
     rectangles: list[dict[str, Any]] = []
     text_fragments: list[dict[str, Any]] = []
     warnings: list[str] = []
-    alpha_map = _extgstate_alpha_map(page)
+
+    try:
+        page_resources = _dereference(
+            page.get_inherited("/Resources", None)
+        )
+    except Exception:
+        page_resources = None
+
+    # One frame per content stream: the page itself is depth 0, every
+    # Form XObject invocation pushes a frame with its composed matrix.
+    frames: list[dict[str, Any]] = [
+        {
+            "depth": 0,
+            "base": _IDENTITY_MATRIX,
+            "clip": None,
+            "resources": page_resources,
+            "alpha_map": _extgstate_alpha_map(page),
+            "stack_floor": 0,
+            "identity": None,
+        }
+    ]
+    traversal_reasons: Counter[str] = Counter()
+    traversal = {
+        "invocations": 0,
+        "max_depth": 0,
+        "content_bytes": 0,
+    }
+
+    def effective_matrix(
+        local: list[float] | tuple[float, ...],
+    ) -> tuple[float, float, float, float, float, float]:
+        return _matrix_multiply(local, frames[-1]["base"])
 
     def operand_before(op, args, cm, tm):
         nonlocal operator_index
@@ -479,6 +713,7 @@ def _pypdf_page_inventory(
         nonlocal pending_rectangles
 
         operator_index += 1
+        frame = frames[-1]
 
         if op == b"q":
             graphics_stack.append(
@@ -487,7 +722,7 @@ def _pypdf_page_inventory(
             return
 
         if op == b"Q":
-            if graphics_stack:
+            if len(graphics_stack) > frame["stack_floor"]:
                 fill_color, fill_alpha = (
                     graphics_stack.pop()
                 )
@@ -522,7 +757,7 @@ def _pypdf_page_inventory(
             return
 
         if op == b"gs" and args:
-            fill_alpha = alpha_map.get(
+            fill_alpha = frame["alpha_map"].get(
                 str(args[0]),
                 fill_alpha,
             )
@@ -543,7 +778,7 @@ def _pypdf_page_inventory(
                         y,
                         width,
                         height,
-                        cm,
+                        effective_matrix(cm),
                     ),
                     operator_index,
                 )
@@ -556,7 +791,12 @@ def _pypdf_page_inventory(
                 fill_color[1],
             )
 
-            for box, path_order in pending_rectangles:
+            for raw_box, path_order in pending_rectangles:
+                box = _clip_box(raw_box, frame["clip"])
+
+                if box is None:
+                    continue
+
                 rectangle_area = _area(box)
                 area_ratio = rectangle_area / page_area
                 candidate = (
@@ -565,32 +805,39 @@ def _pypdf_page_inventory(
                     and 0.0001 <= area_ratio <= 0.80
                 )
 
-                rectangles.append(
-                    {
-                        "bbox": [
-                            round(value, 3)
-                            for value in box
-                        ],
-                        "path_order": path_order,
-                        "paint_order": operator_index,
-                        "fill_color_class": color_class,
-                        "fill_alpha": round(
-                            fill_alpha,
-                            4,
-                        ),
-                        "page_area_ratio": round(
-                            area_ratio,
-                            6,
-                        ),
-                        "overlay_candidate": candidate,
-                    }
-                )
+                rectangle = {
+                    "bbox": [
+                        round(value, 3)
+                        for value in box
+                    ],
+                    "path_order": path_order,
+                    "paint_order": operator_index,
+                    "fill_color_class": color_class,
+                    "fill_alpha": round(
+                        fill_alpha,
+                        4,
+                    ),
+                    "page_area_ratio": round(
+                        area_ratio,
+                        6,
+                    ),
+                    "overlay_candidate": candidate,
+                }
+
+                if frame["depth"]:
+                    rectangle["form_depth"] = frame["depth"]
+
+                rectangles.append(rectangle)
 
             pending_rectangles = []
             return
 
         if op in _PATH_END_OPERATORS:
             pending_rectangles = []
+
+    def operand_after(op, args, cm, tm):
+        if op == b"Do" and args:
+            invoke_form(args[0], cm)
 
     def visitor_text(
         text,
@@ -607,7 +854,10 @@ def _pypdf_page_inventory(
         if not stripped:
             return
 
-        matrix = _matrix_multiply(tm, cm)
+        matrix = _matrix_multiply(
+            _matrix_multiply(tm, cm),
+            frames[-1]["base"],
+        )
         box, effective_font_size = _text_fragment_bbox(
             matrix,
             font_size=float(font_size),
@@ -624,26 +874,187 @@ def _pypdf_page_inventory(
             except Exception:
                 font_name = None
 
-        text_fragments.append(
+        fragment = {
+            "bbox": [
+                round(value, 3)
+                for value in box
+            ],
+            "operator_order": operator_index,
+            "characters": len(stripped),
+            "font_size_estimate": round(
+                effective_font_size,
+                3,
+            ),
+            "font_name": font_name,
+            "_text": stripped,
+        }
+
+        if frames[-1]["depth"]:
+            fragment["form_depth"] = frames[-1]["depth"]
+
+        text_fragments.append(fragment)
+
+    def invoke_form(name: Any, local_cm: Any) -> None:
+        nonlocal fill_color
+        nonlocal fill_alpha
+        nonlocal pending_rectangles
+
+        frame = frames[-1]
+        resources = frame["resources"]
+
+        try:
+            xobjects = _dereference(resources.get("/XObject"))
+            reference = xobjects.get(str(name))
+            form = _dereference(reference)
+        except Exception:
+            return
+
+        if form is None or _xobject_subtype(form) != "/Form":
+            return
+
+        identity = _xobject_identity(reference)
+        depth = frame["depth"] + 1
+
+        if any(
+            item["identity"] == identity
+            for item in frames
+        ):
+            traversal_reasons[FORM_TRAVERSAL_CYCLE] += 1
+            return
+
+        if depth > MAX_FORM_XOBJECT_DEPTH:
+            traversal_reasons[FORM_TRAVERSAL_DEPTH_LIMIT] += 1
+            return
+
+        if traversal["invocations"] >= MAX_FORM_XOBJECT_INVOCATIONS:
+            traversal_reasons[FORM_TRAVERSAL_INVOCATION_LIMIT] += 1
+            return
+
+        form_matrix = _finite_matrix(form.get("/Matrix"))
+        form_bbox = _finite_box(form.get("/BBox"))
+
+        if form_matrix is None or form_bbox is None:
+            traversal_reasons[FORM_TRAVERSAL_UNREADABLE] += 1
+            return
+
+        try:
+            data = form.get_data()
+        except Exception:
+            traversal_reasons[FORM_TRAVERSAL_UNREADABLE] += 1
+            return
+
+        if (
+            decoded_size
+            + traversal["content_bytes"]
+            + len(data)
+            > MAX_DECODED_CONTENT_BYTES
+        ):
+            traversal_reasons[FORM_TRAVERSAL_CONTENT_BUDGET] += 1
+            return
+
+        traversal["invocations"] += 1
+        traversal["content_bytes"] += len(data)
+        traversal["max_depth"] = max(traversal["max_depth"], depth)
+
+        base = _matrix_multiply(
+            form_matrix,
+            effective_matrix(local_cm),
+        )
+        bbox_in_page = _transform_rectangle(
+            form_bbox[0],
+            form_bbox[1],
+            form_bbox[2] - form_bbox[0],
+            form_bbox[3] - form_bbox[1],
+            base,
+        )
+        clip = (
+            bbox_in_page
+            if frame["clip"] is None
+            else _clip_box(bbox_in_page, frame["clip"])
+        )
+
+        try:
+            own_resources = _dereference(form.get("/Resources"))
+        except Exception:
+            own_resources = None
+
+        # PDF 1.1 forms without /Resources inherit those of the caller.
+        form_resources = (
+            own_resources
+            if _dict_like(own_resources)
+            else resources
+        )
+
+        proxy = DecodedStreamObject()
+        proxy.set_data(data)
+
+        for key, value in form.items():
+            if str(key) in {
+                "/Filter",
+                "/DecodeParms",
+                "/Length",
+                "/Resources",
+            }:
+                continue
+
+            proxy[NameObject(str(key))] = value
+
+        proxy[NameObject("/Resources")] = _masked_xobject_resources(
+            form_resources
+        )
+
+        saved_state = (fill_color, fill_alpha)
+        saved_pending = pending_rectangles
+        pending_rectangles = []
+        frames.append(
             {
-                "bbox": [
-                    round(value, 3)
-                    for value in box
-                ],
-                "operator_order": operator_index,
-                "characters": len(stripped),
-                "font_size_estimate": round(
-                    effective_font_size,
-                    3,
+                "depth": depth,
+                "base": base,
+                "clip": clip if clip is not None else (0.0, 0.0, 0.0, 0.0),
+                "resources": form_resources,
+                "alpha_map": (
+                    _alpha_map_from_resources(own_resources)
+                    if _dict_like(own_resources)
+                    else frame["alpha_map"]
                 ),
-                "font_name": font_name,
-                "_text": stripped,
+                "stack_floor": len(graphics_stack),
+                "identity": identity,
             }
         )
 
+        try:
+            page.extract_xform_text(
+                proxy,
+                _TEXT_EXTRACTION_ORIENTATIONS,
+                200.0,
+                visitor_operand_before=operand_before,
+                visitor_operand_after=operand_after,
+                visitor_text=visitor_text,
+            )
+        except Exception:
+            traversal_reasons[FORM_TRAVERSAL_UNREADABLE] += 1
+        finally:
+            del graphics_stack[frames[-1]["stack_floor"]:]
+            frames.pop()
+            fill_color, fill_alpha = saved_state
+            pending_rectangles = saved_pending
+
+    mask_page_xobjects = _has_form_xobject(page_resources)
+    original_resources = page.get("/Resources")
+
     try:
+        if mask_page_xobjects:
+            page[NameObject("/Resources")] = _masked_xobject_resources(
+                page_resources
+            )
+
         page.extract_text(
             visitor_operand_before=operand_before,
+            visitor_operand_after=(
+                operand_after
+                if mask_page_xobjects
+                else None
+            ),
             visitor_text=visitor_text,
         )
     except Exception as exc:
@@ -651,7 +1062,21 @@ def _pypdf_page_inventory(
             f"pypdf-Visitoranalyse fehlgeschlagen: "
             f"{type(exc).__name__}: {exc}"
         )
+    finally:
+        if mask_page_xobjects:
+            if original_resources is None:
+                del page["/Resources"]
+            else:
+                page[NameObject("/Resources")] = original_resources
 
+    traversal_incomplete = sorted(traversal_reasons)
+
+    if traversal_incomplete:
+        warnings.append(
+            "Form-XObject-Traversierung unvollständig: "
+            + ", ".join(traversal_incomplete)
+            + "."
+        )
     overlay_candidates = [
         rectangle
         for rectangle in rectangles
@@ -774,6 +1199,12 @@ def _pypdf_page_inventory(
                     ),
                     "partial_overlap_reason_code": partial_reason,
                     "reason_code": partial_reason,
+                    "text_form_depth": int(
+                        fragment.get("form_depth", 0)
+                    ),
+                    "overlay_form_depth": int(
+                        rectangle.get("form_depth", 0)
+                    ),
                     "confidence": (
                         "high"
                         if rectangle["overlay_candidate"]
@@ -865,6 +1296,7 @@ def _pypdf_page_inventory(
         possible_fragments=possible_fragments,
         traces=recoverability_traces,
         include_raw_text=include_recovered_text,
+        traversal_incomplete_reasons=traversal_incomplete,
     )
 
     for overlap in all_later_rectangle_overlaps:
@@ -909,6 +1341,15 @@ def _pypdf_page_inventory(
         "text_overlay_overlaps": overlaps,
         "pdf_recoverability": recoverability,
         "warnings": warnings,
+        "form_traversal": {
+            "invocation_count": int(traversal["invocations"]),
+            "max_depth": int(traversal["max_depth"]),
+            "incomplete": bool(traversal_incomplete),
+            "incomplete_reasons": {
+                reason: int(traversal_reasons[reason])
+                for reason in traversal_incomplete
+            },
+        },
         "analysis_skipped": False,
     }
 
@@ -1800,14 +2241,18 @@ def analyze_pdf_structure(
         recoverability = merged_page.get("pdf_recoverability")
 
         if isinstance(recoverability, dict):
-            recoverability["structure_context"] = (
-                _recoverability_structure_context(
-                    {
-                        **page_structure,
-                        **file_signals,
-                    }
+            structure_context = _recoverability_structure_context(
+                {
+                    **page_structure,
+                    **file_signals,
+                }
+            )
+            structure_context["signals"].extend(
+                _form_traversal_signals(
+                    merged_page.get("form_traversal")
                 )
             )
+            recoverability["structure_context"] = structure_context
 
         pages.append(merged_page)
 

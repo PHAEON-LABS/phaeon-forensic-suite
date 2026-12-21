@@ -11,9 +11,12 @@ The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.
 
-The result remains unchanged after benchmark- and robustness-driven hardening:
-42 registered, 41 evaluated, one unsupported, precision/recall/F1 of 1.0, zero
-hard-negative false positives, and deterministic normalized output.
+Current 2.14-dev result: 44 registered, 43 evaluated, one unsupported,
+precision/recall/F1 of 1.0, zero hard-negative false positives, and
+deterministic normalized output. The two Form XObject overlay cases were
+corrected from negative controls to positives (their fixture paints the same
+black box as the black-overlay case, only through a Form XObject); two new
+`form-xobject-background` negative controls replace them.
 
 Run `./forensic_evaluate.py`; local JSON and text reports are written to the
 ignored `reports/evaluation/` directory. Reports contain stable IDs, fixture
