@@ -19,8 +19,14 @@
   Negativkontrolle `form_xobject_background` (Korpus und Evaluation)
 - Robustheit: Nested-Form-Holdout wird mit unveraenderten Fixture-Bytes
   ausgewertet; neuer Hard-Negative `nested-form-background`
-- Stand: 327 Unit-/Regressionstests, 3 Integrationstests, 17 PDF-Korpus-,
-  44 Evaluations-, 72 Benchmark- und 44 Robustheitsfaelle; Evaluation,
+- Benchmark: `bench:pdf-structure:nested-form` ist kein Platzhalter mehr;
+  neu sind `bench:pdf-recovery:nested-form` (dreifach verschachtelt,
+  skalierte Matrix) und der Hard-Negative `nested-form-clipped`, der nur
+  durch BBox-Clipping vom Text fernbleibt; 65 von 74 Faellen ausgewertet,
+  6 unsupported, 3 erwartete Fehler
+- Version in `VERSION`, `config.py` und CLI auf `2.14-dev` angehoben
+- Stand: 328 Unit-/Regressionstests, 3 Integrationstests, 17 PDF-Korpus-,
+  44 Evaluations-, 74 Benchmark- und 44 Robustheitsfaelle; Evaluation,
   Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
   Hard-Negative-Fehlalarme
 

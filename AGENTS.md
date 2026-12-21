@@ -73,7 +73,7 @@
 
 * Aktuelle bestätigte Basis für `2.14-dev`:
 
-  * 327 Unit-Tests
+  * 328 Unit-Tests
   * 3 Integrationstests
 * Jede Verhaltensänderung benötigt passende Unit-, Integrations- oder
   End-to-End-Tests.

@@ -22,7 +22,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.14-dev`:
 
 ```text
-327 Tests OK
+328 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
@@ -30,7 +30,7 @@ Zusaetzliche validierte Mengen:
 - 3 End-to-End-Integrationstests
 - 17 deterministische PDF-Validierungskorpusfaelle
 - 44 Evaluationsfaelle in 10 Domaenen
-- 72 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 74 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 - 44 Robustheitsfaelle: 28 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework

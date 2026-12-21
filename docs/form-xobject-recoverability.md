@@ -82,6 +82,8 @@ fixture bytes unchanged and is now evaluated as a positive case. A new
 independent hard negative, `robust:holdout:pdf-recovery:nested-form-background`,
 paints the nested form before the text.
 
-The benchmark entry `bench:pdf-structure:nested-form` is still a
-contract-pending placeholder without its own fixture and stays unsupported
-until an independent benchmark fixture is registered.
+The benchmark entry `bench:pdf-structure:nested-form` no longer is a
+contract-pending placeholder. It and the new `bench:pdf-recovery:nested-form`
+use an independent three-level fixture with a quarter-scale inner form; the
+hard negative `bench:pdf-recovery:nested-form-clipped` only avoids the text
+because its inner BBox clips the overlay.

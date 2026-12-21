@@ -57,6 +57,22 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["honesty"]["unexpected_error_count"], 0)
         self.assertEqual(result["status_counts"]["unsupported"] + result["status_counts"]["error"], 5)
 
+    def test_nested_form_cases_are_evaluated_not_unsupported(self):
+        result = run_benchmark(
+            case_ids=[
+                "bench:pdf-recovery:nested-form",
+                "bench:pdf-recovery:nested-form-clipped",
+                "bench:pdf-structure:nested-form",
+            ],
+            repeat=2,
+        )
+        by_id = {row["case_id"]: row for row in result["cases"]}
+        self.assertEqual(result["status_counts"]["unsupported"], 0)
+        self.assertEqual(by_id["bench:pdf-recovery:nested-form"]["observed_state"], "recoverable_text_confirmed")
+        self.assertEqual(by_id["bench:pdf-recovery:nested-form-clipped"]["observed_state"], "no_recoverable_content_detected")
+        self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
+        self.assertEqual(result["hard_negative_false_positive_count"], 0)
+
     def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)

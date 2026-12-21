@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from pypdf import PdfWriter
-from pypdf.generic import ArrayObject, NameObject
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
 
 from forensic_suite.core.evaluation import (
     _ScriptedOcr,
@@ -119,12 +119,14 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
     _case("bench:pdf-recovery:offset", "pdf_recoverability", "ambiguous", "slight_offset_overlay", None, allowed_outcomes=("recoverable_text_confirmed", "possible_recoverable_text", "no_recoverable_content_detected"), ambiguity=True),
     _case("bench:pdf-recovery:transparent", "pdf_recoverability", "ambiguous", "transparent_rectangle", None, allowed_outcomes=("possible_recoverable_text", "no_recoverable_content_detected"), ambiguity=True),
     _case("bench:pdf-recovery:background-before", "pdf_recoverability", "moderate", "background_before_text", False, hard_negative=True),
+    _case("bench:pdf-recovery:nested-form", "pdf_recoverability", "adversarial", "nested_form_overlay", True, allowed_outcomes=("recoverable_text_confirmed",)),
+    _case("bench:pdf-recovery:nested-form-clipped", "pdf_recoverability", "adversarial", "nested_form_clipped_overlay", False, hard_negative=True),
 
     _case("bench:pdf-structure:clipping", "pdf_structure_edge_cases", "moderate", "clipping_path_marker", True),
     _case("bench:pdf-structure:optional-content", "pdf_structure_edge_cases", "hard", "optional_content_group_marker", True),
     _case("bench:pdf-structure:multiple-streams", "pdf_structure_edge_cases", "hard", "multiple_content_streams", True),
     _case("bench:pdf-structure:unusual-order", "pdf_structure_edge_cases", "hard", "background_before_text", True),
-    _case("bench:pdf-structure:nested-form", "pdf_structure_edge_cases", "adversarial", "nested_form_contract_pending", None, allowed_outcomes=("unsupported",), unsupported_expected=True),
+    _case("bench:pdf-structure:nested-form", "pdf_structure_edge_cases", "adversarial", "nested_form_overlay", True),
     _case("bench:pdf-structure:object-stream", "pdf_structure_edge_cases", "adversarial", "object_stream_contract_pending", None, allowed_outcomes=("unsupported",), unsupported_expected=True),
     _case("bench:pdf-structure:xref-variant", "pdf_structure_edge_cases", "adversarial", "readable_xref_variant_pending", None, allowed_outcomes=("unsupported",), unsupported_expected=True),
 
@@ -203,6 +205,44 @@ def _simple_pdf(path: Path, content: bytes, *, multiple_streams: bool = False) -
     _write_pdf(writer, path)
 
 
+def _benchmark_form(writer: PdfWriter, content: bytes, *, bbox: Sequence[float], matrix: Sequence[float] | None = None, xobjects: Mapping[str, Any] | None = None):
+    stream = DecodedStreamObject()
+    stream.set_data(content)
+    stream.update({
+        NameObject("/Type"): NameObject("/XObject"),
+        NameObject("/Subtype"): NameObject("/Form"),
+        NameObject("/BBox"): ArrayObject([FloatObject(value) for value in bbox]),
+        NameObject("/Resources"): DictionaryObject(
+            {NameObject("/XObject"): DictionaryObject({NameObject(key): value for key, value in xobjects.items()})}
+            if xobjects else {}
+        ),
+    })
+    if matrix is not None:
+        stream[NameObject("/Matrix")] = ArrayObject([FloatObject(value) for value in matrix])
+    return writer._add_object(stream)
+
+
+def _nested_form_pdf(path: Path, *, clipped: bool) -> None:
+    """Three nested forms: scaled outer form, translated middle form, inner box.
+
+    The inner box is drawn in a quarter-scale coordinate system. In the clipped
+    variant the inner BBox only admits a strip below the text line.
+    """
+    writer = PdfWriter()
+    inner_bbox = (0, -120, 840, -20) if clipped else (0, 0, 840, 112)
+    inner = _benchmark_form(
+        writer,
+        b"0.02 g 0 -120 840 232 re f\n" if clipped else b"0.02 g 0 0 840 112 re f\n",
+        bbox=inner_bbox,
+        matrix=(0.25, 0, 0, 0.25, 0, 0),
+    )
+    middle = _benchmark_form(writer, b"q 1 0 0 1 3 4 cm /Box Do Q\n", bbox=(-50, -50, 400, 400), xobjects={"/Box": inner})
+    outer = _benchmark_form(writer, b"/Mid Do\n", bbox=(-50, -50, 400, 400), matrix=(1, 0, 0, 1, 12, -16), xobjects={"/Mid": middle})
+    resources = DictionaryObject({NameObject("/XObject"): DictionaryObject({NameObject("/Out"): outer})})
+    _add_basic_page(writer, PDF_TEXT_COMMAND + b"q 1 0 0 1 80 700 cm /Out Do Q\n", resources=resources)
+    _write_pdf(writer, path)
+
+
 def _pdf_fixture(name: str, root: Path) -> Path:
     path = root / f"{name}.pdf"
     corpus = {case.name: case for case in CORPUS_CASES}
@@ -223,6 +263,9 @@ def _pdf_fixture(name: str, root: Path) -> Path:
     }.get(name)
     if content is not None:
         _simple_pdf(path, content, multiple_streams=name == "multiple_content_streams")
+        return path
+    if name in {"nested_form_overlay", "nested_form_clipped_overlay"}:
+        _nested_form_pdf(path, clipped=name == "nested_form_clipped_overlay")
         return path
     if name in {"multiple_eof_no_relevance"}:
         corpus["rectangle_before_text"].builder(path)

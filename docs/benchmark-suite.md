@@ -1,6 +1,6 @@
 # Benchmark Suite Phase 1
 
-The benchmark registers 72 deterministic synthetic boundary cases across 12
+The benchmark registers 74 deterministic synthetic boundary cases across 12
 domains. It is intentionally harder than the curated Evaluation Framework and
 is designed to expose false positives, false negatives, threshold boundaries,
 runtime regressions, and unsupported contracts honestly. Its metrics do not
@@ -21,12 +21,12 @@ runtime budget, repeat count, and deterministic fingerprint. Fixture-generator
 IDs map only to bounded local deterministic builders; generated PDFs and images
 are temporary and are never committed.
 
-The 72 cases are distributed as follows:
+The 74 cases are distributed as follows:
 
 - 7 `baseline`
 - 5 `moderate`
 - 23 `hard`
-- 20 `adversarial`
+- 22 `adversarial`
 - 17 `ambiguous`
 
 The domains are PDF visual redaction, PDF recoverability, PDF structure edge
@@ -96,7 +96,17 @@ PDF boundary failures remain covered as regression cases. This result applies
 only to this deterministic synthetic registry and does not estimate external
 real-world accuracy.
 
-The expected unsupported contracts are nested Form XObjects, object-stream
+The 2.14-dev two-repeat run evaluates 65 of 74 cases with 6 explicitly
+unsupported and 3 expected errors (coverage 87.838%), precision/recall/F1 of
+1.0, zero hard-negative false positives, and deterministic output.
+
+Since 2.14-dev nested Form XObjects are no longer an unsupported contract.
+`bench:pdf-structure:nested-form` and `bench:pdf-recovery:nested-form` use a
+three-level form chain with a scaled outer matrix, and
+`bench:pdf-recovery:nested-form-clipped` is a hard negative whose overlay only
+stays out of the text line because the inner form BBox clips it.
+
+The remaining expected unsupported contracts are object-stream
 references, a safely readable malformed-xref variant, attachment annotations,
 and cross-document correlation, plus two malformed/image-mode inputs that are
 reported unsupported. Malformed PDFs may be reported as expected errors. This
