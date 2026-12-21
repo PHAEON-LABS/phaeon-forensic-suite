@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.15-dev (in Arbeit)
+## 2.15-dev
 
 - Clipping-Pfade (`W`/`W*`) werden auf die Overlay-Geometrie angewendet:
   Clip im Grafikzustand (`q`/`Q`, Vererbung in Form-XObjects), Wirkung erst
@@ -20,7 +20,7 @@
   Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
   Hard-Negative-Fehlalarme
 
-## 2.14-dev (in Arbeit)
+## 2.14-dev
 
 - Form-XObject-Recoverability: rekursive, begrenzte Traversierung auch
   verschachtelter Form-XObjects mit zusammengesetzter Matrix
