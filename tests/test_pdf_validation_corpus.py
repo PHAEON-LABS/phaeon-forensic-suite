@@ -26,6 +26,7 @@ EXPECTED_CASES = {
     "transparent_rectangle",
     "alpha_blending",
     "form_xobject_overlay",
+    "form_xobject_background",
     "square_annotation",
     "multi_page_repeated_overlay",
     "rotated_text_overlay",

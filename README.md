@@ -12,6 +12,9 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
 - Forensic Mode mit privacy-sicherer Standardpraesentation
 - PDF-Recoverability fuer vorhandene Textobjekte hinter spaeteren
   Overlays, inklusive kontrolliertem recovered-text Export
+- rekursive, begrenzte Auswertung (auch verschachtelter) Form-XObjects mit
+  zusammengesetzter Geometrie, BBox-Clipping und expliziten
+  Abbruchzustaenden
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
@@ -98,7 +101,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Checkpoint umfasst 306 Unit-/Regressionstests und drei
-Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
+Der aktuelle Entwicklungsstand `2.14-dev` umfasst 327
+Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

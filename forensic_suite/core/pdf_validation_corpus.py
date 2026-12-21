@@ -269,8 +269,7 @@ def _alpha_blending(path: Path) -> None:
     )
 
 
-def _form_xobject_overlay(path: Path) -> None:
-    writer = PdfWriter()
+def _black_form_xobject_reference(writer: PdfWriter):
     form = DecodedStreamObject()
     form.set_data(
         b"0 g 0 0 210 28 re f\n"
@@ -290,22 +289,42 @@ def _form_xobject_overlay(path: Path) -> None:
             NameObject("/Resources"): DictionaryObject(),
         }
     )
-    form_reference = writer._add_object(form)
+    return writer._add_object(form)
+
+
+def _form_xobject_page(path: Path, content: bytes) -> None:
+    writer = PdfWriter()
     resources = DictionaryObject(
         {
             NameObject("/XObject"): DictionaryObject(
                 {
-                    NameObject("/Fm1"): form_reference,
+                    NameObject("/Fm1"): _black_form_xobject_reference(
+                        writer
+                    ),
                 }
             )
         }
     )
     _add_basic_page(
         writer,
-        PDF_TEXT_COMMAND + b"q 1 0 0 1 95 688 cm /Fm1 Do Q\n",
+        content,
         resources=resources,
     )
     _write_pdf(writer, path)
+
+
+def _form_xobject_overlay(path: Path) -> None:
+    _form_xobject_page(
+        path,
+        PDF_TEXT_COMMAND + b"q 1 0 0 1 95 688 cm /Fm1 Do Q\n",
+    )
+
+
+def _form_xobject_background(path: Path) -> None:
+    _form_xobject_page(
+        path,
+        b"q 1 0 0 1 95 688 cm /Fm1 Do Q\n" + PDF_TEXT_COMMAND,
+    )
 
 
 def _square_annotation(path: Path) -> None:
@@ -623,9 +642,34 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
     ),
     CorpusCase(
         name="form_xobject_overlay",
-        description="Form XObject used as overlay resource.",
+        description=(
+            "Opaque Form XObject painted over existing text; "
+            "same geometry as the black rectangle overlay."
+        ),
         builder=_form_xobject_overlay,
         expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "form_xobjects": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="form_xobject_background",
+        description=(
+            "Opaque Form XObject painted before the text "
+            "(background, not a redaction overlay)."
+        ),
+        builder=_form_xobject_background,
+        expected_summary={
+            "text_overlay_overlaps": 0,
+            "recoverable_text_fragments": 0,
+        },
         minimum_summary={
             "text_fragments": 1,
             "form_xobjects": 1,

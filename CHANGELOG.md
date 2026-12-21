@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.14-dev (in Arbeit)
+
+- Form-XObject-Recoverability: rekursive, begrenzte Traversierung auch
+  verschachtelter Form-XObjects mit zusammengesetzter Matrix
+  (`/Matrix` × CTM), BBox-Clipping, geerbten Ressourcen, implizitem `q/Q`
+  und einer globalen Malreihenfolge; Text in Forms wird ohne Duplikate in
+  Seitenkoordinaten inventarisiert
+- explizite Abbruchzustaende `form_xobject_depth_limit`,
+  `form_xobject_invocation_limit`, `form_xobject_cycle`,
+  `form_xobject_content_budget` und `form_xobject_unreadable`; ohne Befund
+  wird eine unvollstaendige Traversierung als `recovery_unsupported`
+  gemeldet, nie als negativ
+- Traces enthalten optional `text_form_depth` und `overlay_form_depth`;
+  Seiten enthalten einen `form_traversal`-Block
+- Ground-Truth-Korrektur: `form_xobject_overlay` malt dieselbe schwarze Box
+  wie `black_overlay_redaction` und ist jetzt ein Positivfall; neue
+  Negativkontrolle `form_xobject_background` (Korpus und Evaluation)
+- Robustheit: Nested-Form-Holdout wird mit unveraenderten Fixture-Bytes
+  ausgewertet; neuer Hard-Negative `nested-form-background`
+- Stand: 327 Unit-/Regressionstests, 3 Integrationstests, 17 PDF-Korpus-,
+  44 Evaluations-, 72 Benchmark- und 44 Robustheitsfaelle; Evaluation,
+  Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
+  Hard-Negative-Fehlalarme
+
 ## 2.13-dev
 
 - Benchmark Suite Phase 1 mit 72 deterministischen Faellen in 12 Domaenen,

@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class RobustnessTests(unittest.TestCase):
     def test_registry_ids_families_domains_and_parameters_are_stable(self):
-        self.assertEqual(len(ROBUSTNESS_CASES), 43)
+        self.assertEqual(len(ROBUSTNESS_CASES), 44)
         self.assertEqual(len(ROBUSTNESS_CASES), len({case.case_id for case in ROBUSTNESS_CASES}))
         self.assertTrue(all(case.case_id.startswith("robust:") for case in ROBUSTNESS_CASES))
         self.assertTrue(all(case.family in FAMILIES and case.domain in DOMAINS for case in ROBUSTNESS_CASES))
@@ -34,7 +34,7 @@ class RobustnessTests(unittest.TestCase):
         self.assertGreaterEqual(len({case.seed for case in ROBUSTNESS_CASES}), 40)
         self.assertEqual(
             {family: sum(case.family == family for case in ROBUSTNESS_CASES) for family in FAMILIES},
-            {"holdout": 27, "metamorphic": 8, "mutation": 8},
+            {"holdout": 28, "metamorphic": 8, "mutation": 8},
         )
 
     def test_holdout_fixtures_are_deterministic_and_not_benchmark_duplicates(self):
@@ -73,15 +73,31 @@ class RobustnessTests(unittest.TestCase):
 
     def test_holdout_controls_pass_without_reclassifying_unsupported(self):
         result = run_robustness(families=["holdout"], repeat=1, repository_root=ROOT)
-        self.assertEqual(result["status_counts"]["unsupported"], 1)
-        self.assertEqual(result["holdout_metrics"]["evaluated"], 26)
+        self.assertEqual(result["status_counts"]["unsupported"], 0)
+        self.assertEqual(result["holdout_metrics"]["evaluated"], 28)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
         self.assertEqual(result["false_negative_count"], 0)
         self.assertFalse(result["honesty"]["unsupported_or_error_counted_as_negative"])
-        self.assertNotIn(
-            "robust:holdout:pdf-recovery:nested-form",
-            {row["case_id"] for row in result["cases"] if row["status"] == "evaluated"},
+
+    def test_nested_form_holdouts_are_evaluated_with_both_render_orders(self):
+        result = run_robustness(
+            case_ids=[
+                "robust:holdout:pdf-recovery:nested-form",
+                "robust:holdout:pdf-recovery:nested-form-background",
+            ],
+            repeat=2,
+            repository_root=ROOT,
         )
+        by_id = {row["case_id"]: row for row in result["cases"]}
+        overlay = by_id["robust:holdout:pdf-recovery:nested-form"]
+        background = by_id["robust:holdout:pdf-recovery:nested-form-background"]
+        self.assertEqual(overlay["status"], "evaluated")
+        self.assertTrue(overlay["passed"])
+        self.assertEqual(overlay["observed_state"], "recoverable_text_confirmed")
+        self.assertEqual(background["status"], "evaluated")
+        self.assertTrue(background["passed"])
+        self.assertEqual(background["observed_state"], "no_recoverable_content_detected")
+        self.assertTrue(overlay["stable"] and background["stable"])
 
     def test_anti_overfitting_scan_is_clean_and_catches_fixture_reference(self):
         self.assertEqual(production_overfitting_references(ROOT), [])

@@ -105,6 +105,7 @@ class PdfRiskScoringTests(unittest.TestCase):
         for name in (
             "black_overlay_redaction",
             "white_overlay_redaction",
+            "form_xobject_overlay",
         ):
             self.assertIn(
                 risks[name]["pages"][0]["level"],
@@ -158,11 +159,15 @@ class PdfRiskScoringTests(unittest.TestCase):
         ) as temporary:
             risks = corpus_risks(Path(temporary))
 
-        page_risk = risks["form_xobject_overlay"]["pages"][0]
+        page_risk = risks["form_xobject_background"]["pages"][0]
 
         self.assertIn(
             page_risk["level"],
             {"review", "suspicious"},
+        )
+        self.assertEqual(
+            page_risk["signals"]["text_overlay_overlaps"],
+            0,
         )
         self.assertGreaterEqual(
             page_risk["signals"]["form_xobjects"],
