@@ -17,6 +17,8 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   Abbruchzustaenden
 - Clipping-Pfade (`W`/`W*`) begrenzen die Overlay-Geometrie; nicht exakt
   darstellbare Clips werden nie als bestaetigter Befund gewertet
+- Objekt-Streams und beschaedigte, rekonstruierbare Querverweistabellen
+  werden ausgewertet; die Rekonstruktion wird als Signal ausgewiesen
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
@@ -103,7 +105,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.15-dev` umfasst 344
+Der aktuelle Entwicklungsstand `2.15-dev` umfasst 349
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

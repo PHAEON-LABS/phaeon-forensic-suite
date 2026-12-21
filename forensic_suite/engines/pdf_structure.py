@@ -64,6 +64,7 @@ PDF_STRUCTURE_SIGNAL_KEYS = (
     "incremental_update_count",
     "object_stream_count",
     "xref_anomaly_count",
+    "xref_reconstructed_count",
 )
 PDF_HISTORY_FILE_MARKERS = (
     b"/EmbeddedFiles",
@@ -1935,12 +1936,18 @@ def _document_name_tree_count(
     return _name_tree_leaf_count(tree)
 
 
+def _path_free_warning(message: str, source: Path) -> str:
+    text = message.replace(str(source), source.name)
+    return text.replace(str(source.parent), "")[:300]
+
+
 def _file_structure_signals(
     data: bytes,
     *,
     pike_warning_count: int = 0,
     object_stream_count: int = 0,
     optional_content_group_count: int = 0,
+    xref_reconstructed: bool = False,
 ) -> dict[str, int]:
     eof_count = data.count(b"%%EOF")
     startxref_count = data.count(b"startxref")
@@ -1950,6 +1957,7 @@ def _file_structure_signals(
         anomaly_count += 1
 
     anomaly_count += max(0, int(pike_warning_count))
+    anomaly_count += int(bool(xref_reconstructed))
 
     return {
         "incremental_update_count": max(0, eof_count - 1),
@@ -1957,6 +1965,7 @@ def _file_structure_signals(
         "previous_xref_pointer_count": data.count(b"/Prev"),
         "object_stream_count": max(0, int(object_stream_count)),
         "xref_anomaly_count": anomaly_count,
+        "xref_reconstructed_count": int(bool(xref_reconstructed)),
         "optional_content_group_count": max(
             0,
             int(optional_content_group_count),
@@ -2445,10 +2454,31 @@ def analyze_pdf_structure(
         "document_javascript_action_count": 0,
     }
 
-    with pikepdf.Pdf.open(
-        source,
-        attempt_recovery=False,
-    ) as pdf:
+    xref_reconstructed = False
+
+    try:
+        pike_pdf = pikepdf.Pdf.open(
+            source,
+            attempt_recovery=False,
+        )
+    except pikepdf.PdfError:
+        # pypdf already read the file in non-strict mode. A damaged but
+        # reconstructible cross-reference table must not turn the whole
+        # structure analysis into an error; it is reported as an anomaly.
+        try:
+            pike_pdf = pikepdf.Pdf.open(
+                source,
+                attempt_recovery=True,
+            )
+        except pikepdf.PdfError as exc:
+            raise PdfStructureError(
+                "PDF-Querverweisstruktur ist beschädigt und "
+                "nicht rekonstruierbar."
+            ) from exc
+
+        xref_reconstructed = True
+
+    with pike_pdf as pdf:
         document_object_signals = _pdf_document_object_signals(
             pdf
         )
@@ -2467,8 +2497,15 @@ def analyze_pdf_structure(
             )
 
         pike_warnings.extend(
-            str(value)
+            _path_free_warning(str(value), source)
             for value in pdf.get_warnings()
+        )
+
+    if xref_reconstructed:
+        pike_warnings.insert(
+            0,
+            "Querverweistabelle beschädigt; Struktur wurde "
+            "rekonstruiert.",
         )
 
     pike_by_page = {
@@ -2477,7 +2514,8 @@ def analyze_pdf_structure(
     }
     file_signals = _file_structure_signals(
         source_bytes,
-        pike_warning_count=len(pike_warnings),
+        pike_warning_count=len(pike_warnings) - int(xref_reconstructed),
+        xref_reconstructed=xref_reconstructed,
         object_stream_count=document_object_signals.get(
             "object_stream_count",
             0,

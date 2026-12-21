@@ -22,15 +22,15 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.15-dev`:
 
 ```text
-344 Tests OK
+349 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
-- 18 deterministische PDF-Validierungskorpusfaelle
+- 20 deterministische PDF-Validierungskorpusfaelle
 - 46 Evaluationsfaelle in 10 Domaenen
-- 77 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 79 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 - 46 Robustheitsfaelle: 30 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
@@ -420,6 +420,15 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_clipping -v
 ```
 
 Details: `docs/clipping-paths.md`.
+
+Seit `2.16-dev` werden Objekt-Streams und beschaedigte, rekonstruierbare
+Querverweistabellen ausgewertet:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_xref_recovery -v
+```
+
+Details: `docs/object-streams-and-xref.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

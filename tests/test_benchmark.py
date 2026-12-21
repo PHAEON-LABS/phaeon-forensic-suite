@@ -89,6 +89,23 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
 
+    def test_object_stream_and_damaged_xref_are_evaluated(self):
+        result = run_benchmark(
+            case_ids=[
+                "bench:pdf-structure:object-stream",
+                "bench:pdf-structure:xref-variant",
+                "bench:pdf-recovery:object-stream",
+                "bench:pdf-recovery:damaged-xref",
+            ],
+            repeat=2,
+        )
+        by_id = {row["case_id"]: row for row in result["cases"]}
+        self.assertEqual(result["status_counts"]["unsupported"], 0)
+        self.assertEqual(result["status_counts"]["error"], 0)
+        self.assertEqual(by_id["bench:pdf-recovery:object-stream"]["observed_state"], "recoverable_text_confirmed")
+        self.assertEqual(by_id["bench:pdf-recovery:damaged-xref"]["observed_state"], "recoverable_text_confirmed")
+        self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
+
     def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.16-dev
+
+- beschaedigte, aber rekonstruierbare Querverweistabellen fuehren nicht mehr
+  zum Analyseabbruch: pikepdf wird zuerst strikt geoeffnet und nur bei einem
+  Fehler mit qpdf-Rekonstruktion; die Rekonstruktion wird als
+  `xref_reconstructed`-Signal, erhoehte `xref_anomaly_count` und Warnung
+  ausgewiesen, nicht rekonstruierbare Dateien liefern einen pfadfreien
+  `PdfStructureError`
+- qpdf-Warnungen enthalten keine Verzeichnispfade mehr
+- Objekt-Streams waren bereits unterstuetzt und sind jetzt abgesichert
+- Benchmark: `object-stream` und `xref-variant` sind keine Platzhalter mehr,
+  neu sind `bench:pdf-recovery:object-stream` und
+  `bench:pdf-recovery:damaged-xref`; 72 von 79 Faellen ausgewertet,
+  4 unsupported, 3 erwartete Fehler
+- Korpus: `object_stream_overlay`, `damaged_xref_overlay`
+- Stand: 349 Unit-/Regressionstests, 3 Integrationstests, 20 PDF-Korpus-,
+  46 Evaluations-, 79 Benchmark- und 46 Robustheitsfaelle; Evaluation,
+  Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
+  Hard-Negative-Fehlalarme
+
 ## 2.15-dev
 
 - Clipping-Pfade (`W`/`W*`) werden auf die Overlay-Geometrie angewendet:

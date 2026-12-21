@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping
 
+import pikepdf
 from pypdf import PdfWriter
 from pypdf.generic import (
     ArrayObject,
@@ -223,6 +224,35 @@ def _black_overlay(path: Path) -> None:
         path,
         color=b"0 g ",
         overlay_after_text=True,
+    )
+
+
+def _object_stream_overlay(path: Path) -> None:
+    source = path.with_suffix(".source.pdf")
+
+    try:
+        _black_overlay(source)
+
+        with pikepdf.open(source) as pdf:
+            pdf.save(
+                path,
+                object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                deterministic_id=True,
+            )
+    finally:
+        source.unlink(missing_ok=True)
+
+
+def _damaged_xref_overlay(path: Path) -> None:
+    _black_overlay(path)
+    data = path.read_bytes()
+    header_end = data.index(b"\n") + 1
+    # A comment after the header shifts every byte offset, so the stored
+    # cross-reference table no longer matches but stays reconstructible.
+    path.write_bytes(
+        data[:header_end]
+        + b"% shifted cross-reference offsets\n"
+        + data[header_end:]
     )
 
 
@@ -748,6 +778,44 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
             "text_fragments": 1,
             "clipping_paths": 1,
             "overlay_candidates": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="object_stream_overlay",
+        description=(
+            "Black overlay after text in a PDF whose objects are stored "
+            "in compressed object streams."
+        ),
+        builder=_object_stream_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "object_streams": 1,
+            "text_overlay_overlaps": 1,
+            "recoverable_text_fragments": 1,
+        },
+        expected_recoverability={
+            "status": "recoverable_text_confirmed",
+            "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="damaged_xref_overlay",
+        description=(
+            "Black overlay after text with shifted, reconstructible "
+            "cross-reference offsets."
+        ),
+        builder=_damaged_xref_overlay,
+        expected_summary={},
+        minimum_summary={
+            "text_fragments": 1,
+            "xref_anomalies": 1,
             "text_overlay_overlaps": 1,
             "recoverable_text_fragments": 1,
         },

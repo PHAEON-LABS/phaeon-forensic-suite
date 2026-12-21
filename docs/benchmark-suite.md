@@ -1,6 +1,6 @@
 # Benchmark Suite Phase 1
 
-The benchmark registers 77 deterministic synthetic boundary cases across 12
+The benchmark registers 79 deterministic synthetic boundary cases across 12
 domains. It is intentionally harder than the curated Evaluation Framework and
 is designed to expose false positives, false negatives, threshold boundaries,
 runtime regressions, and unsupported contracts honestly. Its metrics do not
@@ -21,12 +21,12 @@ runtime budget, repeat count, and deterministic fingerprint. Fixture-generator
 IDs map only to bounded local deterministic builders; generated PDFs and images
 are temporary and are never committed.
 
-The 77 cases are distributed as follows:
+The 79 cases are distributed as follows:
 
 - 7 `baseline`
 - 5 `moderate`
-- 24 `hard`
-- 23 `adversarial`
+- 25 `hard`
+- 24 `adversarial`
 - 18 `ambiguous`
 
 The domains are PDF visual redaction, PDF recoverability, PDF structure edge
@@ -96,7 +96,13 @@ PDF boundary failures remain covered as regression cases. This result applies
 only to this deterministic synthetic registry and does not estimate external
 real-world accuracy.
 
-The 2.15-dev two-repeat run evaluates 68 of 77 cases with 6 explicitly
+The 2.16-dev two-repeat run evaluates 72 of 79 cases with 4 explicitly
+unsupported and 3 expected errors (coverage 91.139%), precision/recall/F1 of
+1.0, zero hard-negative false positives and deterministic output. Object
+streams and damaged cross-reference tables are evaluated cases now, see
+`docs/object-streams-and-xref.md`.
+
+The earlier 2.15-dev two-repeat run evaluated 68 of 77 cases with 6 explicitly
 unsupported and 3 expected errors (coverage 88.312%), precision/recall/F1 of
 1.0, zero hard-negative false positives, ambiguous allowed-state accuracy of
 1.0, and deterministic output. The clipping cases `clip-window`,
@@ -109,9 +115,8 @@ three-level form chain with a scaled outer matrix, and
 `bench:pdf-recovery:nested-form-clipped` is a hard negative whose overlay only
 stays out of the text line because the inner form BBox clips it.
 
-The remaining expected unsupported contracts are object-stream
-references, a safely readable malformed-xref variant, attachment annotations,
-and cross-document correlation, plus two malformed/image-mode inputs that are
+The remaining expected unsupported contracts are attachment annotations and
+cross-document correlation, plus two malformed/image-mode inputs that are
 reported unsupported. Malformed PDFs may be reported as expected errors. This
 honest accounting is part of the benchmark result, not a negative label.
 
