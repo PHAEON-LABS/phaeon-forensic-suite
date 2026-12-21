@@ -71,10 +71,10 @@
 
 ## Tests und messbare Qualität
 
-* Aktuelle bestätigte Basis für `2.9-dev`:
+* Aktuelle bestätigte Basis für `2.14-dev`:
 
-  * 73 Unit-Tests
-  * 2 Integrationstests
+  * 327 Unit-Tests
+  * 3 Integrationstests
 * Jede Verhaltensänderung benötigt passende Unit-, Integrations- oder
   End-to-End-Tests.
 * Fehlerfälle, Grenzwerte und Datenschutzverhalten müssen ebenfalls getestet
