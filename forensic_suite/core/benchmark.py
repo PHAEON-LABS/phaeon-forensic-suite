@@ -119,6 +119,9 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
     _case("bench:pdf-recovery:offset", "pdf_recoverability", "ambiguous", "slight_offset_overlay", None, allowed_outcomes=("recoverable_text_confirmed", "possible_recoverable_text", "no_recoverable_content_detected"), ambiguity=True),
     _case("bench:pdf-recovery:transparent", "pdf_recoverability", "ambiguous", "transparent_rectangle", None, allowed_outcomes=("possible_recoverable_text", "no_recoverable_content_detected"), ambiguity=True),
     _case("bench:pdf-recovery:background-before", "pdf_recoverability", "moderate", "background_before_text", False, hard_negative=True),
+    _case("bench:pdf-recovery:clip-window", "pdf_recoverability", "hard", "clip_window_overlay", True, allowed_outcomes=("recoverable_text_confirmed",)),
+    _case("bench:pdf-recovery:clip-hidden", "pdf_recoverability", "adversarial", "clip_hidden_overlay", False, hard_negative=True),
+    _case("bench:pdf-recovery:clip-unresolved", "pdf_recoverability", "ambiguous", "clip_unresolved_overlay", None, allowed_outcomes=("possible_recoverable_text",), forbidden_outcomes=("recoverable_text_confirmed",), ambiguity=True),
     _case("bench:pdf-recovery:nested-form", "pdf_recoverability", "adversarial", "nested_form_overlay", True, allowed_outcomes=("recoverable_text_confirmed",)),
     _case("bench:pdf-recovery:nested-form-clipped", "pdf_recoverability", "adversarial", "nested_form_clipped_overlay", False, hard_negative=True),
 
@@ -260,6 +263,9 @@ def _pdf_fixture(name: str, root: Path) -> Path:
         "white_text_white_background": b"1 g " + text,
         "background_before_text": b"0 g 95 688 210 28 re f\n" + text,
         "multiple_content_streams": text,
+        "clip_window_overlay": text + b"q 95 688 40 28 re 200 688 40 28 re W n 0 g 95 688 210 28 re f Q\n",
+        "clip_hidden_overlay": text + b"q 95 650 210 30 re W n 0 g 95 688 210 28 re f Q\n",
+        "clip_unresolved_overlay": text + b"q 90 680 m 320 680 l 320 690 330 720 300 730 c 90 730 l h W n 0 g 95 688 210 28 re f Q\n",
     }.get(name)
     if content is not None:
         _simple_pdf(path, content, multiple_streams=name == "multiple_content_streams")

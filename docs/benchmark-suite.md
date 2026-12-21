@@ -1,6 +1,6 @@
 # Benchmark Suite Phase 1
 
-The benchmark registers 74 deterministic synthetic boundary cases across 12
+The benchmark registers 77 deterministic synthetic boundary cases across 12
 domains. It is intentionally harder than the curated Evaluation Framework and
 is designed to expose false positives, false negatives, threshold boundaries,
 runtime regressions, and unsupported contracts honestly. Its metrics do not
@@ -21,13 +21,13 @@ runtime budget, repeat count, and deterministic fingerprint. Fixture-generator
 IDs map only to bounded local deterministic builders; generated PDFs and images
 are temporary and are never committed.
 
-The 74 cases are distributed as follows:
+The 77 cases are distributed as follows:
 
 - 7 `baseline`
 - 5 `moderate`
-- 23 `hard`
-- 22 `adversarial`
-- 17 `ambiguous`
+- 24 `hard`
+- 23 `adversarial`
+- 18 `ambiguous`
 
 The domains are PDF visual redaction, PDF recoverability, PDF structure edge
 cases, document history, image forensics, image recoverability, image
@@ -96,9 +96,12 @@ PDF boundary failures remain covered as regression cases. This result applies
 only to this deterministic synthetic registry and does not estimate external
 real-world accuracy.
 
-The 2.14-dev two-repeat run evaluates 65 of 74 cases with 6 explicitly
-unsupported and 3 expected errors (coverage 87.838%), precision/recall/F1 of
-1.0, zero hard-negative false positives, and deterministic output.
+The 2.15-dev two-repeat run evaluates 68 of 77 cases with 6 explicitly
+unsupported and 3 expected errors (coverage 88.312%), precision/recall/F1 of
+1.0, zero hard-negative false positives, ambiguous allowed-state accuracy of
+1.0, and deterministic output. The clipping cases `clip-window`,
+`clip-hidden` and `clip-unresolved` are described in
+`docs/clipping-paths.md`.
 
 Since 2.14-dev nested Form XObjects are no longer an unsupported contract.
 `bench:pdf-structure:nested-form` and `bench:pdf-recovery:nested-form` use a

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.15-dev (in Arbeit)
+
+- Clipping-Pfade (`W`/`W*`) werden auf die Overlay-Geometrie angewendet:
+  Clip im Grafikzustand (`q`/`Q`, Vererbung in Form-XObjects), Wirkung erst
+  nach dem Maloperator, Schnittmenge aufeinanderfolgender Clips, begrenzte
+  Vereinigung aus Rechtecken; komplett weggeclippte Overlays zaehlen nicht
+  mehr, teilweise geclippte nur mit sichtbarer Restflaeche
+- nicht exakt darstellbare Clips (Kurven/Linien, gedrehte Rechtecke,
+  ueberlappendes `W*`, mehr als 64 Rechtecke) gelten als unaufgeloest:
+  betroffene Rechtecke sind nie Overlay-Kandidaten, Befunde hoechstens
+  `possible_recoverable_text` mit Grund `overlay_clip_unresolved`
+- Seiten enthalten einen `clipping`-Block mit Zaehlwerten
+- neue Faelle: Korpus und Evaluation `clipping_hidden_overlay`
+  (Negativkontrolle), Benchmark `clip-window`, `clip-hidden`,
+  `clip-unresolved`, Robustheit `clip-window`, `clip-hidden`
+- Stand: 344 Unit-/Regressionstests, 3 Integrationstests, 18 PDF-Korpus-,
+  46 Evaluations-, 77 Benchmark- und 46 Robustheitsfaelle; Evaluation,
+  Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
+  Hard-Negative-Fehlalarme
+
 ## 2.14-dev (in Arbeit)
 
 - Form-XObject-Recoverability: rekursive, begrenzte Traversierung auch

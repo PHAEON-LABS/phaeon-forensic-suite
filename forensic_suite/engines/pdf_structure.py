@@ -44,6 +44,16 @@ FORM_TRAVERSAL_REASON_CODES = (
     FORM_TRAVERSAL_UNREADABLE,
 )
 _IDENTITY_MATRIX = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+MAX_CLIP_BOXES = 64
+CLIP_UNRESOLVED_REASON = "overlay_clip_unresolved"
+_PATH_CONSTRUCTION_OPERATORS = {
+    b"m",
+    b"l",
+    b"c",
+    b"v",
+    b"y",
+    b"h",
+}
 _TEXT_EXTRACTION_ORIENTATIONS = (0, 90, 180, 270)
 PDF_STRUCTURE_SIGNAL_KEYS = (
     "clipping_path_count",
@@ -614,6 +624,74 @@ def _has_form_xobject(resources: Any) -> bool:
     return False
 
 
+def _axis_aligned(matrix: tuple[float, ...] | list[float]) -> bool:
+    return abs(float(matrix[1])) < 1e-9 and abs(float(matrix[2])) < 1e-9
+
+
+def _rectangle_from_points(
+    points: list[tuple[float, float]],
+) -> tuple[float, float, float, float] | None:
+    """Return the box of an axis-aligned rectangular polygon, else None."""
+
+    corners = list(points)
+
+    if len(corners) == 5 and corners[0] == corners[-1]:
+        corners = corners[:-1]
+
+    if len(corners) != 4:
+        return None
+
+    for index, (x1, y1) in enumerate(corners):
+        x2, y2 = corners[(index + 1) % 4]
+        if (abs(x1 - x2) < 1e-6) == (abs(y1 - y2) < 1e-6):
+            # Each edge must change exactly one coordinate.
+            return None
+
+    xs = sorted({round(x, 6) for x, _ in corners})
+    ys = sorted({round(y, 6) for _, y in corners})
+
+    if len(xs) != 2 or len(ys) != 2:
+        return None
+
+    return (xs[0], ys[0], xs[1], ys[1])
+
+
+def _boxes_overlap(boxes: list[tuple[float, float, float, float]]) -> bool:
+    for index, first in enumerate(boxes):
+        for second in boxes[index + 1:]:
+            if _intersection_area(first, second) > 0.0:
+                return True
+
+    return False
+
+
+def _intersect_clip(
+    current: tuple[tuple[float, float, float, float], ...] | None,
+    path_boxes: list[tuple[float, float, float, float]],
+) -> tuple[tuple[float, float, float, float], ...] | None:
+    """Intersect a union-of-boxes clip with the union of new path boxes.
+
+    Returns None when the result would exceed the bounded representation.
+    """
+
+    if current is None:
+        result = list(path_boxes)
+    else:
+        result = []
+
+        for first in current:
+            for second in path_boxes:
+                clipped = _clip_box(first, second)
+
+                if clipped is not None:
+                    result.append(clipped)
+
+    if len(result) > MAX_CLIP_BOXES:
+        return None
+
+    return tuple(result)
+
+
 def _pypdf_page_inventory(
     page: Any,
     *,
@@ -661,15 +739,24 @@ def _pypdf_page_inventory(
     operator_index = 0
     fill_color = ("gray", (0.0,))
     fill_alpha = 1.0
-    graphics_stack: list[
-        tuple[tuple[str, tuple[float, ...]], float]
-    ] = []
+    # Clip state: (union of page-space boxes or None for "no clip",
+    # unresolved flag for clips that cannot be represented exactly).
+    clip_boxes: tuple[tuple[float, float, float, float], ...] | None = None
+    clip_unresolved = False
+    graphics_stack: list[tuple[Any, ...]] = []
     pending_rectangles: list[
         tuple[
             tuple[float, float, float, float],
             int,
         ]
     ] = []
+    pending_path_exact = True
+    pending_subpaths: list[list[tuple[float, float]]] = []
+    pending_clip_rule: bytes | None = None
+    clipping = {
+        "clip_operations": 0,
+        "unresolved_clip_operations": 0,
+    }
     rectangles: list[dict[str, Any]] = []
     text_fragments: list[dict[str, Any]] = []
     warnings: list[str] = []
@@ -706,27 +793,131 @@ def _pypdf_page_inventory(
     ) -> tuple[float, float, float, float, float, float]:
         return _matrix_multiply(local, frames[-1]["base"])
 
+    def reset_path() -> None:
+        nonlocal pending_rectangles
+        nonlocal pending_path_exact
+        nonlocal pending_subpaths
+        nonlocal pending_clip_rule
+
+        pending_rectangles = []
+        pending_path_exact = True
+        pending_subpaths = []
+        pending_clip_rule = None
+
+    def apply_pending_clip() -> None:
+        nonlocal clip_boxes
+        nonlocal clip_unresolved
+
+        if pending_clip_rule is None:
+            return
+
+        clipping["clip_operations"] += 1
+        path_boxes = [box for box, _ in pending_rectangles]
+        exact = pending_path_exact
+
+        for subpath in pending_subpaths:
+            polygon_box = _rectangle_from_points(subpath)
+
+            if polygon_box is None:
+                exact = False
+                break
+
+            path_boxes.append(polygon_box)
+
+        exact = (
+            exact
+            and bool(path_boxes)
+            and not (
+                pending_clip_rule == b"W*"
+                and _boxes_overlap(path_boxes)
+            )
+        )
+
+        if not exact:
+            clip_unresolved = True
+            clipping["unresolved_clip_operations"] += 1
+            return
+
+        intersected = _intersect_clip(clip_boxes, path_boxes)
+
+        if intersected is None:
+            clip_unresolved = True
+            clipping["unresolved_clip_operations"] += 1
+            return
+
+        clip_boxes = intersected
+
     def operand_before(op, args, cm, tm):
         nonlocal operator_index
         nonlocal fill_color
         nonlocal fill_alpha
         nonlocal pending_rectangles
+        nonlocal pending_path_exact
+        nonlocal pending_subpaths
+        nonlocal pending_clip_rule
+        nonlocal clip_boxes
+        nonlocal clip_unresolved
 
         operator_index += 1
         frame = frames[-1]
 
         if op == b"q":
             graphics_stack.append(
-                (fill_color, fill_alpha)
+                (fill_color, fill_alpha, clip_boxes, clip_unresolved)
             )
             return
 
         if op == b"Q":
             if len(graphics_stack) > frame["stack_floor"]:
-                fill_color, fill_alpha = (
-                    graphics_stack.pop()
+                (
+                    fill_color,
+                    fill_alpha,
+                    clip_boxes,
+                    clip_unresolved,
+                ) = graphics_stack.pop()
+            reset_path()
+            return
+
+        if op in {b"W", b"W*"}:
+            pending_clip_rule = op
+            return
+
+        if op == b"m" and len(args) >= 2:
+            if len(pending_subpaths) >= MAX_CLIP_BOXES:
+                pending_path_exact = False
+                return
+
+            pending_subpaths.append(
+                [
+                    _transform_point(
+                        _number(args[0]),
+                        _number(args[1]),
+                        effective_matrix(cm),
+                    )
+                ]
+            )
+            return
+
+        if op == b"l" and len(args) >= 2:
+            if not pending_subpaths or len(pending_subpaths[-1]) > 8:
+                pending_path_exact = False
+                return
+
+            pending_subpaths[-1].append(
+                _transform_point(
+                    _number(args[0]),
+                    _number(args[1]),
+                    effective_matrix(cm),
                 )
-            pending_rectangles = []
+            )
+            return
+
+        if op == b"h":
+            return
+
+        if op in _PATH_CONSTRUCTION_OPERATORS:
+            # Curves (c, v, y) cannot be represented as boxes.
+            pending_path_exact = False
             return
 
         if op == b"g" and args:
@@ -771,6 +962,13 @@ def _pypdf_page_inventory(
                 _number(value)
                 for value in args[:4]
             )
+            matrix = effective_matrix(cm)
+
+            if not _axis_aligned(matrix):
+                # A rotated rectangle is only approximated by its bounding
+                # box; that is fine for paint but not for an exact clip.
+                pending_path_exact = False
+
             pending_rectangles.append(
                 (
                     _transform_rectangle(
@@ -778,7 +976,7 @@ def _pypdf_page_inventory(
                         y,
                         width,
                         height,
-                        effective_matrix(cm),
+                        matrix,
                     ),
                     operator_index,
                 )
@@ -797,43 +995,82 @@ def _pypdf_page_inventory(
                 if box is None:
                     continue
 
-                rectangle_area = _area(box)
-                area_ratio = rectangle_area / page_area
-                candidate = (
-                    color_class is not None
-                    and fill_alpha >= 0.85
-                    and 0.0001 <= area_ratio <= 0.80
-                )
+                if clip_unresolved:
+                    pieces = [box]
+                elif clip_boxes is None:
+                    pieces = [box]
+                else:
+                    pieces = [
+                        piece
+                        for piece in (
+                            _clip_box(box, clip)
+                            for clip in clip_boxes
+                        )
+                        if piece is not None
+                    ]
 
-                rectangle = {
-                    "bbox": [
-                        round(value, 3)
-                        for value in box
-                    ],
-                    "path_order": path_order,
-                    "paint_order": operator_index,
-                    "fill_color_class": color_class,
-                    "fill_alpha": round(
-                        fill_alpha,
-                        4,
-                    ),
-                    "page_area_ratio": round(
-                        area_ratio,
-                        6,
-                    ),
-                    "overlay_candidate": candidate,
-                }
+                for piece in pieces:
+                    record_rectangle(
+                        piece,
+                        path_order,
+                        color_class,
+                        clipped=piece != box,
+                    )
 
-                if frame["depth"]:
-                    rectangle["form_depth"] = frame["depth"]
-
-                rectangles.append(rectangle)
-
-            pending_rectangles = []
+            apply_pending_clip()
+            reset_path()
             return
 
         if op in _PATH_END_OPERATORS:
-            pending_rectangles = []
+            apply_pending_clip()
+            reset_path()
+
+    def record_rectangle(
+        box: tuple[float, float, float, float],
+        path_order: int,
+        color_class: str | None,
+        *,
+        clipped: bool,
+    ) -> None:
+        frame = frames[-1]
+
+        rectangle_area = _area(box)
+        area_ratio = rectangle_area / page_area
+        candidate = (
+            color_class is not None
+            and fill_alpha >= 0.85
+            and 0.0001 <= area_ratio <= 0.80
+            and not clip_unresolved
+        )
+
+        rectangle = {
+            "bbox": [
+                round(value, 3)
+                for value in box
+            ],
+            "path_order": path_order,
+            "paint_order": operator_index,
+            "fill_color_class": color_class,
+            "fill_alpha": round(
+                fill_alpha,
+                4,
+            ),
+            "page_area_ratio": round(
+                area_ratio,
+                6,
+            ),
+            "overlay_candidate": candidate,
+        }
+
+        if frame["depth"]:
+            rectangle["form_depth"] = frame["depth"]
+
+        if clip_unresolved:
+            rectangle["clip_state"] = "unresolved"
+        elif clipped:
+            rectangle["clip_state"] = "clipped"
+
+        rectangles.append(rectangle)
 
     def operand_after(op, args, cm, tm):
         if op == b"Do" and args:
@@ -898,6 +1135,11 @@ def _pypdf_page_inventory(
         nonlocal fill_color
         nonlocal fill_alpha
         nonlocal pending_rectangles
+        nonlocal pending_path_exact
+        nonlocal pending_subpaths
+        nonlocal pending_clip_rule
+        nonlocal clip_boxes
+        nonlocal clip_unresolved
 
         frame = frames[-1]
         resources = frame["resources"]
@@ -1003,9 +1245,17 @@ def _pypdf_page_inventory(
             form_resources
         )
 
-        saved_state = (fill_color, fill_alpha)
-        saved_pending = pending_rectangles
+        saved_state = (fill_color, fill_alpha, clip_boxes, clip_unresolved)
+        saved_pending = (
+            pending_rectangles,
+            pending_path_exact,
+            pending_subpaths,
+            pending_clip_rule,
+        )
         pending_rectangles = []
+        pending_path_exact = True
+        pending_subpaths = []
+        pending_clip_rule = None
         frames.append(
             {
                 "depth": depth,
@@ -1036,8 +1286,13 @@ def _pypdf_page_inventory(
         finally:
             del graphics_stack[frames[-1]["stack_floor"]:]
             frames.pop()
-            fill_color, fill_alpha = saved_state
-            pending_rectangles = saved_pending
+            fill_color, fill_alpha, clip_boxes, clip_unresolved = saved_state
+            (
+                pending_rectangles,
+                pending_path_exact,
+                pending_subpaths,
+                pending_clip_rule,
+            ) = saved_pending
 
     mask_page_xobjects = _has_form_xobject(page_resources)
     original_resources = page.get("/Resources")
@@ -1131,7 +1386,9 @@ def _pypdf_page_inventory(
                 or evidence["tolerance_only"]
             ):
                 partial_reason = (
-                    "imperfect_bbox_alignment_partial_overlap"
+                    CLIP_UNRESOLVED_REASON
+                    if rectangle.get("clip_state") == "unresolved"
+                    else "imperfect_bbox_alignment_partial_overlap"
                     if evidence["tolerance_only"]
                     else "small_partial_text_overlay"
                     if evidence["partial"] and not evidence["conventional"]
@@ -1341,6 +1598,20 @@ def _pypdf_page_inventory(
         "text_overlay_overlaps": overlaps,
         "pdf_recoverability": recoverability,
         "warnings": warnings,
+        "clipping": {
+            "clip_operations": int(clipping["clip_operations"]),
+            "unresolved_clip_operations": int(
+                clipping["unresolved_clip_operations"]
+            ),
+            "clipped_rectangle_count": sum(
+                rectangle.get("clip_state") == "clipped"
+                for rectangle in rectangles
+            ),
+            "unresolved_clip_rectangle_count": sum(
+                rectangle.get("clip_state") == "unresolved"
+                for rectangle in rectangles
+            ),
+        },
         "form_traversal": {
             "invocation_count": int(traversal["invocations"]),
             "max_depth": int(traversal["max_depth"]),

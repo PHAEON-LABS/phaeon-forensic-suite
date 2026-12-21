@@ -31,6 +31,7 @@ EXPECTED_CASES = {
     "multi_page_repeated_overlay",
     "rotated_text_overlay",
     "clipping_path_marker",
+    "clipping_hidden_overlay",
     "soft_mask_image_mask_marker",
     "optional_content_group_marker",
     "embedded_file_marker",

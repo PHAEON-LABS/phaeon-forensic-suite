@@ -15,6 +15,8 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
 - rekursive, begrenzte Auswertung (auch verschachtelter) Form-XObjects mit
   zusammengesetzter Geometrie, BBox-Clipping und expliziten
   Abbruchzustaenden
+- Clipping-Pfade (`W`/`W*`) begrenzen die Overlay-Geometrie; nicht exakt
+  darstellbare Clips werden nie als bestaetigter Befund gewertet
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
@@ -101,7 +103,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.14-dev` umfasst 328
+Der aktuelle Entwicklungsstand `2.14-dev` umfasst 344
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

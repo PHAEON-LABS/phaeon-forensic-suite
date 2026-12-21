@@ -102,6 +102,7 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:pdf-visual:rectangle-before", "pdf_visual_redaction", "rectangle_before_text", "visual_redaction_signal", False, forbidden_signal_types=("later_overlay_overlap",), negative_control=True),
     _case("eval:pdf-visual:transparent", "pdf_visual_redaction", "transparent_rectangle", "visual_redaction_signal", False, expected_signal_types=("transparency_state",), forbidden_signal_types=("later_overlay_overlap",), negative_control=True),
     _case("eval:pdf-visual:form-xobject", "pdf_visual_redaction", "form_xobject_overlay", "visual_redaction_signal", True, expected_signal_types=("form_xobject", "later_overlay_overlap"), expected_page_or_region_count=1),
+    _case("eval:pdf-visual:clip-hidden-overlay", "pdf_visual_redaction", "clipping_hidden_overlay", "visual_redaction_signal", False, forbidden_signal_types=("later_overlay_overlap",), negative_control=True),
     _case("eval:pdf-visual:form-xobject-background", "pdf_visual_redaction", "form_xobject_background", "visual_redaction_signal", False, expected_signal_types=("form_xobject",), forbidden_signal_types=("later_overlay_overlap",), negative_control=True),
     _case("eval:pdf-visual:layers-ocg", "pdf_visual_redaction", "optional_content_group_marker", "visual_redaction_signal", True, expected_signal_types=("later_overlay_overlap", "optional_content_group"), expected_page_or_region_count=1),
 
@@ -111,6 +112,7 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:pdf-recovery:rectangle-before", "pdf_recoverability", "rectangle_before_text", "recoverable_text_present", False, expected_review_state="no_recoverable_content_detected", negative_control=True),
     _case("eval:pdf-recovery:transparent", "pdf_recoverability", "transparent_rectangle", "recoverable_text_present", False, expected_signal_types=("possible_recoverable_text",), expected_review_state="possible_recoverable_text", negative_control=True),
     _case("eval:pdf-recovery:form-xobject", "pdf_recoverability", "form_xobject_overlay", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
+    _case("eval:pdf-recovery:clip-hidden-overlay", "pdf_recoverability", "clipping_hidden_overlay", "recoverable_text_present", False, expected_review_state="no_recoverable_content_detected", negative_control=True),
     _case("eval:pdf-recovery:form-xobject-background", "pdf_recoverability", "form_xobject_background", "recoverable_text_present", False, expected_review_state="no_recoverable_content_detected", negative_control=True),
     _case("eval:pdf-recovery:layers-ocg", "pdf_recoverability", "optional_content_group_marker", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
 

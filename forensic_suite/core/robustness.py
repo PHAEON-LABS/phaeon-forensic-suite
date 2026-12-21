@@ -126,6 +126,8 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:pdf-recovery:yellow-highlight", "holdout", "pdf_recoverability", "pdf_variant", seed=4205, parameters={"variant": "highlight", "font_size": 14, "alpha": 0.55}, expected_outcome=False, allowed_outcomes=("possible_recoverable_text", "no_recoverable_content_detected"), hard_negative=True),
     _case("robust:holdout:pdf-recovery:near-miss", "holdout", "pdf_recoverability", "pdf_variant", seed=4206, parameters={"variant": "near", "font_size": 11, "gap": 4, "gray": 0.03}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:nested-form", "holdout", "pdf_recoverability", "nested_form_variant", seed=4207, parameters={"font_size": 12, "depth": 2}, expected_outcome=True),
+    _case("robust:holdout:pdf-recovery:clip-window", "holdout", "pdf_recoverability", "pdf_variant", seed=4209, parameters={"variant": "clip_window", "font_size": 15, "clip_width": 70, "gray": 0.05}, expected_outcome=True),
+    _case("robust:holdout:pdf-recovery:clip-hidden", "holdout", "pdf_recoverability", "pdf_variant", seed=4210, parameters={"variant": "clip_hidden", "font_size": 13, "gray": 0.03}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:pdf-recovery:nested-form-background", "holdout", "pdf_recoverability", "nested_form_variant", seed=4208, parameters={"font_size": 12, "depth": 2, "order": "before"}, expected_outcome=False, hard_negative=True),
 
     # Scripted OCR isolates deterministic ranking behavior from local OCR versions.
@@ -273,6 +275,15 @@ def _pdf_variant(case: RobustnessCase, root: Path, *, override: Mapping[str, Any
     elif variant == "order_sweep":
         before = not bool(params.get("order", 0))
         overlay_x, overlay_width = x - 3, estimated_width + 6
+    elif variant in {"clip_hidden", "clip_window"}:
+        overlay_x, overlay_width = x - 3, estimated_width + 6
+        clip_width = float(params.get("clip_width", estimated_width * 0.4))
+        clip_y = overlay_y if variant == "clip_window" else overlay_y - rect_height * 3
+        overlay = (
+            f"q {x:.3f} {clip_y:.3f} {clip_width:.3f} {rect_height:.3f} re W n "
+        ).encode("ascii") + color + (
+            f"{overlay_x:.3f} {overlay_y:.3f} {overlay_width:.3f} {rect_height:.3f} re f Q\n"
+        ).encode("ascii")
 
     if not overlay:
         overlay = color + (

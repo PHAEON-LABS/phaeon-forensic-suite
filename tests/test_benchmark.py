@@ -73,6 +73,22 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
 
+    def test_clipping_cases_respect_the_active_clip(self):
+        result = run_benchmark(
+            case_ids=[
+                "bench:pdf-recovery:clip-window",
+                "bench:pdf-recovery:clip-hidden",
+                "bench:pdf-recovery:clip-unresolved",
+            ],
+            repeat=2,
+        )
+        by_id = {row["case_id"]: row for row in result["cases"]}
+        self.assertEqual(by_id["bench:pdf-recovery:clip-window"]["observed_state"], "recoverable_text_confirmed")
+        self.assertEqual(by_id["bench:pdf-recovery:clip-hidden"]["observed_state"], "no_recoverable_content_detected")
+        self.assertEqual(by_id["bench:pdf-recovery:clip-unresolved"]["observed_state"], "possible_recoverable_text")
+        self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
+        self.assertEqual(result["hard_negative_false_positive_count"], 0)
+
     def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)

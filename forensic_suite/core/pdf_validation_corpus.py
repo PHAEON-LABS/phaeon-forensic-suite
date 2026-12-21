@@ -402,6 +402,19 @@ def _clipping_path_marker(path: Path) -> None:
     _write_pdf(writer, path)
 
 
+def _clipping_hidden_overlay(path: Path) -> None:
+    writer = PdfWriter()
+    _add_basic_page(
+        writer,
+        (
+            PDF_TEXT_COMMAND
+            + b"q 95 600 210 28 re W n\n"
+            + b"0 g 95 688 210 28 re f Q\n"
+        ),
+    )
+    _write_pdf(writer, path)
+
+
 def _soft_mask_image_mask_marker(path: Path) -> None:
     writer = PdfWriter()
     image = DecodedStreamObject()
@@ -741,6 +754,27 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         expected_recoverability={
             "status": "recoverable_text_confirmed",
             "fragment_count": 1,
+        },
+    ),
+    CorpusCase(
+        name="clipping_hidden_overlay",
+        description=(
+            "Opaque rectangle painted after the text but entirely "
+            "outside the active clipping path."
+        ),
+        builder=_clipping_hidden_overlay,
+        expected_summary={
+            "overlay_candidates": 0,
+            "text_overlay_overlaps": 0,
+            "recoverable_text_fragments": 0,
+        },
+        minimum_summary={
+            "text_fragments": 1,
+            "clipping_paths": 1,
+        },
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
         },
     ),
     CorpusCase(

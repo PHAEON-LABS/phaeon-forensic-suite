@@ -61,7 +61,8 @@ structure context and as a page warning.
 
 ## Not covered
 
-- Clipping paths (`W`/`W*`) are still counted, not applied to geometry.
+- Clipping paths (`W`/`W*`) are applied since 2.15-dev, see
+  `docs/clipping-paths.md`.
 - Non-rectangular paths, image masks, soft masks, and transparency groups are
   not treated as opaque overlays.
 - Annotation appearance streams are not traversed.

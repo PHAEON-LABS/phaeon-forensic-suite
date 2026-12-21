@@ -22,16 +22,16 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.14-dev`:
 
 ```text
-328 Tests OK
+344 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
-- 17 deterministische PDF-Validierungskorpusfaelle
-- 44 Evaluationsfaelle in 10 Domaenen
-- 74 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
-- 44 Robustheitsfaelle: 28 Holdouts, 8 metamorphe und 8 Mutationsfaelle
+- 18 deterministische PDF-Validierungskorpusfaelle
+- 46 Evaluationsfaelle in 10 Domaenen
+- 77 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 46 Robustheitsfaelle: 30 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
 
@@ -412,6 +412,14 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_form_recoverability -v
 ```
 
 Details: `docs/form-xobject-recoverability.md`.
+
+Seit `2.15-dev` werden Clipping-Pfade auf die Overlay-Geometrie angewendet:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_clipping -v
+```
+
+Details: `docs/clipping-paths.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 
