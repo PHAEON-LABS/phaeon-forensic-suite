@@ -71,7 +71,7 @@
 
 ## Tests und messbare Qualität
 
-* Aktuelle bestätigte Basis für `2.18-dev`:
+* Aktuelle bestätigte Basis für `2.19-dev`:
 
   * 375 Unit-Tests
   * 3 Integrationstests

@@ -54,7 +54,7 @@ def build_parser():
     parser.add_argument(
         "--version",
         action="version",
-        version="Forensic Suite 2.18-dev",
+        version="Forensic Suite 2.19-dev",
     )
 
     parser.add_argument(

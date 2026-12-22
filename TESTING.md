@@ -19,7 +19,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.18-dev`:
+Aktueller Stand fuer `2.19-dev`:
 
 ```text
 375 Tests OK
