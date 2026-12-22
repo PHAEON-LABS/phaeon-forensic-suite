@@ -148,6 +148,8 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:scan-redaction:backlit-small", "holdout", "scan_redaction", "scan_variant", seed=9102, parameters={"kind": "dye_marker_backlit", "scale": 0.9}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:opaque-large", "holdout", "scan_redaction", "scan_variant", seed=9103, parameters={"kind": "opaque_marker", "scale": 1.3}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:scan-redaction:tilted-dye", "holdout", "scan_redaction", "scan_variant", seed=9105, parameters={"kind": "dye_marker_tilted", "scale": 1.1, "tilt": -11.0}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:fusion-light-cover", "holdout", "scan_redaction", "fusion_variant", seed=9111, parameters={"kind": "light_cover_pair", "angle": -4.5}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:fusion-back-side", "holdout", "scan_redaction", "fusion_variant", seed=9112, parameters={"kind": "light_cover_back_side_only", "angle": 5.5}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:scan-redaction:texture-large", "holdout", "scan_redaction", "scan_variant", seed=9104, parameters={"kind": "dark_photo_texture", "scale": 1.2}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:image-manipulation:copy-offset", "holdout", "image_manipulation", "manipulation_variant", seed=6101, parameters={"variant": "copy", "source": 24, "target": 136, "delta": 0}, expected_outcome=True),
     _case("robust:holdout:image-manipulation:copy-brightness", "holdout", "image_manipulation", "manipulation_variant", seed=6102, parameters={"variant": "copy", "source": 32, "target": 128, "delta": 14}, expected_outcome=True),
@@ -508,6 +510,13 @@ def _scan_image(case: RobustnessCase) -> np.ndarray:
     )
 
 
+def _fusion_images(case: RobustnessCase) -> tuple[np.ndarray, np.ndarray]:
+    from forensic_suite.core.scan_fusion_fixtures import build_fusion_pair
+
+    parameters = _params(case)
+    return build_fusion_pair(str(parameters["kind"]), seed=case.seed, angle=float(parameters.get("angle", 3.0)))
+
+
 def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
     if not case.supported:
         return {"status": "unsupported", "label": None, "state": "unsupported", "signals": (), "diagnostics": {}}
@@ -518,6 +527,19 @@ def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
     elif case.generator == "recovery_variant":
         image = _recovery_image(case)
         value = _recovery_state(image, _responses(str(_params(case).get("response", "none"))))
+    elif case.generator == "fusion_variant":
+        from forensic_suite.engines.scan_fusion import fuse_pair
+
+        result = fuse_pair(*_fusion_images(case))
+        statuses = {region["status"] for region in result["hidden_regions"]}
+        revealed = sum(box["photo_status"] == "structure_detected" and box["scan_status"] != "structure_detected" for box in result["boxes"])
+        found = bool(result["registered"] and (revealed or statuses & {"hidden_text", "photo_only_text"}))
+        value = (
+            found,
+            "findings" if found else "pairs_without_findings",
+            ("scan_fusion_hidden_text",) if "hidden_text" in statuses else (),
+            {"region_count": revealed + len(statuses & {"hidden_text", "photo_only_text"})},
+        )
     elif case.generator == "scan_variant":
         payload = analyze_scan_redactions(_scan_image(case))
         state = str(payload["status"])
@@ -689,6 +711,9 @@ def _artifact_bytes(case: RobustnessCase, root: Path) -> bytes:
     if case.generator == "scan_variant":
         image = _scan_image(case)
         return image.tobytes() + str(image.shape).encode()
+    if case.generator == "fusion_variant":
+        first, second = _fusion_images(case)
+        return first.tobytes() + second.tobytes() + str(first.shape).encode()
     return json.dumps(case.public(), sort_keys=True, separators=(",", ":")).encode()
 
 

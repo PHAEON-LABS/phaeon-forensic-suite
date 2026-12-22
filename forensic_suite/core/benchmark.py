@@ -17,11 +17,13 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Fl
 from forensic_suite.core.evaluation import (
     CROSS_DOCUMENT_FIXTURES,
     cross_document_observation,
+    scan_fusion_observation,
     scan_redaction_observation,
     _ScriptedOcr,
     _document_fixture,
     _pipeline,
 )
+from forensic_suite.core.scan_fusion_fixtures import FUSION_PAIR_KINDS
 from forensic_suite.core.evaluation_metrics import binary_metrics, runtime_metrics
 from forensic_suite.core.forensic_confidence import generate_forensic_confidence
 from forensic_suite.core.investigation_engine import generate_investigation_plan
@@ -191,6 +193,10 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
     _case("bench:scan-redaction:heavy-jpeg", "scan_redaction", "hard", "opaque_heavy_jpeg", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:tilted-dye", "scan_redaction", "hard", "dye_marker_tilted", True, allowed_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:tilted-opaque", "scan_redaction", "hard", "opaque_tilted", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:fusion-light-cover", "scan_redaction", "adversarial", "light_cover_pair", True, allowed_outcomes=("findings",), runtime_budget_seconds=20.0),
+    _case("bench:scan-redaction:fusion-opaque-backlit", "scan_redaction", "hard", "opaque_box_backlit_pair", True, allowed_outcomes=("findings",), runtime_budget_seconds=20.0),
+    _case("bench:scan-redaction:fusion-back-side", "scan_redaction", "hard", "light_cover_back_side_only", False, hard_negative=True, forbidden_outcomes=("findings",), runtime_budget_seconds=20.0),
+    _case("bench:scan-redaction:fusion-other-page", "scan_redaction", "hard", "unrelated_pages", False, hard_negative=True, forbidden_outcomes=("findings",), runtime_budget_seconds=20.0),
     _case("bench:scan-redaction:dark-texture", "scan_redaction", "adversarial", "dark_photo_texture", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:inverted-heading", "scan_redaction", "adversarial", "inverted_heading_bar", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:correlation:cross-document", "correlation", "adversarial", "version_pair_disclosure", True, allowed_outcomes=("disclosure_detected",)),
@@ -508,6 +514,9 @@ def _observe(case: BenchmarkCase, root: Path) -> _Observation:
         state = str(groups[0].get("state", "no_candidate")) if groups else "no_candidate"
         label = state in {"cross_family_support", "strong_review_candidate"}
         return _Observation(label, state, (state,), _diagnostics(pipeline_count=len(pipelines), signal_count=len(groups)))
+    if case.domain == "scan_redaction" and name in FUSION_PAIR_KINDS:
+        label, state, signals, regions = scan_fusion_observation(name)
+        return _Observation(label, state, signals, _diagnostics(page_count=2, region_count=regions, signal_count=len(signals)))
     if case.domain == "scan_redaction":
         label, state, signals, boxes = scan_redaction_observation(name)
         return _Observation(label, state, signals, _diagnostics(region_count=boxes, signal_count=len(signals)))

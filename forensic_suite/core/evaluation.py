@@ -14,6 +14,7 @@ from PIL import Image
 
 from forensic_suite.core.cross_document import analyze_cross_document_set
 from forensic_suite.core.scan_redaction_fixtures import SCAN_FIXTURE_KINDS, build_scan_page
+from forensic_suite.core.scan_fusion_fixtures import FUSION_PAIR_KINDS, build_fusion_pair
 from forensic_suite.engines.scan_redaction import analyze_scan_redactions
 from forensic_suite.core.document_results import DocumentAnalysisResult, PageAnalysisResult
 from forensic_suite.core.evaluation_metrics import binary_metrics, multiclass_metrics, runtime_metrics
@@ -156,6 +157,9 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:scan-redaction:backlit-photo", "scan_redaction", "dye_marker_backlit", "scan_redaction_structure", True, expected_signal_types=("scan_redaction_structure",)),
     _case("eval:scan-redaction:opaque-marker", "scan_redaction", "opaque_marker", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
     _case("eval:scan-redaction:inverted-heading", "scan_redaction", "inverted_heading_bar", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
+    _case("eval:scan-redaction:fusion-light-cover", "scan_redaction", "light_cover_pair", "scan_redaction_structure", True, expected_signal_types=("scan_fusion_hidden_text",), expected_review_state="findings", runtime_budget_seconds=15.0),
+    _case("eval:scan-redaction:fusion-opaque-backlit", "scan_redaction", "opaque_box_backlit_pair", "scan_redaction_structure", True, expected_signal_types=("scan_fusion_revealed_box",), runtime_budget_seconds=15.0),
+    _case("eval:scan-redaction:fusion-back-side", "scan_redaction", "light_cover_back_side_only", "scan_redaction_structure", False, forbidden_signal_types=("scan_fusion_hidden_text", "scan_fusion_photo_only_text"), negative_control=True, runtime_budget_seconds=15.0),
     _case("eval:correlation:cross-document-disclosure", "correlation", "version_pair_disclosure", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
     _case("eval:correlation:cross-document-consistent", "correlation", "version_pair_consistent", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
     _case("eval:correlation:cross-document-unrelated", "correlation", "unrelated_pair_same_layout", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
@@ -425,7 +429,37 @@ def scan_redaction_observation(name: str) -> tuple[bool, str, tuple[str, ...], i
     return status == "structure_detected", status, tuple(sorted(signals)), int(payload["box_count"])
 
 
+def scan_fusion_observation(name: str) -> tuple[bool, str, tuple[str, ...], int]:
+    """Second capture of the same page: does it reveal anything the scan hides?"""
+
+    from forensic_suite.engines.scan_fusion import fuse_pair
+
+    result = fuse_pair(*build_fusion_pair(name))
+    signals = set()
+
+    if not result["registered"]:
+        return False, "not_registered", (), 0
+
+    revealed = sum(box["photo_status"] == "structure_detected" and box["scan_status"] != "structure_detected" for box in result["boxes"])
+    statuses = [region["status"] for region in result["hidden_regions"]]
+
+    if revealed:
+        signals.add("scan_fusion_revealed_box")
+    if "hidden_text" in statuses:
+        signals.add("scan_fusion_hidden_text")
+    if "photo_only_text" in statuses:
+        signals.add("scan_fusion_photo_only_text")
+    if "back_side" in statuses:
+        signals.add("scan_fusion_back_side")
+
+    found = bool(signals - {"scan_fusion_back_side"})
+    return found, "findings" if found else "pairs_without_findings", tuple(sorted(signals)), revealed + statuses.count("hidden_text")
+
+
 def _observe(case: EvaluationCase, root: Path) -> _Observation:
+    if case.fixture_name in FUSION_PAIR_KINDS:
+        observed, state, signals, regions = scan_fusion_observation(case.fixture_name)
+        return _Observation(observed, state, signals, _diagnostics(page_count=2, region_count=regions, preset="scan_fusion"))
     if case.fixture_name in SCAN_FIXTURE_KINDS:
         observed, state, signals, boxes = scan_redaction_observation(case.fixture_name)
         return _Observation(observed, state, signals, _diagnostics(region_count=boxes, preset="scan_redaction"))

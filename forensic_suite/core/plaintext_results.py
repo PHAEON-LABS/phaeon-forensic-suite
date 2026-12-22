@@ -237,7 +237,69 @@ def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
     return entries
 
 
-def write_plaintext_results(documents: Iterable[Any], base_dir: Path) -> dict[str, Any]:
+FUSION_KIND_LABELS_DE = {
+    "box": "Balken im Gegenlicht lesbar",
+    "hidden_text": "Text unter heller Abdeckung",
+    "photo_only_text": "Text nur in der zweiten Aufnahme (unbestätigt)",
+}
+
+
+def fusion_label(item: Mapping[str, Any]) -> str:
+    return (
+        f"Seite {item.get('page_number')}: {FUSION_KIND_LABELS_DE.get(str(item.get('kind')), '')} "
+        f"(zweite Aufnahme {item.get('other_document_name')}, Seite {item.get('other_page_number')})"
+    )
+
+
+def _fusion_entries(findings: Iterable[Mapping[str, Any]], target: Path, key: str) -> list[dict[str, Any]]:
+    import cv2
+
+    entries = []
+
+    for number, finding in enumerate(findings, start=1):
+        if len(entries) >= MAX_SCAN_BOXES_PER_DOCUMENT:
+            break
+
+        images = []
+
+        for label, image in finding.get("images", {}).items():
+            if image is None or not getattr(image, "size", 0):
+                continue
+
+            file_name = f"{key}_f{number:02d}_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(label))}.png"
+            cv2.imwrite(str(target / file_name), image)
+            images.append({"label": str(label), "file": file_name})
+
+        reading = finding.get("reading")
+        entry = {
+            "page_number": int(finding["reference_page"]["page_number"]),
+            "other_document_name": _document_name(finding["other_page"]["document_name"]),
+            "other_page_number": int(finding["other_page"]["page_number"]),
+            "kind": str(finding["kind"]),
+            "label": str(finding["label"]),
+            "images": images,
+        }
+
+        if isinstance(reading, Mapping) and str(reading.get("text", "")).strip():
+            entry["ocr"] = {
+                "lines": [_bounded_text(line) for line in str(reading["text"]).splitlines() if line.strip()][:20],
+                "confidence": float(reading.get("confidence", 0.0)),
+                "certain": bool(reading.get("certain")),
+                "view": str(reading.get("view", "")),
+                "mirrored": bool(reading.get("mirrored")),
+            }
+
+        entries.append(entry)
+
+    return entries
+
+
+def write_plaintext_results(
+    documents: Iterable[Any],
+    base_dir: Path,
+    *,
+    fusion_findings: Iterable[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
     """Rebuild the Klartext store for one run and return its index."""
 
     from forensic_suite.core.cross_document import pdf_source_paths
@@ -247,6 +309,11 @@ def write_plaintext_results(documents: Iterable[Any], base_dir: Path) -> dict[st
     base_dir.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=f".{base_dir.name}.tmp-", dir=base_dir.parent))
     disclosures = _cross_document_disclosures(pdf_source_paths(documents))
+    fusion_by_document: dict[int, list[Mapping[str, Any]]] = {}
+
+    for finding in fusion_findings:
+        fusion_by_document.setdefault(id(finding["reference_page"]["document"]), []).append(finding)
+
     index: dict[str, Any] = {"schema": PLAINTEXT_SCHEMA, "documents": []}
 
     try:
@@ -266,9 +333,10 @@ def write_plaintext_results(documents: Iterable[Any], base_dir: Path) -> dict[st
                 ),
                 "cross_document": disclosures.get(str(Path(source_path).expanduser().resolve()), []) if source_path else [],
                 "scan_boxes": _scan_boxes(document, temporary, key),
+                "scan_fusion": _fusion_entries(fusion_by_document.get(id(document), ()), temporary, key),
             }
             entry["has_content"] = bool(
-                entry["recovered_text"] or entry["cross_document"] or entry["scan_boxes"]
+                entry["recovered_text"] or entry["cross_document"] or entry["scan_boxes"] or entry["scan_fusion"]
             )
             (temporary / f"{key}.json").write_text(
                 json.dumps(entry, ensure_ascii=False, indent=2) + "\n",
@@ -372,6 +440,17 @@ def format_plaintext_document(document: Mapping[str, Any]) -> str:
 
     if boxes:
         lines.append(f"  Scan-Balken mit Ausschnitten: {len(boxes)}")
+
+    for item in document.get("scan_fusion", []) or []:
+        if not isinstance(item, Mapping):
+            continue
+
+        lines.append(f"  {fusion_label(item)}")
+        reading = item.get("ocr")
+
+        if isinstance(reading, Mapping) and reading.get("lines"):
+            lines.append(f"    {ocr_label(reading)}")
+            lines.extend(f"    {line}" for line in reading.get("lines", []))
 
     if len(lines) == 1:
         lines.append("  Kein freigelegter Inhalt.")

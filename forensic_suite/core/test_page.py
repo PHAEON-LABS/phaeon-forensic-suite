@@ -156,6 +156,12 @@ def candidate_lines(documents: Iterable[Mapping[str, Any]]) -> list[dict[str, st
         for item in document.get("cross_document", []) or []:
             lines += [{"document": name, "source": "other_version", "text": str(line)} for line in item.get("lines", []) or []]
 
+        for item in document.get("scan_fusion", []) or []:
+            reading = item.get("ocr") if isinstance(item, Mapping) else None
+
+            if isinstance(reading, Mapping):
+                lines += [{"document": name, "source": "second_capture", "text": str(line)} for line in reading.get("lines", []) or []]
+
         for box in document.get("scan_boxes", []) or []:
             reading = box.get("ocr") if isinstance(box, Mapping) else None
 

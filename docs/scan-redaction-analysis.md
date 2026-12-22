@@ -75,6 +75,11 @@ Code: `forensic_suite/engines/scan_redaction_ocr.py`.
 - dashboard section of the same name
 - document results JSON (`scan_redaction` on pages and documents)
 
+## Second capture
+
+A backlit photo of the same page can be combined with the scan; see
+`docs/scan-fusion.md`.
+
 ## Limits
 
 - Boxes tilted by more than 30 degrees are measured axis-aligned and

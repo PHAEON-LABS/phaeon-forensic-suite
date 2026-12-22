@@ -63,6 +63,41 @@ def scan_redaction_section(document) -> str:
     return "".join(parts)
 
 
+def scan_fusion_section(value) -> str:
+    from forensic_suite.core.scan_fusion import (
+        STATUS_LABELS_DE as FUSION_LABELS,
+        STATUS_TOO_FEW,
+        sanitized_scan_fusion,
+    )
+
+    payload = sanitized_scan_fusion(value)
+
+    if not payload or payload["status"] == STATUS_TOO_FEW:
+        return ""
+
+    parts = [
+        "<section class='card'><h2>Aufnahmen kombinieren</h2><p>"
+        f"<span class='badge'>Status: {escape(FUSION_LABELS[payload['status']])}</span> "
+        f"Aufnahmen {payload['capture_count']}, Paare {payload['pair_count']}</p>"
+        "<table><tr><th>Referenz</th><th>Zweite Aufnahme</th><th>Passpunkte</th>"
+        "<th>Balken im Gegenlicht</th><th>Unter heller Abdeckung</th><th>Nur im Foto</th><th>Rückseite</th></tr>"
+    ]
+
+    for pair in payload["pairs"]:
+        parts.append(
+            "<tr>"
+            f"<td>{escape(pair['reference']['document_name'])} S. {pair['reference']['page_number']}</td>"
+            f"<td>{escape(pair['other']['document_name'])} S. {pair['other']['page_number']}"
+            f"{' (gespiegelt)' if pair['mirrored'] else ''}</td>"
+            f"<td>{pair['inliers']}</td><td>{pair['revealed_box_count']}</td>"
+            f"<td>{pair['hidden_text_count']}</td><td>{pair['photo_only_text_count']}</td>"
+            f"<td>{pair['back_side_count']}</td></tr>"
+        )
+
+    parts.append(f"</table><p>{escape(payload['notice'])}</p></section>")
+    return "".join(parts)
+
+
 def cross_document_section(value) -> str:
     payload = sanitized_cross_document_payload(value)
 
@@ -221,6 +256,11 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
     html.append(
         cross_document_section(
             getattr(results, "cross_document", None)
+        )
+    )
+    html.append(
+        scan_fusion_section(
+            getattr(results, "scan_fusion", None)
         )
     )
 

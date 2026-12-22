@@ -19,6 +19,7 @@ cd ~/forensik-redaction-v2
 | Zwei Fassungen desselben PDFs | Eine Fassung zeigt, was die andere schwärzt | vergleicht die Fassungen, auch bei verschobenem Layout |
 | Weiße Balken oder dunkle Bilder als Schwärzung im PDF | wie oben | zählt beides als Schwärzung |
 | Gescanntes oder fotografiertes Papier mit Filzstift | Tinte ist in einem Farbkanal durchsichtig | verstärkt die Kanäle, erkennt den Text (OCR) und zeigt Ausschnitte |
+| Scan und Gegenlicht-Foto derselben Seite | Licht von hinten durchdringt Abdeckungen anders als Tinte | legt beide Aufnahmen übereinander, liest Balken im Foto und Text unter Korrekturband oder Tipp-Ex |
 | Deckende Schwärzung (Pigmenttusche, Korrekturband, sauber geschwärztes PDF) | – | meldet „gleichmäßig“; mit sichtbarem Licht ist nichts zu holen |
 
 Das Werkzeug beweist nichts. Es zeigt, wo Inhalt noch lesbar ist, und macht
@@ -56,6 +57,25 @@ Unterstützt: PDF, JPG, PNG, TIFF, BMP, WEBP, HEIC.
 
 Ein Foto von der Rückseite ist gespiegelt. Das Werkzeug probiert gespiegelte
 Ansichten selbst, wenn die normale Lesung unsicher bleibt.
+
+### Scan und Gegenlicht-Foto zusammen
+
+Am meisten holt das Werkzeug heraus, wenn von derselben Seite **ein Scan und
+ein Gegenlicht-Foto** im Input-Ordner liegen. Die Aufnahmen werden
+automatisch einander zugeordnet und übereinandergelegt (auch schräg,
+verkleinert oder gespiegelt fotografiert). Dann:
+
+- werden deckende Balken, die im Scan gleichmäßig schwarz sind, im Foto
+  erneut geprüft und gelesen;
+- wird Text unter **hellen Abdeckungen** gesucht (Korrekturband, Tipp-Ex,
+  aufgeklebte Papierstreifen): Stellen, an denen das Foto Schrift zeigt, der
+  Scan aber keine Tinte;
+- wird durchscheinende Schrift der Rückseite erkannt (sie ist im Foto
+  gespiegelt) und nicht als Fund gemeldet.
+
+Tipps: Seite im Foto vollständig und möglichst groß aufnehmen, das Licht
+gleichmäßig von hinten. Ein Paar wird nur gebildet, wenn mindestens 80 % der
+gedruckten Schrift des Scans im Foto wiederzufinden sind.
 
 ### PDFs
 
@@ -115,6 +135,10 @@ freigelegten Texte, nur Befunde und Zahlen; er kann weitergegeben werden.
 
 - **Text unter Abdeckung:** Ein Balken liegt über Text, der in der Datei noch
   vorhanden ist. Im Klartext-Modus steht der Text darunter.
+- **Aufnahmen kombinieren:** Scan und Gegenlicht-Foto derselben Seite.
+  Gezählt werden Balken, die nur im Gegenlicht lesbar sind, Text unter
+  heller Abdeckung (im Scan ist die Abdeckung sichtbar), Text nur im Foto
+  (ohne sichtbare Abdeckung im Scan, unbestätigt) und Rückseiten-Schrift.
 - **Dokumentübergreifender Abgleich:** Eine andere Fassung zeigt Text, den
   diese Fassung schwärzt. Angegeben wird, ob die Stelle über die Position,
   einen gemeinsamen Versatz (verschobenes Layout) oder den Textverlauf
@@ -175,8 +199,9 @@ echten Stiften, Druckern und Scannern leistet.
 3. Jedes Feld mit dem Stift abdecken, der darunter steht: Permanentmarker,
    Textmarker oder Filzstift, farbiger Filzstift, Kugelschreiber-Gekritzel,
    Korrekturband, Klebestreifen. Feld 8 bleibt als Kontrolle frei.
-4. Trocknen lassen, dann scannen und gegen das Licht fotografieren
-   (Abschnitt 2).
+4. Trocknen lassen, dann scannen **und** gegen das Licht fotografieren
+   (Abschnitt 2). Nur mit beiden Aufnahmen werden die Felder 6 und 7
+   (Korrekturband, Klebestreifen) ausgewertet.
 5. Nur die Scans und Fotos in den Input-Ordner legen, **nicht**
    `testseite.pdf` oder `loesung.json`.
 6. Analyse mit Klartext starten:
@@ -219,6 +244,9 @@ Ein Diagnosepaket ohne Dokumentinhalte erstellt `./run_support_bundle.sh`.
   UV-Aufnahmen kann das Werkzeug auswerten, aber nicht ersetzen.
 - Sauber geschwärzte PDFs (Text entfernt, Balken eingesetzt) geben nur dann
   etwas preis, wenn eine andere Fassung vorliegt.
-- Scan-Balken werden nur als dunkle Flächen erkannt. Korrekturband und
-  Tipp-Ex (hell) werden im Scan noch nicht ausgewertet.
+- Korrekturband, Tipp-Ex und Papierstreifen lassen sich nur mit einem
+  zusätzlichen Gegenlicht-Foto auswerten; ein einzelner Scan zeigt darunter
+  nichts.
+- Ist die Abdeckung auch im Gegenlicht undurchsichtig (dicke Schichten,
+  Alufolie, mehrere Lagen), ist auch dort nichts zu sehen.
 - Texterkennung und Ähnlichkeitswerte sind Hinweise, keine Beweise.

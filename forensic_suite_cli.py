@@ -54,7 +54,7 @@ def build_parser():
     parser.add_argument(
         "--version",
         action="version",
-        version="Forensic Suite 2.24-dev",
+        version="Forensic Suite 2.25-dev",
     )
 
     parser.add_argument(
@@ -698,6 +698,14 @@ def main(argv=None):
 
         print()
         print(format_cross_document_summary(cross_document))
+
+    from forensic_suite.core.scan_fusion import format_scan_fusion_summary
+
+    fusion_summary = format_scan_fusion_summary(getattr(results, "scan_fusion", None))
+
+    if fusion_summary:
+        print()
+        print(fusion_summary)
 
     if args.export_cross_document_text:
         from forensic_suite.core.cross_document import (

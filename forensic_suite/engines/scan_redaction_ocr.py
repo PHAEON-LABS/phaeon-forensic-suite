@@ -36,6 +36,24 @@ MAX_OCR_CHARACTERS = 2_000
 MIN_CHARACTERS = 3
 
 
+def _clear_edge_specks(binary: np.ndarray) -> np.ndarray:
+    """Remove small dark blobs at the crop edge (box or cover borders)."""
+
+    height, width = binary.shape[:2]
+    margin = max(3, height // 12)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((binary == 0).astype(np.uint8), connectivity=8)
+    limit = 0.15 * height * height
+
+    for index in range(1, count):
+        x, y, w, h, area = (int(value) for value in stats[index])
+        touches = x <= margin or y <= margin or x + w >= width - margin or y + h >= height - margin
+
+        if touches and (area <= limit and (h <= height // 3 or w >= 0.9 * width or h >= 0.9 * height)):
+            binary[labels == index] = 255
+
+    return binary
+
+
 def prepare_for_ocr(view: np.ndarray, *, mirrored: bool = False) -> np.ndarray:
     """Dark text on white, scaled, binarised and padded."""
 
@@ -51,6 +69,8 @@ def prepare_for_ocr(view: np.ndarray, *, mirrored: bool = False) -> np.ndarray:
 
     if float((binary == 0).mean()) > 0.5:
         binary = 255 - binary
+
+    binary = _clear_edge_specks(binary)
 
     if mirrored:
         binary = cv2.flip(binary, 1)

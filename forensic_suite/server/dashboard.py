@@ -1625,6 +1625,34 @@ function renderPlaintext(documentName) {
         html += "</div>";
     }
 
+    const fusionLabels = {
+        box: "Balken im Gegenlicht lesbar",
+        hidden_text: "Text unter heller Abdeckung",
+        photo_only_text: "Text nur in der zweiten Aufnahme (unbestätigt)",
+    };
+
+    for (const item of Array.isArray(data.scan_fusion) ? data.scan_fusion : []) {
+        html += "<p><b>Seite " + escapeHtml(item.page_number) + ":</b> "
+            + escapeHtml(fusionLabels[item.kind] || "") + " (zweite Aufnahme "
+            + escapeHtml(item.other_document_name) + ", Seite " + escapeHtml(item.other_page_number) + ")</p>";
+
+        if (item.ocr && Array.isArray(item.ocr.lines) && item.ocr.lines.length) {
+            html += "<p class='small'>Texterkennung (Vorschlag, "
+                + (item.ocr.certain ? "sicher" : "unsicher") + ", "
+                + escapeHtml(Math.round(Number(item.ocr.confidence) || 0)) + " %)</p>"
+                + renderPlaintextLines(item.ocr.lines);
+        }
+
+        html += "<div class='plaintext-images'>";
+
+        for (const image of Array.isArray(item.images) ? item.images : []) {
+            html += "<figure><img alt='' data-plaintext-image='" + escapeHtml(image.file)
+                + "'><figcaption>" + escapeHtml(image.label) + "</figcaption></figure>";
+        }
+
+        html += "</div>";
+    }
+
     if (!data.has_content) {
         html += "<p class='small'>Kein freigelegter Inhalt.</p>";
     }

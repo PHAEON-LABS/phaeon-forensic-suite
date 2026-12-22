@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.25-dev
+
+- Aufnahmen kombinieren (`scan_fusion_v1`): Bilddateien und Scan-Seiten
+  ohne Textebene werden paarweise verglichen; Aufnahmen derselben Seite
+  (Scan und Gegenlicht-Foto, auch schraeg, verkleinert oder gespiegelt
+  fotografiert) werden per ORB-Merkmalen und RANSAC-Homographie
+  uebereinandergelegt und ueber die wiedergefundene Druckschrift bestaetigt
+- Deckende Balken werden im registrierten Gegenlicht-Foto erneut geprueft
+  und gelesen
+- Text unter hellen Abdeckungen (Korrekturband, Tipp-Ex, Papierstreifen):
+  Schrift im Foto ohne Tinte im Scan wird normal und gespiegelt gelesen;
+  Rueckseiten-Schrift wird erkannt und nur gezaehlt; ohne sichtbare
+  Abdeckung im Scan als unbestaetigt markiert
+- Ausgabe: `reports/scan_fusion.json` (nur Zaehlwerte), CLI-Zusammenfassung,
+  HTML-Abschnitt "Aufnahmen kombinieren"; Text und Ausschnitte im
+  Klartext-Modus (Desktop-App, Dashboard, CLI), Testseiten-Auswertung mit
+  Quelle `second_capture`
+- Texterkennung: kleine dunkle Reste am Ausschnittrand (Balken- und
+  Abdeckungskanten) werden vor dem Lesen entfernt
+- Neue Faelle: Evaluation 63, Benchmark 105, Robustheit 55 (zwei
+  Fusions-Holdouts); Anleitung und `docs/scan-fusion.md` ergaenzt
+- Stand: 470 Unit-/Regressionstests (ohne PySide6 2 uebersprungen),
+  3 Integrationstests
+
 ## 2.24-dev
 
 - Texterkennung in Scan-Schwaerzungsbalken: Balken mit (schwacher)

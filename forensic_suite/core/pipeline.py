@@ -36,6 +36,11 @@ from forensic_suite.core.cross_document import (
     pdf_source_paths,
     write_cross_document_result,
 )
+from forensic_suite.core.scan_fusion import (
+    SCAN_FUSION_RESULT_NAME,
+    run_scan_fusion,
+    write_scan_fusion_result,
+)
 from forensic_suite.core.analysis_settings import load_analysis_settings
 from forensic_suite.core.document_aggregation import (
     AnalysisRunResults,
@@ -673,10 +678,17 @@ def _analyze_all_unlocked(
     )
 
     plaintext_dir = REPORT_DIR / PLAINTEXT_DIR_NAME
+    plaintext_on = plaintext_mode_enabled(plaintext)
 
-    if plaintext_mode_enabled(plaintext):
+    if progress:
+        progress("Aufnahmen derselben Seite werden kombiniert …")
+
+    scan_fusion, fusion_findings = run_scan_fusion(document_results, keep_text=plaintext_on)
+    write_scan_fusion_result(scan_fusion, REPORT_DIR / SCAN_FUSION_RESULT_NAME)
+
+    if plaintext_on:
         try:
-            write_plaintext_results(document_results, plaintext_dir)
+            write_plaintext_results(document_results, plaintext_dir, fusion_findings=fusion_findings)
         except Exception as exc:
             clear_plaintext_results(plaintext_dir)
 
@@ -690,6 +702,7 @@ def _analyze_all_unlocked(
         documents=document_results,
         document_paths=document_paths,
         cross_document=cross_document,
+        scan_fusion=scan_fusion,
     )
 
     if progress:

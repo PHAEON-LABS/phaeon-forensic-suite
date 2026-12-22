@@ -100,11 +100,13 @@ class AnalysisRunResults(list):
         documents: Sequence[DocumentAnalysisResult] = (),
         document_paths: Sequence[Path] = (),
         cross_document: Mapping[str, Any] | None = None,
+        scan_fusion: Mapping[str, Any] | None = None,
     ) -> None:
         super().__init__(page_results)
         self.documents = tuple(documents)
         self.document_paths = tuple(document_paths)
         self.cross_document = cross_document
+        self.scan_fusion = scan_fusion
 
 
 def source_kind_from_path(source_path: str) -> str:

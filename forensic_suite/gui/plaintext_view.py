@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from forensic_suite.core.plaintext_results import ocr_label, overlay_kind_label, plaintext_image_path
+from forensic_suite.core.plaintext_results import fusion_label, ocr_label, overlay_kind_label, plaintext_image_path
 
 MAX_IMAGE_WIDTH = 520
 
@@ -128,6 +128,33 @@ def build_plaintext_widget(
             grid = QGridLayout()
 
             for column, image in enumerate(box.get("images", []) or []):
+                picture = _image(base_dir, str(image.get("file", "")))
+
+                if picture is None:
+                    continue
+
+                grid.addWidget(picture, 0, column)
+                grid.addWidget(_label(str(image.get("label", ""))), 1, column)
+
+            holder = QWidget()
+            holder.setLayout(grid)
+            layout.addWidget(holder)
+            shown = True
+
+        for item in document.get("scan_fusion", []) or []:
+            if not isinstance(item, Mapping):
+                continue
+
+            layout.addWidget(_label(fusion_label(item)))
+            reading = item.get("ocr")
+
+            if isinstance(reading, Mapping) and reading.get("lines"):
+                layout.addWidget(_label(ocr_label(reading)))
+                layout.addWidget(_text_block(reading.get("lines", []) or []))
+
+            grid = QGridLayout()
+
+            for column, image in enumerate(item.get("images", []) or []):
                 picture = _image(base_dir, str(image.get("file", "")))
 
                 if picture is None:
