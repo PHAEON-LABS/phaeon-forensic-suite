@@ -41,4 +41,4 @@ SUPPORTED_IMAGES = {
 SUPPORTED_PDFS = {".pdf"}
 
 APP_NAME = "Forensic Suite"
-VERSION = "2.21-dev"
+VERSION = "2.22-dev"

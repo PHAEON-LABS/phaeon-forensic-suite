@@ -71,7 +71,7 @@ class CliSafetyTests(unittest.TestCase):
         result, database_exists = self.run_cli("--version")
 
         self.assertEqual(result.returncode, 0)
-        self.assertIn("2.21-dev", result.stdout)
+        self.assertIn("2.22-dev", result.stdout)
         self.assertFalse(database_exists)
 
     def test_invalid_limit_is_rejected_without_job(self):
