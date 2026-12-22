@@ -22,7 +22,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.18-dev`:
 
 ```text
-374 Tests OK
+375 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:

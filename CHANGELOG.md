@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.19-dev
+
+- Anhang-Inventar im Server-Dashboard: Abschnitt "PDF-Anhänge" mit Summen
+  (eingebettet, externe Verweise, eingebettete Dokumente), Arten und der
+  begrenzten Eintragstabelle (Quelle, Seite, eingebettet, Art, Groesse);
+  alle Werte escaped, Hinweis bei gekuerzter Liste
+- Stand: 375 Unit-/Regressionstests, 3 Integrationstests; Korpus,
+  Evaluation, Benchmark und Robustheit unveraendert
+
 ## 2.18-dev
 
 - datenschutzsicheres Anhang-Inventar (`attachment_inventory`,

@@ -24,6 +24,7 @@ from forensic_suite.core.pdf_validation_corpus import (
     _write_pdf,
 )
 from forensic_suite.engines.pdf_structure import analyze_pdf_structure
+from forensic_suite.server.dashboard import DASHBOARD_HTML
 
 
 PRIVATE_NAME = "Mandant-Mueller-Original.pdf"
@@ -293,6 +294,32 @@ class SanitizedAttachmentInventoryTests(unittest.TestCase):
         self.assertEqual(payload["external_reference_count"], 0)
         self.assertTrue(payload["items_truncated"])
 
+
+
+class AttachmentDashboardTests(unittest.TestCase):
+    def test_dashboard_renders_inventory_with_escaped_values(self):
+        self.assertIn(
+            "renderAttachmentInventory(\n                    documentResult.attachment_inventory",
+            DASHBOARD_HTML,
+        )
+        function = DASHBOARD_HTML.split(
+            "function renderAttachmentInventory", 1
+        )[1].split("function renderImageRecoverability", 1)[0]
+
+        for field in (
+            "inventory.attachment_count",
+            "inventory.embedded_count",
+            "inventory.external_reference_count",
+            "inventory.embedded_document_count",
+            "item.page_number",
+            "attachmentKindLabel(item.kind)",
+            "item.size_bytes",
+            "inventory.notice",
+        ):
+            self.assertIn("escapeHtml(" + field, function, field)
+
+        self.assertNotIn("innerHTML", function)
+        self.assertNotIn("name", function.replace("document_name", ""))
 
 if __name__ == "__main__":
     unittest.main()

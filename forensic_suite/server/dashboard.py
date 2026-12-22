@@ -738,6 +738,84 @@ function renderDocumentHistory(history) {
     return html;
 }
 
+const ATTACHMENT_KIND_LABELS = {
+    pdf: "PDF",
+    office_document: "Office-Dokument",
+    image: "Bild",
+    text: "Text",
+    archive: "Archiv",
+    executable_or_script: "Ausführbar/Skript",
+    other: "Sonstiges",
+    unknown: "Unbekannt",
+};
+
+function attachmentKindLabel(kind) {
+    return Object.prototype.hasOwnProperty.call(ATTACHMENT_KIND_LABELS, kind)
+        ? ATTACHMENT_KIND_LABELS[kind]
+        : String(kind);
+}
+
+function renderAttachmentInventory(inventory) {
+    if (!inventory || !inventory.attachment_count) {
+        return "";
+    }
+
+    let html = "<h4>PDF-Anhänge</h4>"
+        + "<p><b>Anhänge "
+        + escapeHtml(inventory.attachment_count)
+        + "</b> | eingebettet "
+        + escapeHtml(inventory.embedded_count || 0)
+        + " | externe Verweise "
+        + escapeHtml(inventory.external_reference_count || 0)
+        + " | eingebettete Dokumente "
+        + escapeHtml(inventory.embedded_document_count || 0)
+        + "</p>";
+
+    const kinds = inventory.kinds && typeof inventory.kinds === "object"
+        ? Object.entries(inventory.kinds)
+        : [];
+
+    if (kinds.length) {
+        html += "<p class='small'>Arten: "
+            + kinds.map(([kind, count]) =>
+                escapeHtml(attachmentKindLabel(kind)) + " " + escapeHtml(count)
+            ).join(", ")
+            + "</p>";
+    }
+
+    const items = Array.isArray(inventory.items) ? inventory.items : [];
+
+    if (items.length) {
+        html += "<table><tr><th>Quelle</th><th>Seite</th>"
+            + "<th>Eingebettet</th><th>Art</th>"
+            + "<th>Größe (Bytes)</th></tr>";
+
+        for (const item of items) {
+            html += "<tr>"
+                + "<td>" + escapeHtml(item.source === "annotation" ? "Annotation" : "Dokumentliste") + "</td>"
+                + "<td>" + escapeHtml(item.page_number || "-") + "</td>"
+                + "<td>" + escapeHtml(item.embedded ? "ja" : "nein") + "</td>"
+                + "<td>" + escapeHtml(attachmentKindLabel(item.kind)) + "</td>"
+                + "<td>" + escapeHtml(item.size_bytes ?? "-") + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (inventory.items_truncated) {
+        html += "<p class='small'>Liste gekürzt; Summen umfassen alle Anhänge.</p>";
+    }
+
+    if (inventory.notice) {
+        html += "<p class='small'>"
+            + escapeHtml(inventory.notice)
+            + "</p>";
+    }
+
+    return html;
+}
+
 function renderImageRecoverability(recoverability) {
     if (!recoverability) {
         return "";
@@ -1399,6 +1477,9 @@ async function refreshDocumentResults() {
                 + renderPdfRisk(documentResult.pdf_structure_risk)
                 + renderDocumentHistory(
                     documentResult.document_history
+                )
+                + renderAttachmentInventory(
+                    documentResult.attachment_inventory
                 )
                 + renderEvidenceGraph(
                     documentResult.evidence_graph

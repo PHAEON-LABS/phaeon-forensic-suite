@@ -45,8 +45,10 @@ They are review signals, not proof of a leak. Attachments are often
 legitimate (invoices, portfolios, forms).
 
 The inventory is passed through document aggregation and the presentation
-model after sanitizing, shown in the HTML report as "PDF-Anhänge" and in the
-text summary.
+model after sanitizing, shown in the HTML report and the server dashboard as "PDF-Anhänge" and in
+the text summary. The dashboard shows the totals, the kinds and the bounded
+item table (source, page, embedded, kind, size); every value is escaped and
+unknown kinds are shown as their escaped code.
 
 ## Test coverage
 
