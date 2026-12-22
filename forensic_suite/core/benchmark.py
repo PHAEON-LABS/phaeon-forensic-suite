@@ -17,6 +17,7 @@ from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, Fl
 from forensic_suite.core.evaluation import (
     CROSS_DOCUMENT_FIXTURES,
     cross_document_observation,
+    scan_redaction_observation,
     _ScriptedOcr,
     _document_fixture,
     _pipeline,
@@ -48,7 +49,7 @@ DOMAINS = (
     "pdf_visual_redaction", "pdf_recoverability", "pdf_structure_edge_cases",
     "document_history", "image_forensics", "image_recoverability",
     "image_manipulation", "pipeline_competition", "correlation", "confidence",
-    "investigation_priority", "malformed_or_partial_input",
+    "investigation_priority", "malformed_or_partial_input", "scan_redaction",
 )
 STATUSES = ("evaluated", "unsupported", "skipped", "error")
 MAX_CASES = 96
@@ -182,6 +183,14 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
 
     _case("bench:correlation:baseline-overlay", "correlation", "baseline", "positive_document", True),
     _case("bench:correlation:negative-overlay-order", "correlation", "hard", "negative_document", False, hard_negative=True),
+    _case("bench:scan-redaction:dye-marker", "scan_redaction", "baseline", "dye_marker_over_toner", True, allowed_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:multiline", "scan_redaction", "moderate", "dye_marker_multiline", True, allowed_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:backlit-photo", "scan_redaction", "hard", "dye_marker_backlit", True, allowed_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:opaque-marker", "scan_redaction", "hard", "opaque_marker", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:uneven-light", "scan_redaction", "hard", "opaque_uneven_light", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:heavy-jpeg", "scan_redaction", "hard", "opaque_heavy_jpeg", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:dark-texture", "scan_redaction", "adversarial", "dark_photo_texture", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:inverted-heading", "scan_redaction", "adversarial", "inverted_heading_bar", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:correlation:cross-document", "correlation", "adversarial", "version_pair_disclosure", True, allowed_outcomes=("disclosure_detected",)),
     _case("bench:correlation:cross-document-consistent", "correlation", "hard", "version_pair_consistent", False, hard_negative=True, forbidden_outcomes=("disclosure_detected",)),
     _case("bench:correlation:cross-document-unrelated", "correlation", "hard", "unrelated_pair_same_layout", False, hard_negative=True, forbidden_outcomes=("disclosure_detected",)),
@@ -490,6 +499,9 @@ def _observe(case: BenchmarkCase, root: Path) -> _Observation:
         state = str(groups[0].get("state", "no_candidate")) if groups else "no_candidate"
         label = state in {"cross_family_support", "strong_review_candidate"}
         return _Observation(label, state, (state,), _diagnostics(pipeline_count=len(pipelines), signal_count=len(groups)))
+    if case.domain == "scan_redaction":
+        label, state, signals, boxes = scan_redaction_observation(name)
+        return _Observation(label, state, signals, _diagnostics(region_count=boxes, signal_count=len(signals)))
     if name in CROSS_DOCUMENT_FIXTURES:
         label, state, signals, regions = cross_document_observation(name, root)
         return _Observation(label, state, signals, _diagnostics(page_count=2, region_count=regions, signal_count=len(signals)))

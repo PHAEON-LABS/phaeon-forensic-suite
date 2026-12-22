@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.21-dev
+
+- Analyse von Scan-Schwaerzungen (`scan_redaction_analysis_v1`) fuer jedes
+  Seitenbild: dunkle, gefuellte Balken werden erkannt (Textstriche werden
+  vorher wegmorphologisiert) und je Farbkanal (Blau, Gruen, Rot, Grau,
+  Lab L/a/b, HSV-Helligkeit) nach Entrauschen und Hintergrundabzug auf
+  textartige Struktur geprueft: mindestens vier Elemente gleicher Hoehe auf
+  gemeinsamer Grundlinie, die zusammen den Grossteil der Elemente stellen
+- Balken mit hellem Inhalt (invertierte Ueberschriften, Papier in Luecken)
+  und unregelmaessige dunkle Texturen werden hoechstens als schwache
+  Struktur gemeldet
+- Seitenbefund `scan_redaction_structure`, Dokumentzusammenfassung, Ausgabe
+  in CLI-Text, HTML-Bericht und Dashboard; Payloads nur mit Geometrie,
+  Kennzahlen und Kanalnamen
+- ausdruecklicher Export `--export-scan-redactions DIR` (verstaerkte
+  Ausschnitte je Kanal, CLAHE, gespiegelt fuer Durchlicht-Fotos;
+  `--export-all-scan-boxes` auch fuer gleichmaessige Balken)
+- neue Domaene `scan_redaction`: 4 Evaluations-, 8 Benchmark- und
+  4 Robustheitsfaelle
+- Stand: 412 Unit-/Regressionstests, 3 Integrationstests, 23 PDF-Korpus-,
+  56 Evaluations- (56 ausgewertet), 92 Benchmark- (87 ausgewertet,
+  2 unsupported, 3 erwartete Fehler) und 52 Robustheitsfaelle; jeweils
+  Precision/Recall/F1 1.0 ohne Hard-Negative-Fehlalarme
+
 ## 2.20-dev
 
 - dokumentuebergreifender Abgleich (`cross_document_correlation_v1`) aller

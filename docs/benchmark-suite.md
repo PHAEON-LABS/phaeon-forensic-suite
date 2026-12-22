@@ -1,6 +1,6 @@
 # Benchmark Suite Phase 1
 
-The benchmark registers 84 deterministic synthetic boundary cases across 12
+The benchmark registers 92 deterministic synthetic boundary cases across 13
 domains. It is intentionally harder than the curated Evaluation Framework and
 is designed to expose false positives, false negatives, threshold boundaries,
 runtime regressions, and unsupported contracts honestly. Its metrics do not
@@ -21,12 +21,12 @@ runtime budget, repeat count, and deterministic fingerprint. Fixture-generator
 IDs map only to bounded local deterministic builders; generated PDFs and images
 are temporary and are never committed.
 
-The 84 cases are distributed as follows:
+The 92 cases are distributed as follows:
 
-- 7 `baseline`
-- 5 `moderate`
-- 30 `hard`
-- 24 `adversarial`
+- 8 `baseline`
+- 6 `moderate`
+- 34 `hard`
+- 26 `adversarial`
 - 18 `ambiguous`
 
 The domains are PDF visual redaction, PDF recoverability, PDF structure edge
@@ -96,7 +96,13 @@ PDF boundary failures remain covered as regression cases. This result applies
 only to this deterministic synthetic registry and does not estimate external
 real-world accuracy.
 
-The 2.20-dev two-repeat run evaluates 79 of 84 cases with 2 explicitly
+The 2.21-dev two-repeat run evaluates 87 of 92 cases with 2 unsupported and
+3 expected errors (coverage 94.565%), precision/recall/F1 of 1.0 and zero
+hard-negative false positives. The new `scan_redaction` domain covers dye
+marker over toner, multi-line boxes and backlit photos plus the hard
+negatives opaque marker, uneven light, heavy JPEG, dark photo texture and
+inverted heading bars (`docs/scan-redaction-analysis.md`). The 2.20-dev
+two-repeat run evaluated 79 of 84 cases with 2 explicitly
 unsupported and 3 expected errors (coverage 94.048%), precision/recall/F1 of
 1.0 and zero hard-negative false positives. Cross-document correlation is an
 evaluated contract now: `bench:correlation:cross-document` (a version shows

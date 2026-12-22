@@ -11,7 +11,13 @@ The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.
 
-Current 2.20-dev result: 52 registered, 52 evaluated, none unsupported,
+Current 2.21-dev result: 56 registered in 11 domains, 56 evaluated, none
+unsupported, precision/recall/F1 of 1.0 and zero hard-negative false
+positives. The new `scan_redaction` domain adds two positives (dye marker,
+backlit photo) and two negative controls (opaque marker, inverted heading
+bar), see `docs/scan-redaction-analysis.md`.
+
+Previous 2.20-dev result: 52 registered, 52 evaluated, none unsupported,
 precision/recall/F1 of 1.0 and zero hard-negative false positives. The
 former cross-document placeholder is replaced by three evaluated cases: a
 disclosing version pair and two negative controls (consistent pair,

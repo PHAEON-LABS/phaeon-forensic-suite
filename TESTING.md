@@ -22,15 +22,15 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.20-dev`:
 
 ```text
-396 Tests OK
+412 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
 - 23 deterministische PDF-Validierungskorpusfaelle
-- 52 Evaluationsfaelle in 10 Domaenen
-- 84 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 56 Evaluationsfaelle in 11 Domaenen
+- 92 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 - 48 Robustheitsfaelle: 32 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
@@ -454,6 +454,15 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_cross_document -v
 ```
 
 Details: `docs/cross-document-correlation.md`.
+
+Seit `2.21-dev` werden dunkle Balken in Scans und Fotos je Farbkanal auf
+textartige Struktur geprueft:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_scan_redaction -v
+```
+
+Details: `docs/scan-redaction-analysis.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

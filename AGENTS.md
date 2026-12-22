@@ -73,7 +73,7 @@
 
 * Aktuelle bestätigte Basis für `2.20-dev`:
 
-  * 396 Unit-Tests
+  * 412 Unit-Tests
   * 3 Integrationstests
 * Jede Verhaltensänderung benötigt passende Unit-, Integrations- oder
   End-to-End-Tests.

@@ -821,6 +821,61 @@ function renderAttachmentInventory(inventory) {
     return html;
 }
 
+const SCAN_REDACTION_STATUS_LABELS = {
+    no_redaction_boxes: "keine Schwärzungsbalken im Bild",
+    boxes_uniform: "Balken gleichmäßig, keine Struktur",
+    weak_structure: "schwache Struktur in Balken",
+    structure_detected: "textartige Struktur in Balken",
+    unsupported: "nicht auswertbar",
+};
+
+function renderScanRedaction(summary, pages) {
+    if (!summary || !summary.box_count) {
+        return "";
+    }
+
+    let html = "<h4>Scan-Schwärzungen</h4><p><b>"
+        + escapeHtml(lookupLabel(SCAN_REDACTION_STATUS_LABELS, summary.status))
+        + "</b> | Balken "
+        + escapeHtml(summary.box_count)
+        + " | mit Struktur "
+        + escapeHtml(summary.structure_box_count || 0)
+        + " | schwach "
+        + escapeHtml(summary.weak_box_count || 0)
+        + "</p>";
+    const rows = [];
+
+    for (const page of Array.isArray(pages) ? pages : []) {
+        const payload = page && page.scan_redaction;
+        const boxes = payload && Array.isArray(payload.boxes) ? payload.boxes : [];
+
+        for (const box of boxes) {
+            rows.push("<tr>"
+                + "<td>" + escapeHtml(page.page_number) + "</td>"
+                + "<td>" + escapeHtml(box.box_id) + "</td>"
+                + "<td>" + escapeHtml(box.status) + "</td>"
+                + "<td>" + escapeHtml(box.best_channel || "-") + "</td>"
+                + "<td>" + escapeHtml(box.aligned_component_count || 0) + "</td>"
+                + "<td>" + escapeHtml(box.contrast_ratio || 0) + "</td>"
+                + "</tr>");
+        }
+    }
+
+    if (rows.length) {
+        html += "<table><tr><th>Seite</th><th>Balken</th><th>Status</th>"
+            + "<th>Bester Kanal</th><th>Textartige Elemente</th>"
+            + "<th>Kontrastverhältnis</th></tr>"
+            + rows.join("")
+            + "</table>";
+    }
+
+    if (summary.notice) {
+        html += "<p class='small'>" + escapeHtml(summary.notice) + "</p>";
+    }
+
+    return html;
+}
+
 function renderImageRecoverability(recoverability) {
     if (!recoverability) {
         return "";
@@ -1485,6 +1540,10 @@ async function refreshDocumentResults() {
                 )
                 + renderAttachmentInventory(
                     documentResult.attachment_inventory
+                )
+                + renderScanRedaction(
+                    documentResult.scan_redaction,
+                    documentResult.pages
                 )
                 + renderEvidenceGraph(
                     documentResult.evidence_graph

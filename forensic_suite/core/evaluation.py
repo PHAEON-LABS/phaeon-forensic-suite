@@ -13,6 +13,8 @@ import numpy as np
 from PIL import Image
 
 from forensic_suite.core.cross_document import analyze_cross_document_set
+from forensic_suite.core.scan_redaction_fixtures import SCAN_FIXTURE_KINDS, build_scan_page
+from forensic_suite.engines.scan_redaction import analyze_scan_redactions
 from forensic_suite.core.document_results import DocumentAnalysisResult, PageAnalysisResult
 from forensic_suite.core.evaluation_metrics import binary_metrics, multiclass_metrics, runtime_metrics
 from forensic_suite.core.forensic_confidence import generate_forensic_confidence
@@ -33,6 +35,7 @@ DOMAINS = (
     "pdf_visual_redaction", "pdf_recoverability", "pdf_document_history",
     "image_forensics", "image_recoverability", "image_manipulation",
     "pipeline_competition", "correlation", "confidence", "investigation_priority",
+    "scan_redaction",
 )
 STATUSES = ("evaluated", "unsupported", "skipped", "error")
 NOTICE = (
@@ -149,6 +152,10 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
 
     _case("eval:correlation:pdf-overlay", "correlation", "pdf_overlay_document", "correlated_signal_present", True, expected_signal_types=("visual_redaction_correlation",)),
     _case("eval:correlation:rectangle-before", "correlation", "rectangle_before_document", "correlated_signal_present", False, forbidden_signal_types=("visual_redaction_correlation",), negative_control=True),
+    _case("eval:scan-redaction:dye-marker", "scan_redaction", "dye_marker_over_toner", "scan_redaction_structure", True, expected_signal_types=("scan_redaction_structure",), expected_review_state="structure_detected"),
+    _case("eval:scan-redaction:backlit-photo", "scan_redaction", "dye_marker_backlit", "scan_redaction_structure", True, expected_signal_types=("scan_redaction_structure",)),
+    _case("eval:scan-redaction:opaque-marker", "scan_redaction", "opaque_marker", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
+    _case("eval:scan-redaction:inverted-heading", "scan_redaction", "inverted_heading_bar", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
     _case("eval:correlation:cross-document-disclosure", "correlation", "version_pair_disclosure", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
     _case("eval:correlation:cross-document-consistent", "correlation", "version_pair_consistent", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
     _case("eval:correlation:cross-document-unrelated", "correlation", "unrelated_pair_same_layout", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
@@ -372,7 +379,23 @@ def cross_document_observation(name: str, root: Path) -> tuple[bool, str, tuple[
     return disclosed, str(payload["status"]), tuple(sorted(signals)), int(payload["disclosed_region_count"])
 
 
+def scan_redaction_observation(name: str) -> tuple[bool, str, tuple[str, ...], int]:
+    payload = analyze_scan_redactions(build_scan_page(name))
+    status = str(payload["status"])
+    signals = set()
+
+    if status == "structure_detected":
+        signals.add("scan_redaction_structure")
+    elif status == "weak_structure":
+        signals.add("scan_redaction_weak_structure")
+
+    return status == "structure_detected", status, tuple(sorted(signals)), int(payload["box_count"])
+
+
 def _observe(case: EvaluationCase, root: Path) -> _Observation:
+    if case.fixture_name in SCAN_FIXTURE_KINDS:
+        observed, state, signals, boxes = scan_redaction_observation(case.fixture_name)
+        return _Observation(observed, state, signals, _diagnostics(region_count=boxes, preset="scan_redaction"))
     if case.fixture_name in CROSS_DOCUMENT_FIXTURES:
         observed, state, signals, regions = cross_document_observation(case.fixture_name, root)
         return _Observation(observed, state, signals, _diagnostics(page_count=2, region_count=regions, preset="cross_document"))

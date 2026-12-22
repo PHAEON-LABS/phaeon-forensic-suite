@@ -29,6 +29,8 @@ from forensic_suite.core.pdf_validation_corpus import (
     _write_pdf,
 )
 from forensic_suite.engines.image_manipulation import analyze_image_manipulation
+from forensic_suite.engines.scan_redaction import analyze_scan_redactions
+from forensic_suite.core.scan_redaction_fixtures import build_scan_page
 from forensic_suite.engines.image_recoverability import analyze_image_recoverability
 from forensic_suite.engines.pdf_structure import analyze_pdf_structure
 
@@ -45,6 +47,7 @@ DOMAINS = (
     "pdf_recoverability",
     "image_recoverability",
     "image_manipulation",
+    "scan_redaction",
 )
 STATUSES = ("evaluated", "unsupported", "skipped", "error")
 MAX_CASES = 64
@@ -140,6 +143,11 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:image-recovery:irregular-symbols", "holdout", "image_recoverability", "recovery_variant", seed=5105, parameters={"variant": "irregular_symbols", "response": "symbols"}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:image-recovery:noise-only", "holdout", "image_recoverability", "recovery_variant", seed=5106, parameters={"variant": "noise", "noise": 22, "response": "none"}, expected_outcome=False, hard_negative=True),
 
+    # Scanned-redaction holdouts use unseen seeds and page scales.
+    _case("robust:holdout:scan-redaction:dye-large", "holdout", "scan_redaction", "scan_variant", seed=9101, parameters={"kind": "dye_marker_over_toner", "scale": 1.3}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:backlit-small", "holdout", "scan_redaction", "scan_variant", seed=9102, parameters={"kind": "dye_marker_backlit", "scale": 0.9}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:opaque-large", "holdout", "scan_redaction", "scan_variant", seed=9103, parameters={"kind": "opaque_marker", "scale": 1.3}, expected_outcome=False, hard_negative=True),
+    _case("robust:holdout:scan-redaction:texture-large", "holdout", "scan_redaction", "scan_variant", seed=9104, parameters={"kind": "dark_photo_texture", "scale": 1.2}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:image-manipulation:copy-offset", "holdout", "image_manipulation", "manipulation_variant", seed=6101, parameters={"variant": "copy", "source": 24, "target": 136, "delta": 0}, expected_outcome=True),
     _case("robust:holdout:image-manipulation:copy-brightness", "holdout", "image_manipulation", "manipulation_variant", seed=6102, parameters={"variant": "copy", "source": 32, "target": 128, "delta": 14}, expected_outcome=True),
     _case("robust:holdout:image-manipulation:copy-blur", "holdout", "image_manipulation", "manipulation_variant", seed=6103, parameters={"variant": "copy_blur", "source": 16, "target": 144, "blur": 3}, expected_outcome=True),
@@ -488,6 +496,15 @@ def _manipulation_state(image: np.ndarray, *, source_path: Path | None = None, c
     return label, state, signals, {"region_count": int(result.get("region_count", 0)), "signal_count": int(result.get("signal_count", 0))}
 
 
+def _scan_image(case: RobustnessCase) -> np.ndarray:
+    parameters = _params(case)
+    return build_scan_page(
+        str(parameters["kind"]),
+        seed=case.seed,
+        scale=float(parameters.get("scale", 1.0)),
+    )
+
+
 def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
     if not case.supported:
         return {"status": "unsupported", "label": None, "state": "unsupported", "signals": (), "diagnostics": {}}
@@ -498,6 +515,15 @@ def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
     elif case.generator == "recovery_variant":
         image = _recovery_image(case)
         value = _recovery_state(image, _responses(str(_params(case).get("response", "none"))))
+    elif case.generator == "scan_variant":
+        payload = analyze_scan_redactions(_scan_image(case))
+        state = str(payload["status"])
+        value = (
+            state == "structure_detected",
+            state,
+            ("scan_redaction_structure",) if state == "structure_detected" else (),
+            {"region_count": int(payload["box_count"])},
+        )
     else:
         value = _manipulation_state(_manipulation_image(case))
     return {"status": "evaluated", "label": value[0], "state": value[1], "signals": value[2], "diagnostics": value[3]}
@@ -656,6 +682,9 @@ def _artifact_bytes(case: RobustnessCase, root: Path) -> bytes:
         return image.tobytes() + str(image.shape).encode()
     if case.generator == "manipulation_variant":
         image = _manipulation_image(case)
+        return image.tobytes() + str(image.shape).encode()
+    if case.generator == "scan_variant":
+        image = _scan_image(case)
         return image.tobytes() + str(image.shape).encode()
     return json.dumps(case.public(), sort_keys=True, separators=(",", ":")).encode()
 

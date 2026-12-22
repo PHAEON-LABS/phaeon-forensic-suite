@@ -10,7 +10,57 @@ from forensic_suite.core.cross_document import (
     STATUS_LABELS_DE,
     sanitized_cross_document_payload,
 )
+from forensic_suite.core.scan_redaction import (
+    STATUS_LABELS_DE as SCAN_STATUS_LABELS_DE,
+    sanitized_scan_redaction,
+    sanitized_scan_redaction_document,
+)
 from forensic_suite.utils.files import ensure_dir, safe_name
+
+
+def scan_redaction_section(document) -> str:
+    summary = sanitized_scan_redaction_document(
+        document.get("scan_redaction") if isinstance(document, dict) else None
+    )
+
+    if not summary or not summary["box_count"]:
+        return ""
+
+    parts = [
+        "<h4>Scan-Schwärzungen</h4><p>"
+        f"<span class='badge'>Status: {escape(SCAN_STATUS_LABELS_DE.get(summary['status'], summary['status']))}</span>"
+        f"<span class='badge'>Balken: {summary['box_count']}</span>"
+        f"<span class='badge'>Mit Struktur: {summary['structure_box_count']}</span>"
+        f"<span class='badge'>Schwach: {summary['weak_box_count']}</span>"
+        "</p>"
+        "<table><tr><th>Seite</th><th>Balken</th><th>Status</th>"
+        "<th>Bester Kanal</th><th>Textartige Elemente</th>"
+        "<th>Kontrastverhältnis</th><th>Heller Inhalt</th></tr>"
+    ]
+
+    for page in document.get("pages", []) or []:
+        payload = sanitized_scan_redaction(
+            page.get("scan_redaction") if isinstance(page, dict) else None
+        )
+
+        if not payload:
+            continue
+
+        for box in payload["boxes"]:
+            parts.append(
+                "<tr>"
+                f"<td>{escape(str(page.get('page_number')))}</td>"
+                f"<td>{escape(box['box_id'])}</td>"
+                f"<td>{escape(box['status'])}</td>"
+                f"<td>{escape(str(box['best_channel'] or '-'))}</td>"
+                f"<td>{box['aligned_component_count']}</td>"
+                f"<td>{box['contrast_ratio']:.2f}</td>"
+                f"<td>{'ja' if box['bright_content'] else 'nein'}</td>"
+                "</tr>"
+            )
+
+    parts.append(f"</table><p>{escape(summary['notice'])}</p>")
+    return "".join(parts)
 
 
 def cross_document_section(value) -> str:
@@ -594,6 +644,8 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                 html.append(
                     f"<p>{escape(str(attachment_inventory.get('notice', '')))}</p>"
                 )
+
+            html.append(scan_redaction_section(document))
 
             evidence_graph = document.get("evidence_graph")
 

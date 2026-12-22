@@ -446,6 +446,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_manipulation",
                 "document_history",
                 "attachment_inventory",
+                "scan_redaction",
                 "pdf_structure_risk",
                 "forensic_workspace",
                 "evidence_graph",
@@ -762,6 +763,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_forensics": None,
                 "image_recoverability": None,
                 "image_manipulation": None,
+                "scan_redaction": None,
             },
         )
 
@@ -838,6 +840,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_forensics": None,
                 "image_recoverability": None,
                 "image_manipulation": None,
+                "scan_redaction": None,
             },
         )
 

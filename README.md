@@ -24,6 +24,9 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
 - datenschutzsicheres Anhang-Inventar (Art, Groesse, eingebettet/extern,
   ohne Dateinamen und Inhalte); eingebettete PDF-/Office-Dokumente werden
   als Pruefsignal ausgewiesen
+- Scan-Schwaerzungen: dunkle Balken in Scans und Fotos werden je Farbkanal
+  auf textartige Struktur geprueft (Edding ueber Toner, Durchlicht);
+  verstaerkte Ausschnitte nur ueber `--export-scan-redactions DIR`
 - dokumentuebergreifender Abgleich aller PDFs eines Laufs: gleiche Herkunft
   (Dokument-IDs, gemeinsame Bilder, Textueberdeckung) und Versionsabgleich,
   der geschwaerzte Bereiche findet, die eine andere Fassung lesbar zeigt;
@@ -114,7 +117,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.20-dev` umfasst 396
+Der aktuelle Entwicklungsstand `2.20-dev` umfasst 412
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

@@ -54,6 +54,11 @@ from forensic_suite.core.image_recoverability import (
     STATUS_WEAK_CANDIDATE,
     sanitized_image_recoverability,
 )
+from forensic_suite.core.scan_redaction import (
+    STATUS_STRUCTURE as SCAN_REDACTION_STRUCTURE,
+    sanitized_scan_redaction,
+    scan_redaction_document_summary,
+)
 from forensic_suite.core.image_manipulation import (
     IMAGE_MANIPULATION_REVIEW_STATUSES,
     STATUS_MULTIPLE_INCONSISTENCY_SIGNALS,
@@ -337,6 +342,34 @@ def _findings_from_result(
                 )
             )
 
+    scan_redaction = sanitized_scan_redaction(
+        result.get("scan_redaction") if isinstance(result, Mapping) else None
+    )
+
+    if (
+        isinstance(scan_redaction, Mapping)
+        and scan_redaction.get("status") == SCAN_REDACTION_STRUCTURE
+    ):
+        findings.append(
+            Finding(
+                code="scan_redaction_structure",
+                title="Struktur in Scan-Schwärzungsbalken",
+                message=(
+                    "Text-like structure is measurable inside dark "
+                    "redaction boxes in at least one colour channel. "
+                    "Review the enhanced crops; this is not recovered text."
+                ),
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.POSSIBLE,
+                source="scan_redaction",
+                metadata={
+                    "status": str(scan_redaction["status"]),
+                    "box_count": int(scan_redaction["box_count"]),
+                    "structure_box_count": int(scan_redaction["structure_box_count"]),
+                },
+            )
+        )
+
     return tuple(findings)
 
 
@@ -413,6 +446,13 @@ def page_result_from_job_record(
 
         if image_manipulation is not None:
             metadata["image_manipulation"] = image_manipulation
+
+        scan_redaction = sanitized_scan_redaction(
+            raw_result.get("scan_redaction")
+        )
+
+        if scan_redaction is not None:
+            metadata["scan_redaction"] = scan_redaction
 
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page
@@ -834,6 +874,14 @@ def build_document_results(
             document_metadata["image_manipulation"] = (
                 image_manipulation_summary
             )
+
+        scan_redaction_summary = scan_redaction_document_summary(
+            (page.page_number, page.metadata.get("scan_redaction"))
+            for page in pages
+        )
+
+        if scan_redaction_summary is not None:
+            document_metadata["scan_redaction"] = scan_redaction_summary
 
         structure_summary = None
         if (

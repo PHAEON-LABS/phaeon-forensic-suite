@@ -137,6 +137,24 @@ def build_parser():
         ),
     )
     parser.add_argument(
+        "--export-scan-redactions",
+        metavar="DIR",
+        default=None,
+        help=(
+            "Schreibt kontrastverstärkte Ausschnitte der Schwärzungsbalken "
+            "aus Scans und Fotos (je Farbkanal, zusätzlich gespiegelt) nur "
+            "nach ausdrücklicher Auswahl in ein neues Verzeichnis."
+        ),
+    )
+    parser.add_argument(
+        "--export-all-scan-boxes",
+        action="store_true",
+        help=(
+            "Mit --export-scan-redactions auch gleichmäßige Balken "
+            "ohne messbare Struktur exportieren."
+        ),
+    )
+    parser.add_argument(
         "--export-cross-document-text",
         metavar="PATH",
         default=None,
@@ -485,6 +503,10 @@ def main(argv=None):
             "--export-image-regions erfordert "
             "--export-image-recoverability DIR"
         )
+    if args.export_all_scan_boxes and not args.export_scan_redactions:
+        parser.error(
+            "--export-all-scan-boxes erfordert --export-scan-redactions DIR"
+        )
     if args.export_top_image_pipelines > 8:
         parser.error(
             "--export-top-image-pipelines darf hoechstens 8 sein."
@@ -660,6 +682,21 @@ def main(argv=None):
         print(
             "Recovered-text-Export:",
             recovered_path,
+        )
+
+    if args.export_scan_redactions:
+        from forensic_suite.core.scan_redaction import (
+            export_scan_redactions,
+        )
+
+        scan_export_path = export_scan_redactions(
+            results,
+            Path(args.export_scan_redactions),
+            include_uniform=args.export_all_scan_boxes,
+        )
+        print(
+            "Scan-Schwärzungs-Export:",
+            scan_export_path,
         )
 
     if args.export_image_recoverability:

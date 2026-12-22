@@ -20,6 +20,9 @@ from forensic_suite.engines.image_recoverability import (
     analyze_image_recoverability,
     image_recoverability_not_attempted,
 )
+from forensic_suite.engines.scan_redaction import (
+    analyze_scan_redactions,
+)
 from forensic_suite.engines.image_manipulation import (
     analyze_image_manipulation,
 )
@@ -167,6 +170,7 @@ def process_item_streaming(
         image,
         source_path=item.path if item.kind == "image" else None,
     )
+    scan_redaction = analyze_scan_redactions(image)
     if settings.preset == "quick":
         image_recoverability = image_recoverability_not_attempted(
             image, reason="Quick preset skips recoverability competition to keep runtime bounded."
@@ -196,5 +200,6 @@ def process_item_streaming(
         "image_forensics": image_forensics,
         "image_recoverability": image_recoverability,
         "image_manipulation": image_manipulation,
+        "scan_redaction": scan_redaction,
         "analysis_preset": settings.preset,
     }

@@ -14,10 +14,11 @@ expected labels.
 
 ## Registry and families
 
-The separately registered dataset contains 48 cases across PDF visual redaction,
-PDF recoverability, image recoverability, and image manipulation:
+The separately registered dataset contains 52 cases across PDF visual redaction,
+PDF recoverability, image recoverability, image manipulation and scanned
+redactions:
 
-- 32 `holdout` cases use new dimensions, coordinates, font sizes, colors, seeds,
+- 36 `holdout` cases use new dimensions, coordinates, font sizes, colors, seeds,
   image layouts, and transformations that are not primary evaluation or benchmark
   fixtures.
 - 8 `metamorphic` cases compare paired inputs whose core state should remain the
@@ -75,7 +76,10 @@ transition, while the copy-similarity sweep has no state oscillation. These
 synthetic outcomes remain characterization evidence, not proof of manipulation,
 recovery, general real-world accuracy, or an absence of other false positives.
 
-The validated two-repeat result for 2.17-dev evaluates all 48 cases with no
+The validated two-repeat result for 2.21-dev evaluates all 52 cases; four
+scanned-redaction holdouts (larger dye marker page, smaller backlit page,
+larger opaque marker page, larger dark photo texture) use unseen seeds and
+scales. The validated two-repeat result for 2.17-dev evaluated all 48 cases with no
 unsupported contract; the holdouts `clip-window` and `clip-hidden` cover
 clipping paths, `polygon-overlay` and `polygon-background` cover polygon
 overlays. Holdout precision, recall, and

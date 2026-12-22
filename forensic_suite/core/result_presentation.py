@@ -12,6 +12,11 @@ from forensic_suite.core.document_results import (
 from forensic_suite.core.forensic_workspace import (
     sanitized_forensic_workspace,
 )
+from forensic_suite.core.scan_redaction import (
+    format_scan_redaction_line,
+    sanitized_scan_redaction,
+    sanitized_scan_redaction_document,
+)
 from forensic_suite.core.attachment_inventory import (
     sanitized_attachment_inventory,
 )
@@ -1065,6 +1070,9 @@ def _page_presentation(
         "image_manipulation": _image_manipulation_presentation(
             page.metadata.get("image_manipulation")
         ),
+        "scan_redaction": sanitized_scan_redaction(
+            page.metadata.get("scan_redaction")
+        ),
     }
 
 
@@ -1115,6 +1123,9 @@ def document_presentation(
         ),
         "attachment_inventory": sanitized_attachment_inventory(
             document.metadata.get("attachment_inventory")
+        ),
+        "scan_redaction": sanitized_scan_redaction_document(
+            document.metadata.get("scan_redaction")
         ),
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
@@ -1474,6 +1485,11 @@ def format_document_presentation(
         if notice:
             lines.append(str(notice))
 
+    scan_redaction = presentation.get("scan_redaction")
+
+    if isinstance(scan_redaction, Mapping) and scan_redaction.get("box_count"):
+        lines.append(format_scan_redaction_line(scan_redaction))
+
     findings = presentation.get("cross_page_findings") or []
 
     if findings:
@@ -1557,6 +1573,16 @@ def format_document_presentation(
                 "Review-Signale "
                 f"{image_manipulation.get('review_signal_count', 0)}, "
                 f"Regionen {image_manipulation.get('region_count', 0)}"
+            )
+
+        scan_redaction = page.get("scan_redaction")
+
+        if isinstance(scan_redaction, Mapping) and scan_redaction.get("box_count"):
+            image_manipulation_text += (
+                ", Scan-Schwärzungen "
+                f"{scan_redaction.get('status')} "
+                f"Balken {scan_redaction.get('box_count', 0)}, "
+                f"mit Struktur {scan_redaction.get('structure_box_count', 0)}"
             )
 
         lines.append(
