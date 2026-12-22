@@ -11,7 +11,10 @@ scanned or photographed, including photos taken against the light.
    than text strokes, so printed text disappears and only filled areas
    remain. A box needs at least 20 x 10 px, 400 px², a fill ratio of 75 %,
    a mean brightness of at most 110 and less than 60 % of the page. At most
-   32 boxes per page are analysed.
+   32 boxes per page are analysed. Since 2.23-dev boxes tilted by 1 to 30
+   degrees (a crooked scan or photo) are measured on their minimum-area
+   rectangle and straightened before the channel analysis; the payload
+   records `angle` and `rotated_rect`.
 2. **Channels:** the interior of every box (edges trimmed) is split into
    blue, green, red, gray, Lab L/a/b and HSV value.
 3. **Structure per channel:** a 3x3 median removes sensor noise, a wide
@@ -55,6 +58,9 @@ uniform boxes. The target directory must not exist yet.
 - document results JSON (`scan_redaction` on pages and documents)
 
 ## Limits
+
+- Boxes tilted by more than 30 degrees are measured axis-aligned and
+  usually fail the fill-ratio test.
 
 - Only visible light is available in a scan or photo. Marker ink that is
   opaque in every visible channel (pigment or carbon based) stays

@@ -49,6 +49,8 @@ WEAK_MIN_SPREAD = 10.0
 MAX_ANALYSIS_DIMENSION = 6000
 BRIGHT_LEVEL = 150
 MAX_BRIGHT_FRACTION = 0.02
+MIN_ROTATION_DEGREES = 1.0
+MAX_ROTATION_DEGREES = 30.0
 
 CHANNEL_NAMES = (
     "blue",
@@ -112,35 +114,106 @@ def detect_redaction_boxes(image: np.ndarray) -> list[dict[str, Any]]:
         x, y, box_width, box_height = cv2.boundingRect(contour)
         area = box_width * box_height
 
+        if area > MAX_PAGE_FRACTION * height * width:
+            continue
+
+        (centre_x, centre_y), (long_side, short_side), angle = _normalized_rect(
+            cv2.minAreaRect(contour)
+        )
+        rotated = MIN_ROTATION_DEGREES <= abs(angle) <= MAX_ROTATION_DEGREES
+        region_mask = np.zeros((box_height, box_width), dtype=np.uint8)
+
+        if rotated:
+            polygon = cv2.boxPoints(((centre_x, centre_y), (long_side, short_side), angle))
+            polygon = np.round(polygon - np.array([x, y])).astype(np.int32)
+            cv2.fillPoly(region_mask, [polygon], 255)
+            measured_width, measured_height = long_side, short_side
+        else:
+            region_mask[:] = 255
+            measured_width, measured_height = box_width, box_height
+
         if (
-            box_width < MIN_BOX_WIDTH
-            or box_height < MIN_BOX_HEIGHT
-            or area < MIN_BOX_AREA
-            or area > MAX_PAGE_FRACTION * height * width
+            measured_width < MIN_BOX_WIDTH
+            or measured_height < MIN_BOX_HEIGHT
+            or measured_width * measured_height < MIN_BOX_AREA
         ):
             continue
 
+        inside = region_mask > 0
         region = mask[y:y + box_height, x:x + box_width]
-        fill_ratio = float(np.count_nonzero(region)) / float(area)
+        fill_ratio = float(np.count_nonzero(region[inside])) / float(max(1, np.count_nonzero(inside)))
 
         if fill_ratio < MIN_FILL_RATIO:
             continue
 
-        mean_luma = float(gray[y:y + box_height, x:x + box_width].mean())
+        mean_luma = float(gray[y:y + box_height, x:x + box_width][inside].mean())
 
         if mean_luma > MAX_BOX_MEAN:
             continue
 
-        boxes.append(
-            {
-                "bbox": (int(x), int(y), int(box_width), int(box_height)),
-                "fill_ratio": fill_ratio,
-                "mean_luma": mean_luma,
-            }
-        )
+        box = {
+            "bbox": (int(x), int(y), int(box_width), int(box_height)),
+            "fill_ratio": fill_ratio,
+            "mean_luma": mean_luma,
+            "angle": round(float(angle), 1) if rotated else 0.0,
+        }
+
+        if rotated:
+            box["rotated_rect"] = (
+                int(round(centre_x)),
+                int(round(centre_y)),
+                int(round(long_side)),
+                int(round(short_side)),
+            )
+
+        boxes.append(box)
 
     boxes.sort(key=lambda item: (item["bbox"][1], item["bbox"][0]))
     return boxes
+
+
+def _normalized_rect(rect: Any) -> tuple[tuple[float, float], tuple[float, float], float]:
+    """minAreaRect with the long side first and its angle in (-90, 90]."""
+
+    (centre_x, centre_y), (first, second), angle = rect
+
+    if first < second:
+        first, second = second, first
+        angle += 90.0
+
+    while angle > 90.0:
+        angle -= 180.0
+
+    while angle <= -90.0:
+        angle += 180.0
+
+    return (float(centre_x), float(centre_y)), (float(first), float(second)), float(angle)
+
+
+def box_region(image: np.ndarray, box: Any) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """Image and box coordinates for analysis; tilted boxes are straightened."""
+
+    bbox = tuple(int(value) for value in box["bbox"])
+    angle = float(box.get("angle") or 0.0)
+    rotated_rect = box.get("rotated_rect")
+
+    if abs(angle) < MIN_ROTATION_DEGREES or not rotated_rect:
+        return image, bbox
+
+    centre_x, centre_y, long_side, short_side = (int(value) for value in rotated_rect)
+    pad = max(4, short_side // 4)
+    out_width, out_height = long_side + 2 * pad, short_side + 2 * pad
+    matrix = cv2.getRotationMatrix2D((float(centre_x), float(centre_y)), angle, 1.0)
+    matrix[0, 2] += out_width / 2.0 - centre_x
+    matrix[1, 2] += out_height / 2.0 - centre_y
+    upright = cv2.warpAffine(
+        image,
+        matrix,
+        (out_width, out_height),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+    return upright, (pad, pad, long_side, short_side)
 
 
 def interior(bbox: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
@@ -343,7 +416,8 @@ def analyze_scan_redactions(image: np.ndarray) -> dict[str, Any]:
     entries = []
 
     for index, box in enumerate(detected[:MAX_SCAN_REDACTION_BOXES], start=1):
-        result = analyze_box(image, box["bbox"])
+        region, region_bbox = box_region(image, box)
+        result = analyze_box(region, region_bbox)
         best = result["channels"].get(result["best_channel"], {}) if result["best_channel"] else {}
         entries.append(
             {
@@ -357,6 +431,8 @@ def analyze_scan_redactions(image: np.ndarray) -> dict[str, Any]:
                 "bright_content": bool(result.get("bright_content")),
                 "aligned_component_count": int(best.get("aligned_component_count", 0)),
                 "contrast_ratio": float(best.get("contrast_ratio", 0.0)),
+                "angle": float(box.get("angle", 0.0)),
+                "rotated_rect": box.get("rotated_rect"),
             }
         )
 
@@ -367,10 +443,19 @@ def analyze_scan_redactions(image: np.ndarray) -> dict[str, Any]:
     )
 
 
-def enhanced_box_views(image: np.ndarray, bbox: tuple[int, int, int, int]) -> dict[str, np.ndarray]:
-    """Contrast-stretched views of one box per channel (export only)."""
+def enhanced_box_views(image: np.ndarray, box: Any) -> dict[str, np.ndarray]:
+    """Contrast-stretched views of one box per channel (export only).
+
+    ``box`` is a payload box (straightened when tilted) or a plain bbox.
+    """
 
     image = _bgr(image)
+
+    if isinstance(box, dict):
+        image, bbox = box_region(image, box)
+    else:
+        bbox = tuple(int(value) for value in box)
+
     x, y, width, height = bbox
     pad = max(4, height // 4)
     x0, y0 = max(0, x - pad), max(0, y - pad)

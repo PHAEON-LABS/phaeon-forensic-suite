@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class RobustnessTests(unittest.TestCase):
     def test_registry_ids_families_domains_and_parameters_are_stable(self):
-        self.assertEqual(len(ROBUSTNESS_CASES), 52)
+        self.assertEqual(len(ROBUSTNESS_CASES), 53)
         self.assertEqual(len(ROBUSTNESS_CASES), len({case.case_id for case in ROBUSTNESS_CASES}))
         self.assertTrue(all(case.case_id.startswith("robust:") for case in ROBUSTNESS_CASES))
         self.assertTrue(all(case.family in FAMILIES and case.domain in DOMAINS for case in ROBUSTNESS_CASES))
@@ -34,7 +34,7 @@ class RobustnessTests(unittest.TestCase):
         self.assertGreaterEqual(len({case.seed for case in ROBUSTNESS_CASES}), 40)
         self.assertEqual(
             {family: sum(case.family == family for case in ROBUSTNESS_CASES) for family in FAMILIES},
-            {"holdout": 36, "metamorphic": 8, "mutation": 8},
+            {"holdout": 37, "metamorphic": 8, "mutation": 8},
         )
 
     def test_holdout_fixtures_are_deterministic_and_not_benchmark_duplicates(self):
@@ -74,7 +74,7 @@ class RobustnessTests(unittest.TestCase):
     def test_holdout_controls_pass_without_reclassifying_unsupported(self):
         result = run_robustness(families=["holdout"], repeat=1, repository_root=ROOT)
         self.assertEqual(result["status_counts"]["unsupported"], 0)
-        self.assertEqual(result["holdout_metrics"]["evaluated"], 36)
+        self.assertEqual(result["holdout_metrics"]["evaluated"], 37)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
         self.assertEqual(result["false_negative_count"], 0)
         self.assertFalse(result["honesty"]["unsupported_or_error_counted_as_negative"])

@@ -112,6 +112,27 @@ def _box_entry(value: Mapping[str, Any]) -> dict[str, Any] | None:
         "bright_content": bool(value.get("bright_content")),
         "aligned_component_count": _bounded_int(value.get("aligned_component_count"), 10_000),
         "contrast_ratio": _bounded_float(value.get("contrast_ratio"), 1_000.0, 2),
+        **_rotation(value),
+    }
+
+
+def _rotation(value: Mapping[str, Any]) -> dict[str, Any]:
+    try:
+        angle = float(value.get("angle") or 0.0)
+    except (TypeError, ValueError):
+        angle = 0.0
+
+    rect = value.get("rotated_rect")
+
+    if angle != angle or not (-90.0 < angle <= 90.0) or abs(angle) < 1.0:
+        return {"angle": 0.0, "rotated_rect": None}
+
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        return {"angle": 0.0, "rotated_rect": None}
+
+    return {
+        "angle": round(angle, 1),
+        "rotated_rect": [_bounded_int(item, 100_000) for item in rect],
     }
 
 
@@ -374,7 +395,7 @@ def export_scan_redactions(
             page_entry = {"page_id": page_id, "boxes": []}
 
             for box in boxes:
-                views = enhanced_box_views(image, tuple(box["bbox"]))
+                views = enhanced_box_views(image, box)
                 order = ["original"]
 
                 if box["best_channel"]:

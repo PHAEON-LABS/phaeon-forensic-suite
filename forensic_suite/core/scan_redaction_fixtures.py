@@ -21,7 +21,10 @@ SCAN_FIXTURE_KINDS = (
     "text_without_boxes",
     "dark_photo_texture",
     "inverted_heading_bar",
+    "dye_marker_tilted",
+    "opaque_tilted",
 )
+TILT_DEGREES = 7.0
 
 
 def _jpeg(image: np.ndarray, quality: int) -> np.ndarray:
@@ -29,9 +32,20 @@ def _jpeg(image: np.ndarray, quality: int) -> np.ndarray:
     return cv2.imdecode(encoded, cv2.IMREAD_COLOR) if success else image
 
 
-def build_scan_page(kind: str, *, seed: int = 7, scale: float = 1.0) -> np.ndarray:
+def build_scan_page(kind: str, *, seed: int = 7, scale: float = 1.0, tilt: float | None = None) -> np.ndarray:
     if kind not in SCAN_FIXTURE_KINDS:
         raise KeyError(kind)
+
+    if kind.endswith("_tilted"):
+        base = "dye_marker_over_toner" if kind.startswith("dye") else "opaque_marker"
+        page = build_scan_page(base, seed=seed, scale=scale)
+        angle = TILT_DEGREES if tilt is None else tilt
+        height, width = page.shape[:2]
+        matrix = cv2.getRotationMatrix2D((width / 2.0, height / 2.0), angle, 1.0)
+        return _jpeg(
+            cv2.warpAffine(page, matrix, (width, height), flags=cv2.INTER_LINEAR, borderValue=(236, 236, 236)),
+            88,
+        )
 
     random = np.random.default_rng(seed)
     height, width = int(900 * scale), int(1200 * scale)

@@ -147,6 +147,7 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:scan-redaction:dye-large", "holdout", "scan_redaction", "scan_variant", seed=9101, parameters={"kind": "dye_marker_over_toner", "scale": 1.3}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:backlit-small", "holdout", "scan_redaction", "scan_variant", seed=9102, parameters={"kind": "dye_marker_backlit", "scale": 0.9}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:opaque-large", "holdout", "scan_redaction", "scan_variant", seed=9103, parameters={"kind": "opaque_marker", "scale": 1.3}, expected_outcome=False, hard_negative=True),
+    _case("robust:holdout:scan-redaction:tilted-dye", "holdout", "scan_redaction", "scan_variant", seed=9105, parameters={"kind": "dye_marker_tilted", "scale": 1.1, "tilt": -11.0}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:texture-large", "holdout", "scan_redaction", "scan_variant", seed=9104, parameters={"kind": "dark_photo_texture", "scale": 1.2}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:image-manipulation:copy-offset", "holdout", "image_manipulation", "manipulation_variant", seed=6101, parameters={"variant": "copy", "source": 24, "target": 136, "delta": 0}, expected_outcome=True),
     _case("robust:holdout:image-manipulation:copy-brightness", "holdout", "image_manipulation", "manipulation_variant", seed=6102, parameters={"variant": "copy", "source": 32, "target": 128, "delta": 14}, expected_outcome=True),
@@ -498,10 +499,12 @@ def _manipulation_state(image: np.ndarray, *, source_path: Path | None = None, c
 
 def _scan_image(case: RobustnessCase) -> np.ndarray:
     parameters = _params(case)
+    tilt = parameters.get("tilt")
     return build_scan_page(
         str(parameters["kind"]),
         seed=case.seed,
         scale=float(parameters.get("scale", 1.0)),
+        tilt=None if tilt is None else float(tilt),
     )
 
 

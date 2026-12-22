@@ -37,6 +37,8 @@ EXPECTED = {
     "text_without_boxes": "no_redaction_boxes",
     "dark_photo_texture": "weak_structure",
     "inverted_heading_bar": "weak_structure",
+    "dye_marker_tilted": "structure_detected",
+    "opaque_tilted": "boxes_uniform",
 }
 
 
@@ -59,6 +61,27 @@ class ScanRedactionAnalysisTests(unittest.TestCase):
         self.assertIsNotNone(box["best_channel"])
         self.assertFalse(box["bright_content"])
 
+    def test_tilted_boxes_are_straightened(self):
+        for tilt in (-12, -5, 5, 12):
+            with self.subTest(tilt=tilt):
+                payload = analyze_scan_redactions(build_scan_page("dye_marker_tilted", tilt=tilt))
+
+                self.assertEqual(payload["structure_box_count"], 2)
+                self.assertAlmostEqual(payload["boxes"][0]["angle"], -tilt, delta=1.0)
+                self.assertEqual(len(payload["boxes"][0]["rotated_rect"]), 4)
+
+        image = build_scan_page("dye_marker_tilted")
+        box = analyze_scan_redactions(image)["boxes"][0]
+        views = enhanced_box_views(image, box)
+
+        self.assertGreater(views["original"].shape[1], 4 * views["original"].shape[0])
+
+    def test_axis_aligned_boxes_have_no_rotation(self):
+        box = analyze_scan_redactions(build_scan_page("opaque_marker"))["boxes"][0]
+
+        self.assertEqual(box["angle"], 0.0)
+        self.assertIsNone(box["rotated_rect"])
+
     def test_text_strokes_are_not_detected_as_boxes(self):
         self.assertEqual(detect_redaction_boxes(build_scan_page("text_without_boxes")), [])
 
@@ -72,7 +95,7 @@ class ScanRedactionAnalysisTests(unittest.TestCase):
             {
                 "box_id", "bbox", "fill_ratio", "mean_luma", "status", "best_channel",
                 "structured_channel_count", "bright_content", "aligned_component_count",
-                "contrast_ratio",
+                "contrast_ratio", "angle", "rotated_rect",
             },
         )
 
@@ -110,7 +133,7 @@ class ScanRedactionAnalysisTests(unittest.TestCase):
         image = build_scan_page("dye_marker_over_toner")
         box = analyze_scan_redactions(image)["boxes"][0]
 
-        views = enhanced_box_views(image, tuple(box["bbox"]))
+        views = enhanced_box_views(image, box)
 
         self.assertIn("original", views)
         self.assertIn(box["best_channel"], views)

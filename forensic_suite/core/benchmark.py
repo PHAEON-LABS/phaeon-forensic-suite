@@ -52,7 +52,7 @@ DOMAINS = (
     "investigation_priority", "malformed_or_partial_input", "scan_redaction",
 )
 STATUSES = ("evaluated", "unsupported", "skipped", "error")
-MAX_CASES = 96
+MAX_CASES = 128
 MAX_REPEAT = 5
 MAX_REPORTED_SIGNALS = 24
 
@@ -189,6 +189,8 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
     _case("bench:scan-redaction:opaque-marker", "scan_redaction", "hard", "opaque_marker", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:uneven-light", "scan_redaction", "hard", "opaque_uneven_light", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:heavy-jpeg", "scan_redaction", "hard", "opaque_heavy_jpeg", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:tilted-dye", "scan_redaction", "hard", "dye_marker_tilted", True, allowed_outcomes=("structure_detected",)),
+    _case("bench:scan-redaction:tilted-opaque", "scan_redaction", "hard", "opaque_tilted", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:dark-texture", "scan_redaction", "adversarial", "dark_photo_texture", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:scan-redaction:inverted-heading", "scan_redaction", "adversarial", "inverted_heading_bar", False, hard_negative=True, forbidden_outcomes=("structure_detected",)),
     _case("bench:correlation:cross-document", "correlation", "adversarial", "version_pair_disclosure", True, allowed_outcomes=("disclosure_detected",)),

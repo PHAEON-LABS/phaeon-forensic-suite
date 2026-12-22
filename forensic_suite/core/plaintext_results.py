@@ -158,7 +158,7 @@ def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
             if len(entries) >= MAX_SCAN_BOXES_PER_DOCUMENT:
                 return entries
 
-            views = enhanced_box_views(image, tuple(box["bbox"]))
+            views = enhanced_box_views(image, box)
             names = ["original"]
 
             if box["best_channel"]:
