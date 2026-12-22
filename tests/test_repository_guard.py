@@ -47,7 +47,7 @@ class RepositoryGuardTests(unittest.TestCase):
 
         self.assertEqual(
             set(versions.values()),
-            {"2.20-dev"},
+            {"2.21-dev"},
         )
         self.assertTrue(validate_versions().ok)
 
