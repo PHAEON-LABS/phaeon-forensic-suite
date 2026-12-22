@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.26-dev
+
+- Verpixelte und weichgezeichnete Textstellen (`obscured_text_analysis_v1`)
+  auf jeder Seite: Raster-Erkennung (Blockgroesse 4-40 px, mindestens vier
+  Graustufen, damit QR-Codes nicht zaehlen) und relative Unschaerfe
+  gegenueber dem uebrigen Text derselben Seite; Befund
+  `obscured_text_detected`, Dokumentzusammenfassung, Zeile in CLI und
+  Bericht, HTML-Abschnitt
+- Klartext-Modus: Kandidaten aus `kandidaten.txt` im Input-Ordner oder
+  `--kandidaten DATEI` werden in den installierten Schriften gerendert,
+  genauso verpixelt bzw. verwischt und nach Abweichung sortiert;
+  Zahlensuche Zeichen fuer Zeichen (Strahlsuche) fuer verpixelte Zahlen;
+  Wiener-Entfaltung und Unschaerfemaske fuer unscharfe Stellen; Anzeige in
+  Desktop-App, Dashboard und CLI; Testseiten-Auswertung zaehlt gute Treffer
+- Evaluation auf 128 Faelle begrenzt statt 64 (zuvor wurden ueberzaehlige
+  Faelle stillschweigend nicht ausgefuehrt)
+- Neue Faelle: Evaluation 66, Benchmark 112 (u. a. vier neue harte
+  Gegenproben: normaler Text, Zwei-Stufen-Blockmuster, glatte Textur,
+  durchgehend weicher Scan), Robustheit 59
+- Stand: 487 Unit-/Regressionstests (ohne PySide6 3 uebersprungen),
+  3 Integrationstests
+
 ## 2.25-dev
 
 - Aufnahmen kombinieren (`scan_fusion_v1`): Bilddateien und Scan-Seiten

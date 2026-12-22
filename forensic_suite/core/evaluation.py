@@ -15,6 +15,7 @@ from PIL import Image
 from forensic_suite.core.cross_document import analyze_cross_document_set
 from forensic_suite.core.scan_redaction_fixtures import SCAN_FIXTURE_KINDS, build_scan_page
 from forensic_suite.core.scan_fusion_fixtures import FUSION_PAIR_KINDS, build_fusion_pair
+from forensic_suite.core.obscured_text_fixtures import OBSCURED_FIXTURE_KINDS, build_obscured_page
 from forensic_suite.engines.scan_redaction import analyze_scan_redactions
 from forensic_suite.core.document_results import DocumentAnalysisResult, PageAnalysisResult
 from forensic_suite.core.evaluation_metrics import binary_metrics, multiclass_metrics, runtime_metrics
@@ -43,7 +44,7 @@ NOTICE = (
     "Evaluation measures deterministic technical signals against synthetic fixture "
     "expectations. It does not establish proof, intent, legal conclusions, or forensic certainty."
 )
-MAX_CASES = 64
+MAX_CASES = 128
 MAX_REPEAT = 5
 MAX_REPORTED_SIGNALS = 24
 DEFAULT_RUNTIME_BUDGET = 10.0
@@ -157,6 +158,9 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:scan-redaction:backlit-photo", "scan_redaction", "dye_marker_backlit", "scan_redaction_structure", True, expected_signal_types=("scan_redaction_structure",)),
     _case("eval:scan-redaction:opaque-marker", "scan_redaction", "opaque_marker", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
     _case("eval:scan-redaction:inverted-heading", "scan_redaction", "inverted_heading_bar", "scan_redaction_structure", False, forbidden_signal_types=("scan_redaction_structure",), negative_control=True),
+    _case("eval:scan-redaction:pixelated-number", "scan_redaction", "pixelated_number_line", "scan_redaction_structure", True, expected_signal_types=("obscured_text_pixelated",), expected_review_state="pixelated_text"),
+    _case("eval:scan-redaction:blurred-name", "scan_redaction", "blurred_name_line", "scan_redaction_structure", True, expected_signal_types=("obscured_text_blurred",), expected_review_state="blurred_text"),
+    _case("eval:scan-redaction:plain-text", "scan_redaction", "plain_text_page", "scan_redaction_structure", False, forbidden_signal_types=("obscured_text_pixelated", "obscured_text_blurred"), negative_control=True),
     _case("eval:scan-redaction:fusion-light-cover", "scan_redaction", "light_cover_pair", "scan_redaction_structure", True, expected_signal_types=("scan_fusion_hidden_text",), expected_review_state="findings", runtime_budget_seconds=15.0),
     _case("eval:scan-redaction:fusion-opaque-backlit", "scan_redaction", "opaque_box_backlit_pair", "scan_redaction_structure", True, expected_signal_types=("scan_fusion_revealed_box",), runtime_budget_seconds=15.0),
     _case("eval:scan-redaction:fusion-back-side", "scan_redaction", "light_cover_back_side_only", "scan_redaction_structure", False, forbidden_signal_types=("scan_fusion_hidden_text", "scan_fusion_photo_only_text"), negative_control=True, runtime_budget_seconds=15.0),
@@ -456,7 +460,26 @@ def scan_fusion_observation(name: str) -> tuple[bool, str, tuple[str, ...], int]
     return found, "findings" if found else "pairs_without_findings", tuple(sorted(signals)), revealed + statuses.count("hidden_text")
 
 
+def obscured_text_observation(name: str, **parameters: Any) -> tuple[bool, str, tuple[str, ...], int]:
+    """Is a pixelated or blurred text region detected on the page?"""
+
+    from forensic_suite.core.obscured_text import analyze_obscured_text
+
+    payload = analyze_obscured_text(build_obscured_page(name, **parameters))
+    signals = set()
+
+    if payload["pixelated_count"]:
+        signals.add("obscured_text_pixelated")
+    if payload["blurred_count"]:
+        signals.add("obscured_text_blurred")
+
+    return bool(signals), str(payload["status"]), tuple(sorted(signals)), int(payload["region_count"])
+
+
 def _observe(case: EvaluationCase, root: Path) -> _Observation:
+    if case.fixture_name in OBSCURED_FIXTURE_KINDS:
+        observed, state, signals, regions = obscured_text_observation(case.fixture_name)
+        return _Observation(observed, state, signals, _diagnostics(region_count=regions, preset="obscured_text"))
     if case.fixture_name in FUSION_PAIR_KINDS:
         observed, state, signals, regions = scan_fusion_observation(case.fixture_name)
         return _Observation(observed, state, signals, _diagnostics(page_count=2, region_count=regions, preset="scan_fusion"))

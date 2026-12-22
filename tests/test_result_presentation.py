@@ -447,6 +447,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "document_history",
                 "attachment_inventory",
                 "scan_redaction",
+                "obscured_text",
                 "pdf_structure_risk",
                 "forensic_workspace",
                 "evidence_graph",
@@ -764,6 +765,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_recoverability": None,
                 "image_manipulation": None,
                 "scan_redaction": None,
+                "obscured_text": None,
             },
         )
 
@@ -841,6 +843,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_recoverability": None,
                 "image_manipulation": None,
                 "scan_redaction": None,
+                "obscured_text": None,
             },
         )
 

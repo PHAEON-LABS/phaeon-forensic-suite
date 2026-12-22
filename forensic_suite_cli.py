@@ -119,6 +119,16 @@ def build_parser():
         help="Erstellt nach der Analyse keinen HTML-Report.",
     )
     parser.add_argument(
+        "--kandidaten",
+        metavar="DATEI",
+        default=None,
+        help=(
+            "Kandidatenliste (eine Zeile je Kandidat) für verpixelte und "
+            "unscharfe Textstellen im Klartext-Modus. Standard: "
+            "kandidaten.txt im Input-Ordner."
+        ),
+    )
+    parser.add_argument(
         "--klartext",
         action="store_true",
         help=(
@@ -587,6 +597,7 @@ def main(argv=None):
             item_limit=args.item_limit,
             forensic_mode=args.forensic_mode,
             plaintext=plaintext_active,
+            candidate_file=args.kandidaten,
         )
     except KeyboardInterrupt:
         print(

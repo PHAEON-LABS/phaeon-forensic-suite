@@ -19,6 +19,7 @@ cd ~/forensik-redaction-v2
 | Zwei Fassungen desselben PDFs | Eine Fassung zeigt, was die andere schwärzt | vergleicht die Fassungen, auch bei verschobenem Layout |
 | Weiße Balken oder dunkle Bilder als Schwärzung im PDF | wie oben | zählt beides als Schwärzung |
 | Gescanntes oder fotografiertes Papier mit Filzstift | Tinte ist in einem Farbkanal durchsichtig | verstärkt die Kanäle, erkennt den Text (OCR) und zeigt Ausschnitte |
+| Verpixelte oder weichgezeichnete Stelle (Screenshot, Bild im PDF) | Ein Pixelblock ist der Mittelwert der Schrift darunter | vergleicht Kandidaten und sucht Zahlen Zeichen für Zeichen |
 | Scan und Gegenlicht-Foto derselben Seite | Licht von hinten durchdringt Abdeckungen anders als Tinte | legt beide Aufnahmen übereinander, liest Balken im Foto und Text unter Korrekturband oder Tipp-Ex |
 | Deckende Schwärzung (Pigmenttusche, Korrekturband, sauber geschwärztes PDF) | – | meldet „gleichmäßig“; mit sichtbarem Licht ist nichts zu holen |
 
@@ -76,6 +77,26 @@ verkleinert oder gespiegelt fotografiert). Dann:
 Tipps: Seite im Foto vollständig und möglichst groß aufnehmen, das Licht
 gleichmäßig von hinten. Ein Paar wird nur gebildet, wenn mindestens 80 % der
 gedruckten Schrift des Scans im Foto wiederzufinden sind.
+
+### Verpixelte und unscharfe Stellen
+
+Screenshots am besten als PNG im Original verwenden, nicht erneut
+abfotografiert oder verkleinert. Wenn du vermutest, was dort steht
+(Namen, Kontonummern, Aktenzeichen), lege eine Datei `kandidaten.txt` in
+den Input-Ordner, eine Vermutung pro Zeile:
+
+```text
+# Kandidaten für verpixelte Stellen
+Erika Beispiel
+Hans Muster
+DE12 3456 7890
+```
+
+Das Werkzeug rendert jede Vermutung in den installierten Schriften,
+verpixelt bzw. verwischt sie genauso und zeigt im Klartext die Reihenfolge
+mit der Abweichung. Reine Zahlen in verpixelten Stellen sucht es auch ohne
+Kandidaten, Zeichen für Zeichen. Über die Kommandozeile geht auch
+`./run_cli.sh --klartext --kandidaten ~/meine-kandidaten.txt`.
 
 ### PDFs
 
@@ -135,6 +156,12 @@ freigelegten Texte, nur Befunde und Zahlen; er kann weitergegeben werden.
 
 - **Text unter Abdeckung:** Ein Balken liegt über Text, der in der Datei noch
   vorhanden ist. Im Klartext-Modus steht der Text darunter.
+- **Verpixelt/unscharf:** Textstellen, die verpixelt oder weichgezeichnet
+  wurden, mit Blockgröße. Im Klartext stehen die Kandidaten nach
+  Abweichung sortiert („gut“ heißt: die verpixelte Darstellung des
+  Kandidaten erklärt die Stelle fast vollständig) und das Ergebnis der
+  Zahlensuche. Ein Treffer ist ein starker Hinweis, kein Beweis; er hängt
+  davon ab, dass die Schrift auf deinem Rechner der Originalschrift ähnelt.
 - **Aufnahmen kombinieren:** Scan und Gegenlicht-Foto derselben Seite.
   Gezählt werden Balken, die nur im Gegenlicht lesbar sind, Text unter
   heller Abdeckung (im Scan ist die Abdeckung sichtbar), Text nur im Foto
@@ -249,4 +276,7 @@ Ein Diagnosepaket ohne Dokumentinhalte erstellt `./run_support_bundle.sh`.
   nichts.
 - Ist die Abdeckung auch im Gegenlicht undurchsichtig (dicke Schichten,
   Alufolie, mehrere Lagen), ist auch dort nichts zu sehen.
+- Verpixelte Stellen lassen sich nur mit passender Schrift zurückrechnen;
+  grobe Verpixelung (Block größer als etwa eine halbe Zeichenbreite) erlaubt
+  nur den Abgleich mit Kandidaten.
 - Texterkennung und Ähnlichkeitswerte sind Hinweise, keine Beweise.

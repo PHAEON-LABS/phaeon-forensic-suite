@@ -150,6 +150,10 @@ ROBUSTNESS_CASES: tuple[RobustnessCase, ...] = (
     _case("robust:holdout:scan-redaction:tilted-dye", "holdout", "scan_redaction", "scan_variant", seed=9105, parameters={"kind": "dye_marker_tilted", "scale": 1.1, "tilt": -11.0}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:fusion-light-cover", "holdout", "scan_redaction", "fusion_variant", seed=9111, parameters={"kind": "light_cover_pair", "angle": -4.5}, expected_outcome=True),
     _case("robust:holdout:scan-redaction:fusion-back-side", "holdout", "scan_redaction", "fusion_variant", seed=9112, parameters={"kind": "light_cover_back_side_only", "angle": 5.5}, expected_outcome=False, hard_negative=True),
+    _case("robust:holdout:scan-redaction:pixelated-coarse", "holdout", "scan_redaction", "obscured_variant", seed=9121, parameters={"kind": "pixelated_name_line", "block": 14}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:pixelated-fine", "holdout", "scan_redaction", "obscured_variant", seed=9122, parameters={"kind": "pixelated_number_line", "block": 5}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:blurred-strong", "holdout", "scan_redaction", "obscured_variant", seed=9123, parameters={"kind": "blurred_name_line", "sigma": 5.5}, expected_outcome=True),
+    _case("robust:holdout:scan-redaction:two-level-coarse", "holdout", "scan_redaction", "obscured_variant", seed=9124, parameters={"kind": "two_level_block_pattern", "block": 14}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:scan-redaction:texture-large", "holdout", "scan_redaction", "scan_variant", seed=9104, parameters={"kind": "dark_photo_texture", "scale": 1.2}, expected_outcome=False, hard_negative=True),
     _case("robust:holdout:image-manipulation:copy-offset", "holdout", "image_manipulation", "manipulation_variant", seed=6101, parameters={"variant": "copy", "source": 24, "target": 136, "delta": 0}, expected_outcome=True),
     _case("robust:holdout:image-manipulation:copy-brightness", "holdout", "image_manipulation", "manipulation_variant", seed=6102, parameters={"variant": "copy", "source": 32, "target": 128, "delta": 14}, expected_outcome=True),
@@ -510,6 +514,18 @@ def _scan_image(case: RobustnessCase) -> np.ndarray:
     )
 
 
+def _obscured_image(case: RobustnessCase) -> np.ndarray:
+    from forensic_suite.core.obscured_text_fixtures import build_obscured_page
+
+    parameters = _params(case)
+    return build_obscured_page(
+        str(parameters["kind"]),
+        seed=case.seed,
+        block=int(parameters.get("block", 10)),
+        sigma=float(parameters.get("sigma", 3.5)),
+    )
+
+
 def _fusion_images(case: RobustnessCase) -> tuple[np.ndarray, np.ndarray]:
     from forensic_suite.core.scan_fusion_fixtures import build_fusion_pair
 
@@ -527,6 +543,17 @@ def _holdout_observation(case: RobustnessCase, root: Path) -> dict[str, Any]:
     elif case.generator == "recovery_variant":
         image = _recovery_image(case)
         value = _recovery_state(image, _responses(str(_params(case).get("response", "none"))))
+    elif case.generator == "obscured_variant":
+        from forensic_suite.core.obscured_text import analyze_obscured_text
+
+        payload = analyze_obscured_text(_obscured_image(case))
+        found = bool(payload["region_count"])
+        value = (
+            found,
+            str(payload["status"]),
+            ("obscured_text",) if found else (),
+            {"region_count": int(payload["region_count"])},
+        )
     elif case.generator == "fusion_variant":
         from forensic_suite.engines.scan_fusion import fuse_pair
 
@@ -710,6 +737,9 @@ def _artifact_bytes(case: RobustnessCase, root: Path) -> bytes:
         return image.tobytes() + str(image.shape).encode()
     if case.generator == "scan_variant":
         image = _scan_image(case)
+        return image.tobytes() + str(image.shape).encode()
+    if case.generator == "obscured_variant":
+        image = _obscured_image(case)
         return image.tobytes() + str(image.shape).encode()
     if case.generator == "fusion_variant":
         first, second = _fusion_images(case)

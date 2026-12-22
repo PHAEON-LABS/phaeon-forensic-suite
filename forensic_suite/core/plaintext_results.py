@@ -18,7 +18,7 @@ import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from forensic_suite.core.analysis_settings import read_raw_settings, write_raw_settings
 
@@ -170,6 +170,90 @@ def ocr_label(reading: Mapping[str, Any]) -> str:
     )
 
 
+def _obscured_entries(document: Any, target: Path, key: str, candidates: Sequence[str]) -> list[dict[str, Any]]:
+    """Recovery of pixelated and blurred regions for the Klartext store."""
+
+    import cv2
+
+    from forensic_suite.core.obscured_text import recover_obscured_text, sanitized_obscured_text
+
+    entries: list[dict[str, Any]] = []
+
+    for page in getattr(document, "pages", ()):
+        metadata = getattr(page, "metadata", {}) or {}
+        payload = sanitized_obscured_text(metadata.get("obscured_text"))
+        raw = metadata.get("raw_result") if isinstance(metadata.get("raw_result"), Mapping) else {}
+        paths = raw.get("paths") if isinstance(raw.get("paths"), Mapping) else {}
+
+        if not payload or not payload["region_count"] or "00_original" not in paths:
+            continue
+
+        image = cv2.imread(str(paths["00_original"]), cv2.IMREAD_COLOR)
+
+        if image is None or not image.size:
+            continue
+
+        try:
+            recovered = recover_obscured_text(image, payload, candidates)
+        except Exception:
+            continue
+
+        for item in recovered:
+            if len(entries) >= MAX_SCAN_BOXES_PER_DOCUMENT:
+                return entries
+
+            images = []
+
+            for label, view in item["images"].items():
+                if view is None or not getattr(view, "size", 0):
+                    continue
+
+                file_name = f"{key}_p{int(page.page_number):04d}_{item['region_id']}_{re.sub(r'[^A-Za-z0-9_-]+', '_', label)}.png"
+                cv2.imwrite(str(target / file_name), view)
+                images.append({"label": label, "file": file_name})
+
+            entries.append(
+                {
+                    "page_number": int(page.page_number),
+                    "region_id": item["region_id"],
+                    "kind": item["kind"],
+                    "block_size": int(item["block_size"]),
+                    "candidates": [_match_entry(match) for match in item["candidates"]],
+                    "search": [_match_entry(match) for match in item["search"]],
+                    "images": images,
+                }
+            )
+
+    return entries
+
+
+def _match_entry(match: Mapping[str, Any]) -> dict[str, Any]:
+    entry = {
+        "text": _bounded_text(str(match.get("text", ""))),
+        "score": float(match.get("score", 1.0)),
+        "font": str(match.get("font", ""))[:80],
+        "size": int(match.get("size", 0) or 0),
+    }
+
+    if match.get("sigma"):
+        entry["sigma"] = float(match["sigma"])
+
+    return entry
+
+
+def match_label(match: Mapping[str, Any]) -> str:
+    from forensic_suite.core.obscured_text import match_label as _label
+
+    return _label(match)
+
+
+def obscured_label(item: Mapping[str, Any]) -> str:
+    from forensic_suite.core.obscured_text import KIND_LABELS_DE
+
+    block = f", Blockgröße {item.get('block_size')} px" if item.get("kind") == "pixelated" else ""
+    return f"Seite {item.get('page_number')}, {item.get('region_id')}: {KIND_LABELS_DE.get(str(item.get('kind')), '')}{block}"
+
+
 def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
     import cv2
 
@@ -299,6 +383,7 @@ def write_plaintext_results(
     base_dir: Path,
     *,
     fusion_findings: Iterable[Mapping[str, Any]] = (),
+    candidates: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Rebuild the Klartext store for one run and return its index."""
 
@@ -334,9 +419,10 @@ def write_plaintext_results(
                 "cross_document": disclosures.get(str(Path(source_path).expanduser().resolve()), []) if source_path else [],
                 "scan_boxes": _scan_boxes(document, temporary, key),
                 "scan_fusion": _fusion_entries(fusion_by_document.get(id(document), ()), temporary, key),
+                "obscured_text": _obscured_entries(document, temporary, key, candidates),
             }
             entry["has_content"] = bool(
-                entry["recovered_text"] or entry["cross_document"] or entry["scan_boxes"] or entry["scan_fusion"]
+                entry["recovered_text"] or entry["cross_document"] or entry["scan_boxes"] or entry["scan_fusion"] or entry["obscured_text"]
             )
             (temporary / f"{key}.json").write_text(
                 json.dumps(entry, ensure_ascii=False, indent=2) + "\n",
@@ -451,6 +537,17 @@ def format_plaintext_document(document: Mapping[str, Any]) -> str:
         if isinstance(reading, Mapping) and reading.get("lines"):
             lines.append(f"    {ocr_label(reading)}")
             lines.extend(f"    {line}" for line in reading.get("lines", []))
+
+    for item in document.get("obscured_text", []) or []:
+        if not isinstance(item, Mapping):
+            continue
+
+        lines.append(f"  {obscured_label(item)}")
+
+        for title, matches in (("Kandidaten", item.get("candidates")), ("Zeichensuche", item.get("search"))):
+            for rank, match in enumerate(matches or [], start=1):
+                if isinstance(match, Mapping):
+                    lines.append(f"    {title} {rank}: {match.get('text', '')}  [{match_label(match)}]")
 
     if len(lines) == 1:
         lines.append("  Kein freigelegter Inhalt.")

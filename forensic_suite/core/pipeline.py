@@ -58,6 +58,7 @@ from forensic_suite.engines.image_recoverability import (
     analyze_image_recoverability,
     image_recoverability_not_attempted,
 )
+from forensic_suite.core.obscured_text import analyze_obscured_text
 from forensic_suite.engines.scan_redaction import (
     analyze_scan_redactions,
 )
@@ -183,6 +184,9 @@ def make_serializable(analysis, paths):
     if "scan_redaction" in analysis:
         result["scan_redaction"] = analysis["scan_redaction"]
 
+    if "obscured_text" in analysis:
+        result["obscured_text"] = analysis["obscured_text"]
+
     return result
 
 
@@ -222,6 +226,7 @@ def process_item(
         source_path=item.path if item.kind == "image" else None,
     )
     analysis["scan_redaction"] = analyze_scan_redactions(image)
+    analysis["obscured_text"] = analyze_obscured_text(image)
     if settings.preset == "quick":
         analysis["image_recoverability"] = image_recoverability_not_attempted(
             image, reason="Quick preset skips recoverability competition to keep runtime bounded."
@@ -395,6 +400,7 @@ def _analyze_all_unlocked(
     item_limit=None,
     forensic_mode=False,
     plaintext=None,
+    candidate_file=None,
 ):
     governor = HardwareGovernor(
         requested_profile=profile
@@ -688,7 +694,14 @@ def _analyze_all_unlocked(
 
     if plaintext_on:
         try:
-            write_plaintext_results(document_results, plaintext_dir, fusion_findings=fusion_findings)
+            from forensic_suite.core.obscured_text import load_candidates
+
+            write_plaintext_results(
+                document_results,
+                plaintext_dir,
+                fusion_findings=fusion_findings,
+                candidates=load_candidates(Path(candidate_file) if candidate_file else None),
+            )
         except Exception as exc:
             clear_plaintext_results(plaintext_dir)
 
@@ -729,6 +742,7 @@ def analyze_all(
     item_limit=None,
     forensic_mode=False,
     plaintext=None,
+    candidate_file=None,
 ):
     """
     Öffentliche Pipeline mit prozessübergreifender Sperre.
@@ -746,4 +760,5 @@ def analyze_all(
             item_limit=item_limit,
             forensic_mode=forensic_mode,
             plaintext=plaintext,
+            candidate_file=candidate_file,
         )

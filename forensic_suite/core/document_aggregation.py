@@ -54,6 +54,10 @@ from forensic_suite.core.image_recoverability import (
     STATUS_WEAK_CANDIDATE,
     sanitized_image_recoverability,
 )
+from forensic_suite.core.obscured_text import (
+    obscured_document_summary,
+    sanitized_obscured_text,
+)
 from forensic_suite.core.scan_redaction import (
     STATUS_STRUCTURE as SCAN_REDACTION_STRUCTURE,
     sanitized_scan_redaction,
@@ -372,6 +376,31 @@ def _findings_from_result(
             )
         )
 
+    obscured = sanitized_obscured_text(
+        result.get("obscured_text") if isinstance(result, Mapping) else None
+    )
+
+    if isinstance(obscured, Mapping) and obscured.get("region_count"):
+        findings.append(
+            Finding(
+                code="obscured_text_detected",
+                title="Verpixelte oder unscharf gemachte Textstelle",
+                message=(
+                    "A text-sized region is pixelated or blurred. Candidate "
+                    "text can be compared with it in Klartext mode; a match "
+                    "is a hypothesis, not recovered text."
+                ),
+                severity=FindingSeverity.INFO,
+                evidence=EvidenceLevel.POSSIBLE,
+                source="obscured_text",
+                metadata={
+                    "status": str(obscured["status"]),
+                    "pixelated_count": int(obscured["pixelated_count"]),
+                    "blurred_count": int(obscured["blurred_count"]),
+                },
+            )
+        )
+
     return tuple(findings)
 
 
@@ -455,6 +484,11 @@ def page_result_from_job_record(
 
         if scan_redaction is not None:
             metadata["scan_redaction"] = scan_redaction
+
+        obscured = sanitized_obscured_text(raw_result.get("obscured_text"))
+
+        if obscured is not None:
+            metadata["obscured_text"] = obscured
 
     pdf_structure_summary = sanitized_pdf_page_structure(
         pdf_structure_page
@@ -884,6 +918,14 @@ def build_document_results(
 
         if scan_redaction_summary is not None:
             document_metadata["scan_redaction"] = scan_redaction_summary
+
+        obscured_summary = obscured_document_summary(
+            (page.page_number, page.metadata.get("obscured_text"))
+            for page in pages
+        )
+
+        if obscured_summary is not None:
+            document_metadata["obscured_text"] = obscured_summary
 
         structure_summary = None
         if (

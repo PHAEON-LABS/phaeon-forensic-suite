@@ -1653,6 +1653,30 @@ function renderPlaintext(documentName) {
         html += "</div>";
     }
 
+    for (const item of Array.isArray(data.obscured_text) ? data.obscured_text : []) {
+        html += "<p><b>Seite " + escapeHtml(item.page_number) + ", " + escapeHtml(item.region_id) + ":</b> "
+            + (item.kind === "pixelated" ? "verpixelt, Blockgröße " + escapeHtml(item.block_size) + " px" : "unscharf") + "</p>";
+
+        for (const [title, matches] of [["Kandidaten", item.candidates], ["Zeichensuche", item.search]]) {
+            const rows = (Array.isArray(matches) ? matches : []).map((match, index) =>
+                (index + 1) + ". " + match.text + "  [Abweichung " + Number(match.score).toFixed(4)
+                + (Number(match.score) <= (match.sigma ? 0.03 : 0.02) ? " (gut)" : " (schwach)") + ", " + match.font + " " + match.size + " px]");
+
+            if (rows.length) {
+                html += "<p class='small'>" + title + "</p>" + renderPlaintextLines(rows);
+            }
+        }
+
+        html += "<div class='plaintext-images'>";
+
+        for (const image of Array.isArray(item.images) ? item.images : []) {
+            html += "<figure><img alt='' data-plaintext-image='" + escapeHtml(image.file)
+                + "'><figcaption>" + escapeHtml(image.label) + "</figcaption></figure>";
+        }
+
+        html += "</div>";
+    }
+
     if (!data.has_content) {
         html += "<p class='small'>Kein freigelegter Inhalt.</p>";
     }

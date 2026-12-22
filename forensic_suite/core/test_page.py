@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from pypdf import PdfWriter
+
+from forensic_suite.core.obscured_text import good_match
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 TEST_PAGE_SCHEMA = "forensic_test_page_v1"
@@ -161,6 +163,15 @@ def candidate_lines(documents: Iterable[Mapping[str, Any]]) -> list[dict[str, st
 
             if isinstance(reading, Mapping):
                 lines += [{"document": name, "source": "second_capture", "text": str(line)} for line in reading.get("lines", []) or []]
+
+        for item in document.get("obscured_text", []) or []:
+            if not isinstance(item, Mapping):
+                continue
+
+            # Only the best match counts; weaker alternatives are hypotheses.
+            for source, matches in (("pixel_candidate", item.get("candidates")), ("pixel_search", item.get("search"))):
+                if matches and isinstance(matches[0], Mapping) and good_match(matches[0]):
+                    lines.append({"document": name, "source": source, "text": str(matches[0].get("text", ""))})
 
         for box in document.get("scan_boxes", []) or []:
             reading = box.get("ocr") if isinstance(box, Mapping) else None

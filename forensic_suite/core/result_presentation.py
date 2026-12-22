@@ -12,6 +12,11 @@ from forensic_suite.core.document_results import (
 from forensic_suite.core.forensic_workspace import (
     sanitized_forensic_workspace,
 )
+from forensic_suite.core.obscured_text import (
+    format_obscured_line,
+    sanitized_obscured_document,
+    sanitized_obscured_text,
+)
 from forensic_suite.core.scan_redaction import (
     format_scan_redaction_line,
     sanitized_scan_redaction,
@@ -1073,6 +1078,9 @@ def _page_presentation(
         "scan_redaction": sanitized_scan_redaction(
             page.metadata.get("scan_redaction")
         ),
+        "obscured_text": sanitized_obscured_text(
+            page.metadata.get("obscured_text")
+        ),
     }
 
 
@@ -1126,6 +1134,9 @@ def document_presentation(
         ),
         "scan_redaction": sanitized_scan_redaction_document(
             document.metadata.get("scan_redaction")
+        ),
+        "obscured_text": sanitized_obscured_document(
+            document.metadata.get("obscured_text")
         ),
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
@@ -1489,6 +1500,11 @@ def format_document_presentation(
 
     if isinstance(scan_redaction, Mapping) and scan_redaction.get("box_count"):
         lines.append(format_scan_redaction_line(scan_redaction))
+
+    obscured = presentation.get("obscured_text")
+
+    if isinstance(obscured, Mapping) and (obscured.get("pixelated_count") or obscured.get("blurred_count")):
+        lines.append(format_obscured_line(obscured))
 
     findings = presentation.get("cross_page_findings") or []
 

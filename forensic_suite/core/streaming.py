@@ -20,6 +20,7 @@ from forensic_suite.engines.image_recoverability import (
     analyze_image_recoverability,
     image_recoverability_not_attempted,
 )
+from forensic_suite.core.obscured_text import analyze_obscured_text
 from forensic_suite.engines.scan_redaction import (
     analyze_scan_redactions,
 )
@@ -171,6 +172,7 @@ def process_item_streaming(
         source_path=item.path if item.kind == "image" else None,
     )
     scan_redaction = analyze_scan_redactions(image)
+    obscured_text = analyze_obscured_text(image)
     if settings.preset == "quick":
         image_recoverability = image_recoverability_not_attempted(
             image, reason="Quick preset skips recoverability competition to keep runtime bounded."
@@ -201,5 +203,6 @@ def process_item_streaming(
         "image_recoverability": image_recoverability,
         "image_manipulation": image_manipulation,
         "scan_redaction": scan_redaction,
+        "obscured_text": obscured_text,
         "analysis_preset": settings.preset,
     }

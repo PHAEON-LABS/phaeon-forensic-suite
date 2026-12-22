@@ -63,6 +63,51 @@ def scan_redaction_section(document) -> str:
     return "".join(parts)
 
 
+def obscured_text_section(document) -> str:
+    from forensic_suite.core.obscured_text import (
+        KIND_LABELS_DE,
+        STATUS_LABELS_DE as OBSCURED_LABELS,
+        sanitized_obscured_document,
+        sanitized_obscured_text,
+    )
+
+    summary = sanitized_obscured_document(
+        document.get("obscured_text") if isinstance(document, dict) else None
+    )
+
+    if not summary or not (summary["pixelated_count"] or summary["blurred_count"]):
+        return ""
+
+    parts = [
+        "<h4>Verpixelte und unscharfe Textstellen</h4><p>"
+        f"<span class='badge'>Status: {escape(OBSCURED_LABELS.get(summary['status'], summary['status']))}</span>"
+        f"<span class='badge'>Verpixelt: {summary['pixelated_count']}</span>"
+        f"<span class='badge'>Unscharf: {summary['blurred_count']}</span></p>"
+        "<table><tr><th>Seite</th><th>Bereich</th><th>Art</th><th>Blockgröße</th><th>Raster</th><th>Schärfe relativ</th></tr>"
+    ]
+
+    for page in document.get("pages", []) or []:
+        payload = sanitized_obscured_text(page.get("obscured_text") if isinstance(page, dict) else None)
+
+        if not payload:
+            continue
+
+        for region in payload["regions"]:
+            parts.append(
+                "<tr>"
+                f"<td>{escape(str(page.get('page_number')))}</td>"
+                f"<td>{escape(region['region_id'])}</td>"
+                f"<td>{escape(KIND_LABELS_DE.get(region['kind'], region['kind']))}</td>"
+                f"<td>{region['block_size'] or '-'}</td>"
+                f"<td>{region['grid_score']:.2f}</td>"
+                f"<td>{region['sharpness_ratio']:.2f}</td>"
+                "</tr>"
+            )
+
+    parts.append(f"</table><p>{escape(summary['notice'])}</p>")
+    return "".join(parts)
+
+
 def scan_fusion_section(value) -> str:
     from forensic_suite.core.scan_fusion import (
         STATUS_LABELS_DE as FUSION_LABELS,
@@ -686,6 +731,7 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                 )
 
             html.append(scan_redaction_section(document))
+            html.append(obscured_text_section(document))
 
             evidence_graph = document.get("evidence_graph")
 
