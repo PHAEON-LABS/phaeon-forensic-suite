@@ -73,7 +73,7 @@
 
 * Aktuelle bestätigte Basis für `2.22-dev`:
 
-  * 424 Unit-Tests
+  * 438 Unit-Tests
   * 3 Integrationstests
 * Jede Verhaltensänderung benötigt passende Unit-, Integrations- oder
   End-to-End-Tests.

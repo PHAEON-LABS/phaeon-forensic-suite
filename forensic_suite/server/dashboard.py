@@ -1595,8 +1595,9 @@ function renderPlaintext(documentName) {
     }
 
     for (const item of Array.isArray(data.cross_document) ? data.cross_document : []) {
+        const kindLabel = {white: "weißer Balken", image: "Bild-Schwärzung"}[item.overlay_kind] || "schwarzer Balken";
         html += "<p><b>Seite " + escapeHtml(item.page_number)
-            + ":</b> lesbar in " + escapeHtml(item.other_document_name)
+            + " (" + escapeHtml(kindLabel) + "):</b> lesbar in " + escapeHtml(item.other_document_name)
             + " (Seite " + escapeHtml(item.other_page_number) + ")</p>"
             + renderPlaintextLines(item.lines);
     }

@@ -159,6 +159,10 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:correlation:cross-document-disclosure", "correlation", "version_pair_disclosure", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
     _case("eval:correlation:cross-document-consistent", "correlation", "version_pair_consistent", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
     _case("eval:correlation:cross-document-unrelated", "correlation", "unrelated_pair_same_layout", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
+    _case("eval:correlation:cross-document-white-box", "correlation", "version_pair_white_box", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
+    _case("eval:correlation:cross-document-image-box", "correlation", "version_pair_image_box", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
+    _case("eval:correlation:cross-document-shifted-layout", "correlation", "version_pair_shifted_layout", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
+    _case("eval:correlation:cross-document-shifted-consistent", "correlation", "version_pair_shifted_consistent", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
     _case("eval:confidence:pdf-overlay", "confidence", "pdf_overlay_document", "strong_review_priority", True, expected_review_state="high_review_priority"),
     _case("eval:confidence:rectangle-before", "confidence", "rectangle_before_document", "strong_review_priority", False, allowed_review_states=("insufficient_evidence", "low", "moderate"), negative_control=True),
     _case("eval:investigation:pdf-overlay", "investigation_priority", "pdf_overlay_document", "strong_review_priority", True, expected_signal_types=("inspect_recoverable_pdf_text",), allowed_review_states=("high", "urgent_review")),
@@ -342,7 +346,15 @@ CROSS_DOCUMENT_FIXTURES = (
     "version_pair_disclosure",
     "version_pair_consistent",
     "unrelated_pair_same_layout",
+    "version_pair_white_box",
+    "version_pair_image_box",
+    "version_pair_white_cells_edited",
+    "version_pair_shifted_layout",
+    "version_pair_reflowed_spacing",
+    "version_pair_shifted_consistent",
+    "version_pair_reflowed_edit",
 )
+_LINEAGE_ID = b"fixture-lineage!"
 
 
 def cross_document_fixture_paths(name: str, root: Path) -> list[Path]:
@@ -358,6 +370,27 @@ def cross_document_fixture_paths(name: str, root: Path) -> list[Path]:
     elif name == "unrelated_pair_same_layout":
         build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1, 2))
         build_document_version_pdf(second, UNRELATED_FIXTURE_LINES)
+    elif name in {"version_pair_white_box", "version_pair_image_box"}:
+        kind = "white" if name == "version_pair_white_box" else "image"
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1,), box_kind=kind, document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, document_id=_LINEAGE_ID)
+    elif name == "version_pair_white_cells_edited":
+        edited = (VERSION_FIXTURE_LINES[0], "Abschnitt vollstaendig neu formuliert", *VERSION_FIXTURE_LINES[2:])
+        build_document_version_pdf(first, edited, background=(1, 2), document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, background=(1, 2), document_id=_LINEAGE_ID)
+    elif name == "version_pair_shifted_layout":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1,), document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, header_lines=("Entwurfsfassung",), x_offset=12, document_id=_LINEAGE_ID)
+    elif name == "version_pair_reflowed_spacing":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1, 2), document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, line_spacing=29, document_id=_LINEAGE_ID)
+    elif name == "version_pair_shifted_consistent":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1,), document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, removed=(1,), header_lines=("Entwurfsfassung",), line_spacing=27, document_id=_LINEAGE_ID)
+    elif name == "version_pair_reflowed_edit":
+        edited = (VERSION_FIXTURE_LINES[0], "Abschnitt vollstaendig neu formuliert", *VERSION_FIXTURE_LINES[2:])
+        build_document_version_pdf(first, edited, document_id=_LINEAGE_ID)
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, line_spacing=29, document_id=_LINEAGE_ID)
     else:
         raise KeyError(name)
 

@@ -19,19 +19,19 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.22-dev`:
+Aktueller Stand fuer `2.23-dev`:
 
 ```text
-424 Tests OK
+438 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
 - 23 deterministische PDF-Validierungskorpusfaelle
-- 56 Evaluationsfaelle in 11 Domaenen
-- 92 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
-- 48 Robustheitsfaelle: 32 Holdouts, 8 metamorphe und 8 Mutationsfaelle
+- 60 Evaluationsfaelle in 11 Domaenen
+- 101 Benchmarkfaelle in 13 Domaenen und 5 Schwierigkeitsstufen
+- 53 Robustheitsfaelle: 37 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
 

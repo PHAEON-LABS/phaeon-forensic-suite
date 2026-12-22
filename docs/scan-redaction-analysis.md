@@ -61,7 +61,6 @@ uniform boxes. The target directory must not exist yet.
 
 - Boxes tilted by more than 30 degrees are measured axis-aligned and
   usually fail the fill-ratio test.
-
 - Only visible light is available in a scan or photo. Marker ink that is
   opaque in every visible channel (pigment or carbon based) stays
   `uniform`; infrared imaging may still differ.

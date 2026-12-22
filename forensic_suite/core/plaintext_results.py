@@ -33,6 +33,17 @@ _KEY = re.compile(r"[0-9a-f]{16}")
 _IMAGE = re.compile(r"[A-Za-z0-9_-]{1,120}\.png")
 
 
+
+OVERLAY_KIND_LABELS_DE = {
+    "black": "schwarzer Balken",
+    "white": "weißer Balken",
+    "image": "Bild-Schwärzung",
+}
+
+
+def overlay_kind_label(kind: Any) -> str:
+    return OVERLAY_KIND_LABELS_DE.get(str(kind), OVERLAY_KIND_LABELS_DE["black"])
+
 def plaintext_mode_enabled(override: bool | None = None) -> bool:
     if override is not None:
         return bool(override)
@@ -120,6 +131,7 @@ def _cross_document_disclosures(source_paths: tuple[Path, ...]) -> dict[str, lis
                 "other_document_name": item["other_document_name"],
                 "other_page_number": item["other_page_number"],
                 "also_recoverable_in_source": item["also_recoverable_in_source"],
+                "overlay_kind": item.get("overlay_kind", "black"),
                 "lines": [_bounded_text(line) for line in item["lines"]],
             }
         )
@@ -309,7 +321,7 @@ def format_plaintext_document(document: Mapping[str, Any]) -> str:
 
     for item in document.get("cross_document", []):
         lines.append(
-            f"  Seite {item.get('page_number')}: lesbar in "
+            f"  Seite {item.get('page_number')} ({overlay_kind_label(item.get('overlay_kind'))}): lesbar in "
             f"{item.get('other_document_name')} (Seite {item.get('other_page_number')})"
         )
         lines.extend(f"    {line}" for line in item.get("lines", []))

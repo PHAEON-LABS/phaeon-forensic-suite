@@ -120,7 +120,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.22-dev` umfasst 424
+Der aktuelle Entwicklungsstand `2.22-dev` umfasst 438
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

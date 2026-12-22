@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.23-dev
+
+- Scan-Schwaerzungen: schraeg liegende Balken (1 bis 30 Grad, schief
+  eingelegter Scan oder Handyfoto) werden ueber das kleinste umschliessende
+  Rechteck erkannt und vor der Kanalanalyse gerade gedreht; Payload mit
+  `angle` und `rotated_rect`, Export und Klartext zeigen den gerade
+  gedrehten Ausschnitt
+- PDF: einfarbig dunkle oder helle Bilder (XObject), die ueber Text liegen,
+  zaehlen als Abdeckung (`source: image`), auch fuer die
+  Einzeldokument-Wiederherstellung
+- Dokumentuebergreifender Abgleich: weisse Balken (nur ohne spaeter
+  daraufgesetzten Text) und Bild-Schwaerzungen zaehlen als
+  Schwaerzungsbereiche; je Paar `disclosed_region_kinds`
+- Fassungen mit verschobenem Layout: Woerter beider Seiten werden in
+  Lesereihenfolge ausgerichtet; Balken werden ueber einen gemeinsamen
+  Versatz der Nachbarwoerter (`shifted_geometry`) oder ueber die
+  Textfolge zwischen den Ankern (`text_sequence`) zugeordnet; Luecken mit
+  geaendertem Text werden uebersprungen; je Paar
+  `shifted_layout_region_count`
+- Korrektur: Text, der in einem neuen Textobjekt auf derselben Zeile
+  weitergeht, bekam von pypdf die Position (0, 0); die Textposition wird
+  jetzt selbst mitgefuehrt
+- Neue Faelle: Evaluation 60 (weisser Balken, Bild-Balken, verschobenes
+  Layout, verschobenes Layout ohne Offenlegung), Benchmark 101 (zusaetzlich
+  schraege Scan-Balken, weisse Tabellenzellen, geaenderter Zeilenabstand,
+  Bearbeitung statt Schwaerzung), Robustheit 53 (schraeger Holdout)
+- Stand: 438 Unit-/Regressionstests (1 ohne PySide6 uebersprungen),
+  3 Integrationstests
+
 ## 2.22-dev
 
 - Klartext-Modus: freigelegter Text unter PDF-Abdeckungen, in verwandten

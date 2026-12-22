@@ -236,25 +236,76 @@ def build_document_version_pdf(
     removed: tuple[int, ...] = (),
     covered: tuple[int, ...] = (),
     document_id: bytes | None = None,
+    box_kind: str = "black",
+    background: tuple[int, ...] = (),
+    header_lines: tuple[str, ...] = (),
+    line_spacing: int = 24,
+    x_offset: int = 0,
 ) -> None:
     """Synthetic single-page document version for cross-document tests.
 
-    ``removed`` lines are replaced by a black box without text (proper
-    redaction), ``covered`` lines keep their text under a later black box.
+    ``removed`` lines are replaced by a box without text (proper
+    redaction), ``covered`` lines keep their text under a later box.
+    ``box_kind`` is ``black``, ``white`` (white-out) or ``image`` (a dark
+    image placed over the line). ``background`` lines get a white panel
+    painted *before* their text, as a table cell would. ``header_lines``
+    are inserted above the body and push it down; ``line_spacing`` and
+    ``x_offset`` change the layout of an otherwise identical version.
     ``document_id`` sets the permanent part of the trailer /ID.
     """
+
+    if box_kind not in {"black", "white", "image"}:
+        raise ValueError(box_kind)
 
     writer = PdfWriter()
     parts = []
     boxes = []
+    resources = None
+
+    if box_kind == "image":
+        image = DecodedStreamObject()
+        image._data = bytes(64)
+        image.update(
+            {
+                NameObject("/Type"): NameObject("/XObject"),
+                NameObject("/Subtype"): NameObject("/Image"),
+                NameObject("/Width"): NumberObject(8),
+                NameObject("/Height"): NumberObject(8),
+                NameObject("/ColorSpace"): NameObject("/DeviceGray"),
+                NameObject("/BitsPerComponent"): NumberObject(8),
+            }
+        )
+        resources = DictionaryObject(
+            {
+                NameObject("/XObject"): DictionaryObject(
+                    {NameObject("/Im1"): writer._add_object(image)}
+                )
+            }
+        )
+
+    for index, line in enumerate(header_lines):
+        parts.append(
+            b"BT /F1 12 Tf 100 "
+            + str(700 - line_spacing * index).encode()
+            + b" Td ("
+            + _pdf_literal(line)
+            + b") Tj ET\n"
+        )
+
+    left = 100 + x_offset
 
     for index, line in enumerate(lines):
-        baseline = 700 - 24 * index
+        baseline = 700 - line_spacing * (index + len(header_lines))
         width = len(line) * 12 * 0.52 + 10
+
+        if index in background:
+            parts.append(
+                b"1 g " + str(left - 10).encode() + b" " + str(baseline - 8).encode() + b" 420 24 re f\n"
+            )
 
         if index not in removed:
             parts.append(
-                b"BT /F1 12 Tf 100 "
+                b"BT /F1 12 Tf " + str(left).encode() + b" "
                 + str(baseline).encode()
                 + b" Td ("
                 + _pdf_literal(line)
@@ -262,15 +313,21 @@ def build_document_version_pdf(
             )
 
         if index in removed or index in covered:
-            boxes.append(
-                b"0 g 95 "
-                + str(baseline - 5).encode()
-                + b" "
-                + f"{width:.2f}".encode()
-                + b" 20 re f\n"
-            )
+            if box_kind == "image":
+                boxes.append(
+                    b"q " + f"{width:.2f}".encode() + b" 0 0 20 " + str(left - 5).encode() + b" "
+                    + str(baseline - 5).encode() + b" cm /Im1 Do Q\n"
+                )
+            else:
+                boxes.append(
+                    (b"0 g " if box_kind == "black" else b"1 g ") + str(left - 5).encode() + b" "
+                    + str(baseline - 5).encode()
+                    + b" "
+                    + f"{width:.2f}".encode()
+                    + b" 20 re f\n"
+                )
 
-    _add_basic_page(writer, b"".join(parts) + b"".join(boxes))
+    _add_basic_page(writer, b"".join(parts) + b"".join(boxes), resources=resources)
 
     if document_id is not None:
         from pypdf.generic import ByteStringObject

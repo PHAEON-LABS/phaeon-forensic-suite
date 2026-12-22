@@ -4,8 +4,11 @@ Two questions are answered for every pair of PDFs in one run:
 
 * Origin: do the documents share a lineage (document identifiers), images
   or most of their visible text?
-* Version disclosure: does one document hide a region under a black box
-  while a related version shows readable text at the same place?
+* Version disclosure: does one document hide a region under a redaction
+  box (black or white fill, or a dark image) while a related version shows
+  readable text at the same place? When the layout of the versions
+  differs, the place is found through the surrounding text: by a shift
+  that both neighbouring words agree on, or by aligning the word sequence.
 
 Text is compared only as keyed digests (HMAC-SHA256 with a random key per
 run). Payloads contain document ids, page numbers, counts, bounded
@@ -15,6 +18,7 @@ Raw text is only written by the explicit export function.
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import hmac
 import json
@@ -39,6 +43,15 @@ DOCUMENT_TEXT_OVERLAP_THRESHOLD = 0.5
 DOCUMENT_TEXT_MIN_SHARED = 3
 REGION_MIN_FRAGMENT_COVERAGE = 0.5
 VISIBLE_MATCH_MIN_OVERLAP = 0.5
+LAYOUT_SHIFT_TOLERANCE = 2.0
+MAX_ALIGNMENT_WORDS = 4_000
+MAX_GAP_WORDS = 40
+MAX_EDGE_GAP_WORDS = 8
+
+ALIGNMENT_GEOMETRY = "geometry"
+ALIGNMENT_SHIFTED = "shifted_geometry"
+ALIGNMENT_SEQUENCE = "text_sequence"
+ALIGNMENT_METHODS = (ALIGNMENT_GEOMETRY, ALIGNMENT_SHIFTED, ALIGNMENT_SEQUENCE)
 
 ORIGIN_SAME_LINEAGE = "same_lineage"
 ORIGIN_LIKELY_RELATED = "likely_related"
@@ -78,12 +91,12 @@ NOTICE = (
     "Cross-document correlation compares keyed digests of visible text, "
     "document identifiers and image streams. It reports document ids, "
     "pages, counts and reason codes only. A disclosure means a related "
-    "version shows readable text where another version has a black box; "
+    "version shows readable text where another version has a redaction box; "
     "it does not prove which version is authoritative."
 )
 EXPORT_CAUTION = (
     "CAUTION: this export contains text that one document version hides "
-    "under a black box and another version shows. Handle it as sensitive."
+    "under a redaction box and another version shows. Handle it as sensitive."
 )
 
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -170,6 +183,38 @@ def _shingles(lines: Iterable[str], keyer: _Keyer) -> set[str]:
     return values
 
 
+def _fragment_words(
+    entry: Mapping[str, Any],
+    normalized: str,
+    keyer: _Keyer,
+    keep_text: bool,
+) -> list[dict[str, Any]]:
+    """Words of one fragment with bounding boxes split by character offset."""
+
+    x0, y0, x1, y1 = entry["bbox"]
+    length = max(1, len(normalized))
+    words = []
+
+    for match in _WORD.finditer(normalized):
+        word = {
+            "digest": keyer.digest("w:" + match.group(0)),
+            "bbox": (
+                x0 + (x1 - x0) * match.start() / length,
+                y0,
+                x0 + (x1 - x0) * match.end() / length,
+                y1,
+            ),
+            "characters": len(match.group(0)),
+        }
+
+        if keep_text:
+            word["text"] = match.group(0)
+
+        words.append(word)
+
+    return words
+
+
 def _page_profile(
     page: Mapping[str, Any],
     keyer: _Keyer,
@@ -196,6 +241,9 @@ def _page_profile(
 
         (covered if fragment.get("covered") else visible).append(entry)
 
+        if not fragment.get("covered"):
+            entry["words"] = _fragment_words(entry, normalized, keyer, keep_text)
+
     line_source = [
         {"bbox": fragment["bbox"], "text": fragment.get("text", "")}
         for fragment in page.get("fragments", [])
@@ -212,8 +260,21 @@ def _page_profile(
             tuple(float(value) for value in box)
             for box in page.get("overlays", [])
         ],
+        "overlay_kinds": _overlay_kinds(page),
         "shingles": _shingles(_lines(line_source), keyer),
     }
+
+
+OVERLAY_KINDS = ("black", "white", "image")
+
+
+def _overlay_kinds(page: Mapping[str, Any]) -> list[str]:
+    overlays = list(page.get("overlays", []))
+    kinds = list(page.get("overlay_kinds") or [])
+    return [
+        kinds[index] if index < len(kinds) and kinds[index] in OVERLAY_KINDS else "black"
+        for index in range(len(overlays))
+    ]
 
 
 def build_document_profile(
@@ -332,6 +393,295 @@ def _match_page(
     return None, None
 
 
+def _centre(box: Sequence[float]) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+
+def _reading_order(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sort items with a bbox into rows (top to bottom), then left to right.
+
+    Placeholders join the row whose centre lies inside their vertical span.
+    """
+
+    rows: list[dict[str, Any]] = []
+
+    for item in sorted(
+        (item for item in items if not item.get("placeholder")),
+        key=lambda item: -_centre(item["bbox"])[1],
+    ):
+        centre = _centre(item["bbox"])[1]
+        height = item["bbox"][3] - item["bbox"][1]
+
+        for row in rows:
+            if abs(row["centre"] - centre) <= max(LINE_TOLERANCE, 0.35 * min(height, row["height"])):
+                row["members"].append(item)
+                break
+        else:
+            rows.append({"centre": centre, "height": height, "members": [item]})
+
+    for item in (item for item in items if item.get("placeholder")):
+        bottom, top = item["bbox"][1], item["bbox"][3]
+        inside = [row for row in rows if bottom <= row["centre"] <= top]
+        centre = _centre(item["bbox"])[1]
+
+        if inside:
+            min(inside, key=lambda row: abs(row["centre"] - centre))["members"].append(item)
+        else:
+            rows.append({"centre": centre, "height": top - bottom, "members": [item]})
+
+    ordered = []
+
+    for row in sorted(rows, key=lambda row: -row["centre"]):
+        ordered.extend(sorted(row["members"], key=lambda item: item["bbox"][0]))
+
+    return ordered
+
+
+def _page_words(page: Mapping[str, Any]) -> list[dict[str, Any]]:
+    words = []
+
+    for fragment_index, fragment in enumerate(page["visible"]):
+        for word in fragment.get("words", []):
+            words.append({**word, "fragment": fragment_index})
+
+    return words
+
+
+def _alignment(page: Mapping[str, Any], counterpart: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Word alignment between a redacted page and a related version.
+
+    Overlays become placeholder tokens in the redacted page's reading order.
+    """
+
+    source_items = _page_words(page) + [
+        {"placeholder": True, "overlay": index, "bbox": overlay, "digest": f"\x00box{index}"}
+        for index, overlay in enumerate(page["overlays"])
+    ]
+    other_words = _page_words(counterpart) + [
+        {"placeholder": True, "overlay": index, "bbox": overlay, "digest": f"\x00other-box{index}"}
+        for index, overlay in enumerate(counterpart["overlays"])
+    ]
+
+    if len(source_items) > MAX_ALIGNMENT_WORDS or len(other_words) > MAX_ALIGNMENT_WORDS:
+        return None
+
+    source_sequence = _reading_order(source_items)
+    other_sequence = _reading_order(other_words)
+    matcher = difflib.SequenceMatcher(
+        None,
+        [item["digest"] for item in source_sequence],
+        [item["digest"] for item in other_sequence],
+        autojunk=False,
+    )
+    mapping: dict[int, int] = {}
+
+    for block in matcher.get_matching_blocks():
+        for offset in range(block.size):
+            mapping[block.a + offset] = block.b + offset
+
+    return {"source": source_sequence, "other": other_sequence, "mapping": mapping}
+
+
+def _anchor(alignment: Mapping[str, Any], position: int, step: int) -> int | None:
+    index = position + step
+
+    while 0 <= index < len(alignment["source"]):
+        if index in alignment["mapping"]:
+            return index
+
+        index += step
+
+    return None
+
+
+def _displacement(alignment: Mapping[str, Any], source_index: int) -> tuple[float, float]:
+    source_centre = _centre(alignment["source"][source_index]["bbox"])
+    other_centre = _centre(alignment["other"][alignment["mapping"][source_index]]["bbox"])
+    return other_centre[0] - source_centre[0], other_centre[1] - source_centre[1]
+
+
+def _local_shift(
+    alignment: Mapping[str, Any] | None,
+    overlay_index: int,
+) -> tuple[str, tuple[float, float], int | None, int | None]:
+    """How the layout around one overlay maps into the other version."""
+
+    if alignment is None:
+        return ALIGNMENT_GEOMETRY, (0.0, 0.0), None, None
+
+    position = next(
+        index
+        for index, item in enumerate(alignment["source"])
+        if item.get("placeholder") and item["overlay"] == overlay_index
+    )
+    before = _anchor(alignment, position, -1)
+    after = _anchor(alignment, position, 1)
+    shifts = [_displacement(alignment, index) for index in (before, after) if index is not None]
+
+    if not shifts:
+        return ALIGNMENT_GEOMETRY, (0.0, 0.0), before, after
+
+    if all(abs(dx) <= LAYOUT_SHIFT_TOLERANCE and abs(dy) <= LAYOUT_SHIFT_TOLERANCE for dx, dy in shifts):
+        return ALIGNMENT_GEOMETRY, (0.0, 0.0), before, after
+
+    # A whole line moved: anchors on both sides agree on the vertical shift.
+    vertical = [dy for _, dy in shifts]
+
+    if max(vertical) - min(vertical) <= LAYOUT_SHIFT_TOLERANCE:
+        same_row = [
+            dx
+            for index, (dx, _) in zip((before, after), shifts)
+            if index is not None
+            and abs(_centre(alignment["source"][index]["bbox"])[1] - _centre(alignment["source"][position]["bbox"])[1])
+            <= LINE_TOLERANCE * 2
+        ]
+        horizontal = same_row[0] if same_row else 0.0
+
+        if all(abs(dx - horizontal) <= LAYOUT_SHIFT_TOLERANCE for dx, _ in shifts) or not same_row:
+            return ALIGNMENT_SHIFTED, (horizontal, sum(vertical) / len(vertical)), before, after
+
+    return ALIGNMENT_SEQUENCE, (0.0, 0.0), before, after
+
+
+def _shift(box: Sequence[float], offset: tuple[float, float]) -> tuple[float, float, float, float]:
+    dx, dy = offset
+    return (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
+
+
+def _geometric_disclosure(
+    page: Mapping[str, Any],
+    counterpart: Mapping[str, Any],
+    overlay: Sequence[float],
+    offset: tuple[float, float],
+) -> list[dict[str, Any]]:
+    target = _shift(overlay, offset)
+    back = (-offset[0], -offset[1])
+    disclosed = []
+
+    for fragment in counterpart["visible"]:
+        if _coverage(fragment["bbox"], target) < REGION_MIN_FRAGMENT_COVERAGE:
+            continue
+
+        source_box = _shift(fragment["bbox"], back)
+        shown_in_source = any(
+            visible["digest"] == fragment["digest"]
+            and _coverage(source_box, visible["bbox"]) >= VISIBLE_MATCH_MIN_OVERLAP
+            for visible in page["visible"]
+        )
+
+        if not shown_in_source:
+            disclosed.append(fragment)
+
+    return disclosed
+
+
+def _segments(items: Sequence[Mapping[str, Any]]) -> list[tuple[bool, list[Mapping[str, Any]]]]:
+    segments: list[tuple[bool, list[Mapping[str, Any]]]] = []
+
+    for item in items:
+        placeholder = bool(item.get("placeholder"))
+
+        if placeholder or not segments or segments[-1][0]:
+            segments.append((placeholder, [item]))
+        else:
+            segments[-1][1].append(item)
+
+    return segments
+
+
+def _paired_segment(
+    gap_items: Sequence[Mapping[str, Any]],
+    other_items: Sequence[Mapping[str, Any]],
+    overlay_index: int,
+) -> list[Mapping[str, Any]]:
+    source_segments = _segments(gap_items)
+    other_segments = _segments(other_items)
+
+    if len(source_segments) != len(other_segments):
+        return []
+
+    for (source_box, _), (other_box, _) in zip(source_segments, other_segments):
+        if source_box == other_box:
+            return []
+
+    for (source_box, members), (_, other_members) in zip(source_segments, other_segments):
+        if source_box and any(item["overlay"] == overlay_index for item in members):
+            return list(other_members)
+
+    return []
+
+
+def _sequence_disclosure(
+    alignment: Mapping[str, Any],
+    overlay_index: int,
+    before: int | None,
+    after: int | None,
+    counterpart: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Words of the other version that sit where the overlay sits in the text.
+
+    Returns the disclosed fragments and all overlay indices in the same gap.
+    Gaps that also contain unmatched visible words of the redacted version
+    are edits, not redactions, and are skipped.
+    """
+
+    if before is None and after is None:
+        return [], [overlay_index]
+
+    start = -1 if before is None else before
+    end = len(alignment["source"]) if after is None else after
+    gap_items = alignment["source"][start + 1:end]
+    overlays = [item["overlay"] for item in gap_items if item.get("placeholder")]
+    other_start = -1 if before is None else alignment["mapping"][before]
+    other_end = len(alignment["other"]) if after is None else alignment["mapping"][after]
+    other_items = alignment["other"][other_start + 1:other_end]
+
+    if any(not item.get("placeholder") for item in gap_items):
+        # Text visible here but hidden in the other version: pair the runs
+        # only when both gaps alternate box/text in mirrored order.
+        words = _paired_segment(gap_items, other_items, overlay_index)
+    else:
+        words = [item for item in other_items if not item.get("placeholder")]
+
+    limit = MAX_GAP_WORDS if before is not None and after is not None else MAX_EDGE_GAP_WORDS
+
+    if not words or len(words) > limit:
+        return [], overlays
+
+    by_fragment: dict[int, list[dict[str, Any]]] = {}
+
+    for word in words:
+        by_fragment.setdefault(word["fragment"], []).append(word)
+
+    disclosed = []
+
+    for fragment_index, members in by_fragment.items():
+        fragment = counterpart["visible"][fragment_index]
+
+        if len(members) == len(fragment.get("words", [])):
+            disclosed.append(fragment)
+            continue
+
+        entry = {
+            "bbox": (
+                min(word["bbox"][0] for word in members),
+                min(word["bbox"][1] for word in members),
+                max(word["bbox"][2] for word in members),
+                max(word["bbox"][3] for word in members),
+            ),
+            "order": fragment["order"],
+            "characters": sum(word["characters"] for word in members),
+            "digest": "|".join(word["digest"] for word in members),
+        }
+
+        if "text" in members[0]:
+            entry["text"] = " ".join(word["text"] for word in members)
+
+        disclosed.append(entry)
+
+    return disclosed, overlays
+
+
 def _disclosures(
     source: Mapping[str, Any],
     other: Mapping[str, Any],
@@ -341,7 +691,7 @@ def _disclosures(
     findings = []
 
     for page in source["pages"]:
-        # Only pages with a black box can disclose anything; skipping the
+        # Only pages with a redaction box can disclose anything; skipping the
         # rest keeps the page matching bounded for long documents.
         if page["analysis_skipped"] or not page["overlays"]:
             continue
@@ -352,22 +702,22 @@ def _disclosures(
             continue
 
         matched_pages += 1
+        alignment = _alignment(page, counterpart)
+        consumed: set[int] = set()
 
         for overlay_index, overlay in enumerate(page["overlays"], start=1):
-            disclosed = []
+            if overlay_index - 1 in consumed:
+                continue
 
-            for fragment in counterpart["visible"]:
-                if _coverage(fragment["bbox"], overlay) < REGION_MIN_FRAGMENT_COVERAGE:
-                    continue
+            method, offset, before, after = _local_shift(alignment, overlay_index - 1)
 
-                shown_in_source = any(
-                    visible["digest"] == fragment["digest"]
-                    and _coverage(fragment["bbox"], visible["bbox"]) >= VISIBLE_MATCH_MIN_OVERLAP
-                    for visible in page["visible"]
+            if method == ALIGNMENT_SEQUENCE:
+                disclosed, gap_overlays = _sequence_disclosure(
+                    alignment, overlay_index - 1, before, after, counterpart
                 )
-
-                if not shown_in_source:
-                    disclosed.append(fragment)
+                consumed.update(gap_overlays)
+            else:
+                disclosed = _geometric_disclosure(page, counterpart, overlay, offset)
 
             if not disclosed:
                 continue
@@ -382,6 +732,8 @@ def _disclosures(
                 "other_page_number": counterpart["page_number"],
                 "overlay_id": overlay_index,
                 "page_match_basis": basis,
+                "overlay_kind": page["overlay_kinds"][overlay_index - 1],
+                "alignment": method,
                 "fragment_count": len(disclosed),
                 "character_count": sum(item["characters"] for item in disclosed),
                 "also_recoverable_in_source": also_covered,
@@ -525,6 +877,13 @@ def _analyze(
                     "also_recoverable_region_count": sum(
                         bool(item["also_recoverable_in_source"]) for item in findings
                     ),
+                    "disclosed_region_kinds": {
+                        kind: sum(item["overlay_kind"] == kind for item in findings)
+                        for kind in OVERLAY_KINDS
+                    },
+                    "shifted_layout_region_count": sum(
+                        item["alignment"] != ALIGNMENT_GEOMETRY for item in findings
+                    ),
                 }
 
                 if findings:
@@ -600,6 +959,7 @@ def cross_document_disclosure_texts(source_paths: Sequence[Path]) -> list[dict[s
             "other_document_name": item["other"]["document_name"],
             "other_page_number": item["other_page_number"],
             "also_recoverable_in_source": bool(item["also_recoverable_in_source"]),
+            "overlay_kind": item["overlay_kind"],
             "lines": [str(fragment.get("text", "")) for fragment in item["_fragments"]],
         }
         for item in findings
@@ -704,6 +1064,13 @@ def sanitized_cross_document_payload(value: Any) -> dict[str, Any] | None:
                     if _bounded_int(page, 100_000)
                 ],
                 "also_recoverable_region_count": _bounded_int(item.get("also_recoverable_region_count")),
+                "shifted_layout_region_count": _bounded_int(item.get("shifted_layout_region_count")),
+                "disclosed_region_kinds": {
+                    kind: _bounded_int((item.get("disclosed_region_kinds") or {}).get(kind))
+                    if isinstance(item.get("disclosed_region_kinds"), Mapping)
+                    else 0
+                    for kind in OVERLAY_KINDS
+                },
             }
         )
 
@@ -759,6 +1126,25 @@ ORIGIN_LABELS_DE = {
 }
 
 
+def _region_details_de(pair: Mapping[str, Any]) -> str:
+    kinds = pair.get("disclosed_region_kinds")
+    parts = []
+
+    if isinstance(kinds, Mapping):
+        for kind, label in (("white", "weiße Balken"), ("image", "Bild-Schwärzungen")):
+            count = _bounded_int(kinds.get(kind))
+
+            if count:
+                parts.append(f"{count} {label}")
+
+    shifted = _bounded_int(pair.get("shifted_layout_region_count"))
+
+    if shifted:
+        parts.append(f"{shifted} über verschobenes Layout zugeordnet")
+
+    return "davon " + ", ".join(parts) if parts else ""
+
+
 def format_cross_document_summary(payload: Mapping[str, Any] | None) -> str:
     if not isinstance(payload, Mapping):
         return ""
@@ -791,6 +1177,10 @@ def format_cross_document_summary(payload: Mapping[str, Any] | None) -> str:
             f"sind in {names.get(pair.get('other_id'), pair.get('other_id'))} lesbar "
             f"({ORIGIN_LABELS_DE.get(str(pair.get('origin_state')), '')})."
         )
+        details = _region_details_de(pair)
+
+        if details:
+            lines.append(f"  {details}")
 
     return "\n".join(lines)
 
@@ -849,6 +1239,8 @@ def write_cross_document_disclosures(
                 f"(sha256 {item['source']['sha256_prefix']}), page {item['page_number']}, box [{box}]",
                 f"  readable_in: {item['other']['document_name']} "
                 f"(sha256 {item['other']['sha256_prefix']}), page {item['other_page_number']}",
+                f"  box_kind: {item['overlay_kind']}",
+                f"  matched_by: {item['alignment']}",
                 f"  also_recoverable_in_redacted_version: {'yes' if item['also_recoverable_in_source'] else 'no'}",
             ]
         )

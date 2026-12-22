@@ -49,7 +49,7 @@ class EvaluationTests(unittest.TestCase):
     def test_cross_document_cases_evaluated_and_negative_controls_remain_negative(self):
         result = run_evaluation(domains=["correlation", "pipeline_competition"], repeat=2)
         self.assertEqual(result["status_counts"]["unsupported"], 0)
-        self.assertEqual(result["status_counts"]["evaluated"], 7)
+        self.assertEqual(result["status_counts"]["evaluated"], 11)
         self.assertEqual(result["overall_metrics"]["evaluated"], result["status_counts"]["evaluated"])
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
         self.assertTrue(result["determinism"]["stable"])

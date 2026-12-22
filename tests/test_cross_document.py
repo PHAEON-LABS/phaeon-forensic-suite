@@ -332,3 +332,149 @@ class CrossDocumentCliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverlayKindTests(CrossDocumentFixture):
+    def test_white_box_over_removed_line_discloses(self):
+        redacted = self.pdf("white", removed=(1,), box_kind="white", document_id=b"W" * 16)
+        original = self.pdf("original", document_id=b"W" * 16)
+
+        payload = analyze_cross_document_set([redacted, original])
+
+        self.assertEqual(payload["status"], "disclosure_detected")
+        self.assertEqual(payload["disclosed_region_count"], 1)
+        kinds = payload["pairs"][0]["disclosed_region_kinds"]
+        self.assertEqual(kinds, {"black": 0, "white": 1, "image": 0})
+
+    def test_white_background_under_text_is_not_a_redaction(self):
+        page = extract_pdf_text_layers(self.pdf("cells", background=(1, 2)))["pages"][0]
+
+        self.assertEqual(page["overlays"], [])
+
+        edited = self.pdf("edited", lines=(*LINES[:1], "Ganz anderer Inhalt hier", *LINES[2:]), background=(1,), document_id=b"E" * 16)
+        original = self.pdf("original", background=(1,), document_id=b"E" * 16)
+        payload = analyze_cross_document_set([edited, original])
+
+        self.assertEqual(payload["disclosed_region_count"], 0)
+
+    def test_dark_image_over_line_counts_as_overlay(self):
+        covered = self.pdf("image", covered=(2,), box_kind="image", document_id=b"I" * 16)
+        page = extract_pdf_text_layers(covered)["pages"][0]
+
+        self.assertEqual(page["overlay_kinds"], ["image"])
+        self.assertTrue(any(fragment["covered"] for fragment in page["fragments"]))
+
+        removed = self.pdf("image-removed", removed=(1,), box_kind="image", document_id=b"I" * 16)
+        original = self.pdf("original", document_id=b"I" * 16)
+        payload = analyze_cross_document_set([removed, original])
+
+        self.assertEqual(payload["pairs"][0]["disclosed_region_kinds"]["image"], 1)
+
+    def test_image_overlay_is_flagged_in_single_document_recoverability(self):
+        from forensic_suite.engines.pdf_structure import analyze_pdf_structure
+
+        result = analyze_pdf_structure(self.pdf("image", covered=(2,), box_kind="image"))
+        candidates = [
+            item
+            for page in result["pages"]
+            for item in page["overlay_candidates"]
+        ]
+
+        self.assertTrue(any(item.get("source") == "image" for item in candidates))
+        self.assertGreater(result["pages"][0]["text_overlay_overlap_count"], 0)
+
+    def test_sanitizer_bounds_region_kinds(self):
+        from forensic_suite.core.cross_document import sanitized_cross_document_payload
+
+        payload = sanitized_cross_document_payload(
+            {"schema": "cross_document_correlation_v1", "pairs": [{"source_id": "doc-1", "other_id": "doc-2", "disclosed_region_kinds": {"white": -4, "image": "x", "evil": 9}}]}
+        )
+
+        self.assertEqual(payload["pairs"][0]["disclosed_region_kinds"], {"black": 0, "white": 0, "image": 0})
+
+
+class ShiftedLayoutTests(CrossDocumentFixture):
+    def findings(self, first, second):
+        from forensic_suite.core.cross_document import _analyze
+
+        payload, findings = _analyze([first, second], keep_text=True)
+        return payload, [
+            (item["source"]["document_name"], item["alignment"], [fragment.get("text") for fragment in item["_fragments"]])
+            for item in findings
+        ]
+
+    def test_inserted_header_line_is_followed_by_shift(self):
+        redacted = self.pdf("a-redacted", removed=(1,), document_id=LINEAGE)
+        other = self.pdf("b-other", header_lines=("Entwurfsfassung",), x_offset=15, document_id=LINEAGE)
+
+        payload, findings = self.findings(redacted, other)
+
+        self.assertEqual(findings, [("a-redacted.pdf", "shifted_geometry", [LINES[1]])])
+        self.assertEqual(payload["pairs"][0]["shifted_layout_region_count"], 1)
+        self.assertNotIn(LINES[1], serialized(payload))
+
+    def test_changed_line_spacing_is_followed_through_the_text(self):
+        redacted = self.pdf("a-redacted", removed=(1, 2), document_id=LINEAGE)
+        other = self.pdf("b-other", line_spacing=29, document_id=LINEAGE)
+
+        _, findings = self.findings(redacted, other)
+
+        self.assertEqual(findings, [("a-redacted.pdf", "text_sequence", [LINES[1], LINES[2]])])
+
+    def test_versions_redacting_different_lines_disclose_each_other(self):
+        first = self.pdf("a-first", removed=(1,), document_id=LINEAGE)
+        second = self.pdf("b-second", removed=(2,), line_spacing=29, document_id=LINEAGE)
+
+        _, findings = self.findings(first, second)
+
+        self.assertEqual(
+            sorted(findings),
+            [("a-first.pdf", "text_sequence", [LINES[1]]), ("b-second.pdf", "text_sequence", [LINES[2]])],
+        )
+
+    def test_shifted_versions_with_the_same_redaction_disclose_nothing(self):
+        first = self.pdf("a-first", removed=(1,), document_id=LINEAGE)
+        second = self.pdf("b-second", removed=(1,), header_lines=("Entwurfsfassung",), line_spacing=27, document_id=LINEAGE)
+
+        payload, findings = self.findings(first, second)
+
+        self.assertEqual(findings, [])
+        self.assertEqual(payload["status"], "related_no_disclosure")
+
+    def test_edited_text_next_to_a_box_is_not_attributed(self):
+        edited = (LINES[0], "Abschnitt vollstaendig neu formuliert", *LINES[2:])
+        first = self.pdf("a-first", lines=edited, removed=(2,), document_id=LINEAGE)
+        second = self.pdf("b-second", line_spacing=29, document_id=LINEAGE)
+
+        _, findings = self.findings(first, second)
+
+        self.assertEqual(findings, [])
+
+    def test_same_line_text_objects_keep_their_positions(self):
+        from pypdf import PdfReader, PdfWriter
+
+        from forensic_suite.core.pdf_validation_corpus import _add_basic_page, _write_pdf
+        from forensic_suite.engines.pdf_structure import _pypdf_page_inventory
+
+        path = self.root / "same-line.pdf"
+        writer = PdfWriter()
+        _add_basic_page(
+            writer,
+            b"BT /F1 12 Tf 100 700 Td (Eins) Tj ET\n0 g 150 696 40 18 re f\nBT /F1 12 Tf 200 700 Td (Zwei) Tj ET\n",
+        )
+        _write_pdf(writer, path)
+        inventory = _pypdf_page_inventory(PdfReader(path).pages[0], page_number=1, collect_text_layer=True)
+
+        boxes = {fragment["text"]: fragment["bbox"][0] for fragment in inventory["_text_layer"]["fragments"]}
+        self.assertEqual(boxes, {"Eins": 100.0, "Zwei": 200.0})
+
+
+class RegionDetailSummaryTests(CrossDocumentFixture):
+    def test_summary_names_white_boxes_and_shifted_layout(self):
+        from forensic_suite.core.cross_document import format_cross_document_summary
+
+        redacted = self.pdf("a-redacted", removed=(1,), box_kind="white", document_id=LINEAGE)
+        other = self.pdf("b-other", header_lines=("Entwurfsfassung",), document_id=LINEAGE)
+        summary = format_cross_document_summary(analyze_cross_document_set([redacted, other]))
+
+        self.assertIn("davon 1 weiße Balken, 1 über verschobenes Layout zugeordnet", summary)

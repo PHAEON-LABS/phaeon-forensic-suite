@@ -48,6 +48,7 @@ FORM_TRAVERSAL_REASON_CODES = (
     FORM_TRAVERSAL_INVOCATION_LIMIT,
     FORM_TRAVERSAL_UNREADABLE,
 )
+_TEXT_SHOW_OPERATORS = frozenset({b"Tj", b"TJ", b"'", b'"'})
 _IDENTITY_MATRIX = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 MAX_CLIP_BOXES = 64
 CLIP_UNRESOLVED_REASON = "overlay_clip_unresolved"
@@ -373,6 +374,102 @@ def _color_class(
 
         if max(c, m, y, k) <= 0.08:
             return "white"
+
+    return None
+
+
+MAX_IMAGE_OVERLAY_PIXELS = 4_000_000
+IMAGE_DARK_LEVEL = 60
+IMAGE_BRIGHT_LEVEL = 235
+IMAGE_MIN_UNIFORM_FRACTION = 0.9
+
+
+def _image_luma(image: Any) -> Any:
+    """Decoded 8-bit luma of an image XObject, or None if unsupported."""
+
+    import numpy as np
+
+    width = int(image.get("/Width", 0) or 0)
+    height = int(image.get("/Height", 0) or 0)
+
+    if width <= 0 or height <= 0 or width * height > MAX_IMAGE_OVERLAY_PIXELS:
+        return None
+
+    if image.get("/ImageMask") or image.get("/SMask") is not None or image.get("/Mask") is not None:
+        return None
+
+    filters = _dereference(image.get("/Filter"))
+
+    if filters is None:
+        names = []
+    elif isinstance(filters, (list, tuple)) or hasattr(filters, "__iter__") and not isinstance(filters, str):
+        names = [str(item) for item in filters]
+    else:
+        names = [str(filters)]
+
+    if names and names[-1] == "/DCTDecode":
+        import cv2
+
+        decoded = cv2.imdecode(np.frombuffer(image.get_data(), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        return decoded
+
+    if any(name in {"/JPXDecode", "/JBIG2Decode", "/CCITTFaxDecode"} for name in names):
+        return None
+
+    if int(image.get("/BitsPerComponent", 8) or 8) != 8:
+        return None
+
+    space = _dereference(image.get("/ColorSpace"))
+
+    if isinstance(space, (list, tuple)) or (hasattr(space, "__getitem__") and not isinstance(space, str) and str(space).startswith("[")):
+        try:
+            family = str(space[0])
+            components = int(_dereference(space[1]).get("/N", 0)) if family == "/ICCBased" else 0
+        except Exception:
+            return None
+    else:
+        family = str(space)
+        components = {"/DeviceGray": 1, "/DeviceRGB": 3, "/DeviceCMYK": 4}.get(family, 0)
+
+    if components not in {1, 3, 4}:
+        return None
+
+    data = np.frombuffer(image.get_data(), dtype=np.uint8)
+
+    if data.size < width * height * components:
+        return None
+
+    pixels = data[: width * height * components].reshape(height, width, components).astype(np.float32)
+
+    if components == 1:
+        return pixels[:, :, 0].astype(np.uint8)
+
+    if components == 3:
+        luma = 0.299 * pixels[:, :, 0] + 0.587 * pixels[:, :, 1] + 0.114 * pixels[:, :, 2]
+        return luma.astype(np.uint8)
+
+    ink = pixels / 255.0
+    rgb = (1.0 - np.minimum(1.0, ink[:, :, :3] + ink[:, :, 3:4])) * 255.0
+    luma = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    return luma.astype(np.uint8)
+
+
+def _image_color_class(image: Any) -> str | None:
+    """'black' or 'white' for an image that is one uniform dark or bright area."""
+
+    try:
+        luma = _image_luma(image)
+    except Exception:
+        return None
+
+    if luma is None or luma.size == 0:
+        return None
+
+    if float((luma <= IMAGE_DARK_LEVEL).mean()) >= IMAGE_MIN_UNIFORM_FRACTION:
+        return "black"
+
+    if float((luma >= IMAGE_BRIGHT_LEVEL).mean()) >= IMAGE_MIN_UNIFORM_FRACTION:
+        return "white"
 
     return None
 
@@ -860,6 +957,62 @@ def _pypdf_page_inventory(
 
         clip_boxes = intersected
 
+    # pypdf reports a stale text matrix for text that continues a line in a
+    # new text object; the text position is therefore tracked here and the
+    # start of each flushed run is taken from the show operator itself.
+    text_state = {
+        "tm": list(_IDENTITY_MATRIX),
+        "lm": list(_IDENTITY_MATRIX),
+        "leading": 0.0,
+        "pending": [],
+        "in_show": False,
+    }
+
+    def track_text(op: bytes, args: Any, cm: Any) -> None:
+        def move(tx: float, ty: float) -> None:
+            text_state["lm"] = list(_matrix_multiply((1.0, 0.0, 0.0, 1.0, tx, ty), text_state["lm"]))
+            text_state["tm"] = list(text_state["lm"])
+
+        try:
+            if op == b"BT":
+                text_state["tm"] = list(_IDENTITY_MATRIX)
+                text_state["lm"] = list(_IDENTITY_MATRIX)
+            elif op in {b"Td", b"TD"} and len(args) >= 2:
+                if op == b"TD":
+                    text_state["leading"] = -_number(args[1])
+                move(_number(args[0]), _number(args[1]))
+            elif op == b"Tm" and len(args) >= 6:
+                text_state["lm"] = [_number(value) for value in args[:6]]
+                text_state["tm"] = list(text_state["lm"])
+            elif op == b"TL" and args:
+                text_state["leading"] = _number(args[0])
+            elif op in {b"T*", b"'", b'"'}:
+                move(0.0, -text_state["leading"])
+
+            if op in _TEXT_SHOW_OPERATORS:
+                text_state["pending"].append((list(text_state["tm"]), list(cm)))
+                del text_state["pending"][:-64]
+                text_state["in_show"] = True
+        except Exception:
+            text_state["pending"].clear()
+
+    def text_start(tm: Any, cm: Any) -> tuple[Any, Any]:
+        pending = text_state["pending"]
+
+        if not pending:
+            return tm, cm
+
+        start = pending[0]
+
+        if text_state["in_show"]:
+            # Flushed while a new show operator is being processed: the
+            # remaining run starts at that operator.
+            del pending[:-1]
+        else:
+            pending.clear()
+
+        return start
+
     def operand_before(op, args, cm, tm):
         nonlocal operator_index
         nonlocal fill_color
@@ -873,6 +1026,7 @@ def _pypdf_page_inventory(
 
         operator_index += 1
         frame = frames[-1]
+        track_text(op, args, cm)
 
         if op == b"q":
             graphics_stack.append(
@@ -1070,6 +1224,7 @@ def _pypdf_page_inventory(
         color_class: str | None,
         *,
         clipped: bool,
+        source: str = "path",
     ) -> None:
         frame = frames[-1]
 
@@ -1104,6 +1259,9 @@ def _pypdf_page_inventory(
         if frame["depth"]:
             rectangle["form_depth"] = frame["depth"]
 
+        if source == "image":
+            rectangle["source"] = "image"
+
         if clip_unresolved:
             rectangle["clip_state"] = "unresolved"
         elif clipped:
@@ -1112,6 +1270,9 @@ def _pypdf_page_inventory(
         rectangles.append(rectangle)
 
     def operand_after(op, args, cm, tm):
+        if op in _TEXT_SHOW_OPERATORS:
+            text_state["in_show"] = False
+
         if op == b"Do" and args:
             invoke_form(args[0], cm)
 
@@ -1122,6 +1283,8 @@ def _pypdf_page_inventory(
         font_dictionary,
         font_size,
     ):
+        tm, cm = text_start(tm, cm)
+
         if len(text_fragments) >= MAX_TEXT_FRAGMENTS:
             return
 
@@ -1170,6 +1333,48 @@ def _pypdf_page_inventory(
 
         text_fragments.append(fragment)
 
+    image_classes: dict[Any, str | None] = {}
+
+    def record_image(reference: Any, image: Any, local_cm: Any) -> None:
+        if len(rectangles) >= MAX_RECTANGLES:
+            return
+
+        identity = _xobject_identity(reference)
+
+        if identity not in image_classes:
+            image_classes[identity] = _image_color_class(image)
+
+        color_class = image_classes[identity]
+
+        if color_class is None:
+            return
+
+        box = _clip_box(
+            _transform_rectangle(0.0, 0.0, 1.0, 1.0, effective_matrix(local_cm)),
+            frames[-1]["clip"],
+        )
+
+        if box is None:
+            return
+
+        if clip_unresolved or clip_boxes is None:
+            pieces = [box]
+        else:
+            pieces = [
+                piece
+                for piece in (_clip_box(box, clip) for clip in clip_boxes)
+                if piece is not None
+            ]
+
+        for piece in pieces:
+            record_rectangle(
+                piece,
+                operator_index,
+                color_class,
+                clipped=piece != box,
+                source="image",
+            )
+
     def invoke_form(name: Any, local_cm: Any) -> None:
         nonlocal fill_color
         nonlocal fill_alpha
@@ -1188,6 +1393,10 @@ def _pypdf_page_inventory(
             reference = xobjects.get(str(name))
             form = _dereference(reference)
         except Exception:
+            return
+
+        if form is not None and _xobject_subtype(form) == "/Image":
+            record_image(reference, form, local_cm)
             return
 
         if form is None or _xobject_subtype(form) != "/Form":
@@ -1344,11 +1553,7 @@ def _pypdf_page_inventory(
 
         page.extract_text(
             visitor_operand_before=operand_before,
-            visitor_operand_after=(
-                operand_after
-                if mask_page_xobjects
-                else None
-            ),
+            visitor_operand_after=operand_after,
             visitor_text=visitor_text,
         )
     except Exception as exc:
@@ -1639,15 +1844,20 @@ def _pypdf_page_inventory(
                     start=1,
                 )
             ],
-            "overlays": [
-                tuple(
-                    float(value)
-                    for value in rectangle["bbox"]
-                )
-                for rectangle in overlay_candidates
-                if rectangle.get("fill_color_class") == "black"
-            ],
+            "overlays": [],
+            "overlay_kinds": [],
         }
+
+        for rectangle in overlay_candidates:
+            kind = _text_layer_overlay_kind(rectangle, text_fragments)
+
+            if kind is None:
+                continue
+
+            text_layer["overlays"].append(
+                tuple(float(value) for value in rectangle["bbox"])
+            )
+            text_layer["overlay_kinds"].append(kind)
 
     inventory = {
         "page_number": page_number,
@@ -1756,6 +1966,41 @@ def _xobject_dictionary(
         return {}
 
     return xobjects
+
+
+def _text_layer_overlay_kind(
+    rectangle: dict[str, Any],
+    text_fragments: list[dict[str, Any]],
+) -> str | None:
+    """Overlay kind for cross-document matching, or None.
+
+    Black boxes always count. A white box only counts as a redaction when
+    no text is painted on top of it later; otherwise it is a background.
+    """
+
+    color = rectangle.get("fill_color_class")
+
+    if color not in {"black", "white"}:
+        return None
+
+    bbox = tuple(float(value) for value in rectangle["bbox"])
+
+    if color == "white":
+        paint_order = int(rectangle.get("paint_order", 0))
+
+        for fragment in text_fragments:
+            if int(fragment["operator_order"]) <= paint_order:
+                continue
+
+            fragment_box = tuple(float(value) for value in fragment["bbox"])
+
+            if _intersection_area(fragment_box, bbox) >= 0.5 * max(1e-6, _area(fragment_box)):
+                return None
+
+    if rectangle.get("source") == "image":
+        return "image"
+
+    return color
 
 
 def _xobject_subtype(value: Any) -> str:
@@ -3076,6 +3321,7 @@ def extract_pdf_text_layers(path: Path) -> dict[str, Any]:
             layer = inventory.get("_text_layer") or {
                 "fragments": [],
                 "overlays": [],
+                "overlay_kinds": [],
             }
             pages.append(
                 {
@@ -3089,6 +3335,7 @@ def extract_pdf_text_layers(path: Path) -> dict[str, Any]:
                     ),
                     "fragments": layer["fragments"],
                     "overlays": layer["overlays"],
+                    "overlay_kinds": layer.get("overlay_kinds", []),
                 }
             )
 

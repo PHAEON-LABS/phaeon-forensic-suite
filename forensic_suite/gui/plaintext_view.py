@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from forensic_suite.core.plaintext_results import plaintext_image_path
+from forensic_suite.core.plaintext_results import overlay_kind_label, plaintext_image_path
 
 MAX_IMAGE_WIDTH = 520
 
@@ -105,7 +105,7 @@ def build_plaintext_widget(
         for item in document.get("cross_document", []) or []:
             layout.addWidget(
                 _label(
-                    f"Seite {item.get('page_number')}: lesbar in "
+                    f"Seite {item.get('page_number')} ({overlay_kind_label(item.get('overlay_kind'))}): lesbar in "
                     f"{item.get('other_document_name')} (Seite {item.get('other_page_number')})"
                 )
             )
