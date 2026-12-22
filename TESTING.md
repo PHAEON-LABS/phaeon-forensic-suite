@@ -19,10 +19,10 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 ./run_tests.sh
 ```
 
-Aktueller Stand fuer `2.23-dev`:
+Aktueller Stand fuer `2.24-dev`:
 
 ```text
-438 Tests OK
+451 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
@@ -553,3 +553,22 @@ Perfekte synthetische Evaluation- oder Benchmarkwerte sind kein Nachweis
 universeller oder realer Genauigkeit. In Phase 1 werden Produktionsschwellen
 aufgrund von Robustheitsfehlern nicht nachjustiert; neue Schwächen werden für eine
 spätere Härtungsphase sichtbar dokumentiert.
+
+## Testseite mit bekanntem Text
+
+Fuer Messungen an echtem Papier, echten Stiften und echten Scannern:
+
+```bash
+./forensic_testpage.py --erzeugen ~/testseite
+# drucken, schwaerzen, scannen/fotografieren, nur die Bilder nach input/
+./run_cli.sh --klartext --no-report
+./forensic_testpage.py --auswerten
+```
+
+Die Auswertung nennt je Feld die Aehnlichkeit mit dem bekannten Text und
+enthaelt keinen Text. Ablauf und Aufnahmetipps: `docs/ANLEITUNG.md`,
+Abschnitt 6. Gezielte Tests:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_scan_redaction_ocr tests.test_test_page -v
+```

@@ -1605,7 +1605,17 @@ function renderPlaintext(documentName) {
     for (const box of Array.isArray(data.scan_boxes) ? data.scan_boxes : []) {
         html += "<p><b>Seite " + escapeHtml(box.page_number) + ", "
             + escapeHtml(box.box_id) + ":</b> " + escapeHtml(box.status)
-            + " (Kanal " + escapeHtml(box.best_channel || "-") + ")</p><div class='plaintext-images'>";
+            + " (Kanal " + escapeHtml(box.best_channel || "-") + ")</p>";
+
+        if (box.ocr && Array.isArray(box.ocr.lines) && box.ocr.lines.length) {
+            html += "<p class='small'>Texterkennung (Vorschlag, "
+                + (box.ocr.certain ? "sicher" : "unsicher") + ", "
+                + escapeHtml(Math.round(Number(box.ocr.confidence) || 0)) + " %, Ansicht "
+                + escapeHtml(box.ocr.view) + (box.ocr.mirrored ? ", gespiegelt" : "") + ")</p>"
+                + renderPlaintextLines(box.ocr.lines);
+        }
+
+        html += "<div class='plaintext-images'>";
 
         for (const image of Array.isArray(box.images) ? box.images : []) {
             html += "<figure><img alt='' data-plaintext-image='" + escapeHtml(image.file)

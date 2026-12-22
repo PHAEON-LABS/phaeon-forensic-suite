@@ -139,6 +139,37 @@ def _cross_document_disclosures(source_paths: tuple[Path, ...]) -> dict[str, lis
     return grouped
 
 
+def _box_reading(image: Any, box: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Text recognition for one box; None when unavailable or unreadable."""
+
+    try:
+        from forensic_suite.engines.scan_redaction_ocr import read_box_text
+
+        reading = read_box_text(image, dict(box))
+    except Exception:
+        return None
+
+    if not reading:
+        return None
+
+    return {
+        "lines": [_bounded_text(line) for line in str(reading["text"]).splitlines() if line.strip()][:20],
+        "confidence": float(reading["confidence"]),
+        "certain": bool(reading["certain"]),
+        "view": str(reading["view"]),
+        "mirrored": bool(reading["mirrored"]),
+    }
+
+
+def ocr_label(reading: Mapping[str, Any]) -> str:
+    certainty = "sicher" if reading.get("certain") else "unsicher"
+    mirrored = ", gespiegelt" if reading.get("mirrored") else ""
+    return (
+        f"Texterkennung (Vorschlag, {certainty}, {float(reading.get('confidence', 0)):.0f} %, "
+        f"Ansicht {reading.get('view', '')}{mirrored})"
+    )
+
+
 def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
     import cv2
 
@@ -189,15 +220,19 @@ def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
                 cv2.imwrite(str(target / file_name), cv2.flip(views[box["best_channel"] + "_clahe"], 1))
                 images.append({"label": box["best_channel"] + "_mirrored", "file": file_name})
 
-            entries.append(
-                {
-                    "page_number": int(page.page_number),
-                    "box_id": box["box_id"],
-                    "status": box["status"],
-                    "best_channel": box["best_channel"],
-                    "images": images,
-                }
-            )
+            entry = {
+                "page_number": int(page.page_number),
+                "box_id": box["box_id"],
+                "status": box["status"],
+                "best_channel": box["best_channel"],
+                "images": images,
+            }
+            reading = _box_reading(image, box)
+
+            if reading is not None:
+                entry["ocr"] = reading
+
+            entries.append(entry)
 
     return entries
 
@@ -327,6 +362,13 @@ def format_plaintext_document(document: Mapping[str, Any]) -> str:
         lines.extend(f"    {line}" for line in item.get("lines", []))
 
     boxes = document.get("scan_boxes", [])
+
+    for box in boxes:
+        reading = box.get("ocr") if isinstance(box, Mapping) else None
+
+        if isinstance(reading, Mapping) and reading.get("lines"):
+            lines.append(f"  Seite {box.get('page_number')}, {box.get('box_id')}: {ocr_label(reading)}")
+            lines.extend(f"    {line}" for line in reading.get("lines", []))
 
     if boxes:
         lines.append(f"  Scan-Balken mit Ausschnitten: {len(boxes)}")

@@ -335,13 +335,27 @@ def _source_image(result: Mapping[str, Any]) -> Any:
     return image if image is not None and image.size else None
 
 
+def _read_box(image: Any, box: Mapping[str, Any]) -> dict[str, Any] | None:
+    try:
+        from forensic_suite.engines.scan_redaction_ocr import read_box_text
+
+        return read_box_text(image, dict(box))
+    except Exception:
+        return None
+
+
 def export_scan_redactions(
     results: Iterable[Mapping[str, Any]],
     destination: str | Path,
     *,
     include_uniform: bool = False,
+    read_text: bool = True,
 ) -> Path:
-    """Explicit opt-in export of enhanced box crops for review."""
+    """Explicit opt-in export of enhanced box crops for review.
+
+    With ``read_text`` the boxes with structure are also run through text
+    recognition; suggestions are written to ``texterkennung.txt``.
+    """
 
     import cv2
 
@@ -362,6 +376,7 @@ def export_scan_redactions(
         "truncated": False,
     }
     files = 0
+    readings: list[str] = []
 
     try:
         for page_index, result in enumerate(results, start=1):
@@ -420,11 +435,33 @@ def export_scan_redactions(
                     artifacts.append(mirrored)
                     files += 1
 
+                if read_text and box["status"] in (BOX_STRUCTURE, BOX_WEAK):
+                    reading = _read_box(image, box)
+
+                    if reading is not None:
+                        readings.extend(
+                            [
+                                f"{page_id} {box['box_id']}: confidence {reading['confidence']:.0f} %, "
+                                f"view {reading['view']}{', mirrored' if reading['mirrored'] else ''}"
+                                f"{'' if reading['certain'] else ', UNCERTAIN'}",
+                                *(f"  {line}" for line in str(reading["text"]).splitlines() if line.strip()),
+                                "",
+                            ]
+                        )
+
                 page_entry["boxes"].append({**box, "artifacts": artifacts})
 
             manifest["pages"].append(page_entry)
 
         manifest["artifact_count"] = files
+        manifest["text_suggestion_count"] = sum(1 for line in readings if line and not line.startswith(" "))
+
+        if readings:
+            (temporary / "texterkennung.txt").write_text(
+                "\n".join([EXPORT_NOTICE, "Text recognition suggestions, not verified readings.", "", *readings]),
+                encoding="utf-8",
+            )
+
         (temporary / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",

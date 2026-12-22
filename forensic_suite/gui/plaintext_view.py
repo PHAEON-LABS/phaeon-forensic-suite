@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from forensic_suite.core.plaintext_results import overlay_kind_label, plaintext_image_path
+from forensic_suite.core.plaintext_results import ocr_label, overlay_kind_label, plaintext_image_path
 
 MAX_IMAGE_WIDTH = 520
 
@@ -119,6 +119,12 @@ def build_plaintext_widget(
                     f"{box.get('status')} (Kanal {box.get('best_channel') or '-'})"
                 )
             )
+            reading = box.get("ocr")
+
+            if isinstance(reading, Mapping) and reading.get("lines"):
+                layout.addWidget(_label(ocr_label(reading)))
+                layout.addWidget(_text_block(reading.get("lines", []) or []))
+
             grid = QGridLayout()
 
             for column, image in enumerate(box.get("images", []) or []):

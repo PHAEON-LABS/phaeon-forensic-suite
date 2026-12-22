@@ -50,6 +50,24 @@ channel (for photos taken from the back side against the light), plus a
 structure or weak structure are exported; `--export-all-scan-boxes` adds
 uniform boxes. The target directory must not exist yet.
 
+## Text recognition (since 2.24-dev)
+
+For boxes with structure or weak structure, the Klartext store and the
+export also run Tesseract (`deu+eng`, block mode) on the best channel, its
+CLAHE view, the gray CLAHE view and the original crop. Each view is scaled
+to a line height of about 90 px, binarised with Otsu, turned into dark text
+on white and padded. The reading with the highest mean word confidence
+wins; mirrored views are tried when no reading reaches 70 %. Readings below
+50 % or with fewer than three letters or digits are dropped.
+
+- Klartext: `ocr` per box with lines, confidence, `certain` (>= 70 %), the
+  view and whether it was mirrored.
+- Export: `texterkennung.txt` with the suggestions; the manifest only counts
+  them (`text_suggestion_count`).
+- Payloads, reports and logs never contain recognised text.
+
+Code: `forensic_suite/engines/scan_redaction_ocr.py`.
+
 ## Where it appears
 
 - CLI text summary (document line "Scan-Schwärzungen" and page details)

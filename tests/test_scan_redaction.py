@@ -214,7 +214,7 @@ class ScanRedactionExportTests(unittest.TestCase):
         files = sorted(item.name for item in target.iterdir())
         self.assertTrue(any(name.endswith("_mirrored.png") for name in files))
         self.assertTrue(any(name.endswith("_original.png") for name in files))
-        self.assertEqual(manifest["artifact_count"], len(files) - 1)
+        self.assertEqual(manifest["artifact_count"], len([name for name in files if name.endswith(".png")]))
 
     def test_export_can_include_uniform_boxes_and_refuses_existing_target(self):
         results = [self.result("opaque_marker", "deckend")]

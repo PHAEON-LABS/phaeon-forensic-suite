@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.24-dev
+
+- Texterkennung in Scan-Schwaerzungsbalken: Balken mit (schwacher)
+  Struktur werden im Klartext-Modus und im Scan-Export mit Tesseract
+  gelesen (bester Kanal, CLAHE, Grau, Original; gespiegelt bei unsicherer
+  Lesung); Vorschlag mit Sicherheit in Desktop-App, Dashboard und CLI,
+  `texterkennung.txt` im Export; Payloads und Berichte bleiben ohne Text
+- Testseite: `./forensic_testpage.py --erzeugen DIR` schreibt eine
+  druckbare Seite mit acht bekannten Feldern und eine Loesungsdatei;
+  `--auswerten` vergleicht den Klartext-Speicher damit und gibt nur
+  Aehnlichkeitswerte aus (`--zeigen` fuer den gelesenen Text)
+- Benutzeranleitung `docs/ANLEITUNG.md` (Scannen, Fotografieren, Analyse,
+  Ergebnisse, Klartext, Exporte, Testseite, Fehlerbehebung, Grenzen)
+- Stand: 451 Unit-/Regressionstests (1 ohne PySide6 uebersprungen),
+  3 Integrationstests; Evaluation, Benchmark, Robustheit und Korpus
+  unveraendert
+
 ## 2.23-dev
 
 - Scan-Schwaerzungen: schraeg liegende Balken (1 bis 30 Grad, schief

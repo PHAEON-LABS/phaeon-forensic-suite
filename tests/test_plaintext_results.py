@@ -4,6 +4,8 @@ import importlib.util
 import json
 import tempfile
 import unittest
+
+from forensic_suite.engines.scan_redaction_ocr import ocr_available
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -112,6 +114,10 @@ class PlaintextStoreTests(PlaintextFixture):
             self.assertIsNotNone(plaintext_image_path(target, image["file"]))
 
         self.assertIn("mirrored", boxes[0]["images"][-1]["label"])
+
+        if ocr_available():
+            self.assertEqual(boxes[0]["ocr"]["lines"], ["Ansprechpartner Erika Beispiel"])
+            self.assertIn("Texterkennung (Vorschlag", format_plaintext_document(stored["scan"]))
 
     def test_store_is_rebuilt_and_cleared(self):
         target = self.root / "klartext"
