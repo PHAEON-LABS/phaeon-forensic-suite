@@ -13,7 +13,7 @@ from forensic_suite.core.analysis_settings import (
 
 class AnalysisSettingsTests(unittest.TestCase):
     def test_development_version(self):
-        self.assertEqual(VERSION, "2.23-dev")
+        self.assertEqual(VERSION, "2.24-dev")
 
     def test_quick_preset(self):
         settings = load_analysis_settings(
