@@ -21,6 +21,9 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
   werden ausgewertet; die Rekonstruktion wird als Signal ausgewiesen
 - Schwaerzungsbalken als gefuellte Rechteck-Polygone (`m l l l h f`) werden
   wie `re`-Rechtecke als Overlay erkannt
+- datenschutzsicheres Anhang-Inventar (Art, Groesse, eingebettet/extern,
+  ohne Dateinamen und Inhalte); eingebettete PDF-/Office-Dokumente werden
+  als Pruefsignal ausgewiesen
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
@@ -107,7 +110,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.17-dev` umfasst 361
+Der aktuelle Entwicklungsstand `2.17-dev` umfasst 374
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

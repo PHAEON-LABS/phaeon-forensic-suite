@@ -12,6 +12,9 @@ from forensic_suite.core.document_results import (
 from forensic_suite.core.forensic_workspace import (
     sanitized_forensic_workspace,
 )
+from forensic_suite.core.attachment_inventory import (
+    sanitized_attachment_inventory,
+)
 from forensic_suite.core.document_history import (
     sanitized_document_history,
 )
@@ -1110,6 +1113,9 @@ def document_presentation(
         "document_history": _pdf_document_history_presentation(
             document.metadata.get("document_history")
         ),
+        "attachment_inventory": sanitized_attachment_inventory(
+            document.metadata.get("attachment_inventory")
+        ),
         "pdf_structure_risk": _pdf_risk_presentation(
             document.metadata.get("pdf_structure_risk")
         ),
@@ -1334,6 +1340,24 @@ def format_document_presentation(
                     for key in sorted(category_counts)[:8]
                 )
             )
+
+    attachment_inventory = presentation.get("attachment_inventory")
+
+    if (
+        isinstance(attachment_inventory, Mapping)
+        and attachment_inventory.get("attachment_count")
+    ):
+        kinds = attachment_inventory.get("kinds") or {}
+        lines.append(
+            "PDF-Anhänge: "
+            f"{attachment_inventory.get('attachment_count')} "
+            f"(eingebettet {attachment_inventory.get('embedded_count', 0)}, "
+            f"Dokumente {attachment_inventory.get('embedded_document_count', 0)}) "
+            + ", ".join(
+                f"{kind}={kinds.get(kind)}"
+                for kind in sorted(kinds)
+            )
+        )
 
     if isinstance(document_history, Mapping):
         lines.append(

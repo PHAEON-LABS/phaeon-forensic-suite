@@ -556,6 +556,57 @@ def _embedded_file_marker(path: Path) -> None:
     _write_pdf(writer, path)
 
 
+def _attached_source_document(
+    path: Path,
+    *,
+    embedded: bool = True,
+) -> None:
+    writer = PdfWriter()
+    _add_basic_page(writer, PDF_TEXT_COMMAND)
+    filespec = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Filespec"),
+            NameObject("/F"): TextStringObject("synthetic-source.pdf"),
+        }
+    )
+
+    if embedded:
+        stream = DecodedStreamObject()
+        stream.set_data(b"%PDF-1.4\n% synthetic attached source\n")
+        stream.update(
+            {
+                NameObject("/Type"): NameObject("/EmbeddedFile"),
+                NameObject("/Subtype"): NameObject("/application#2Fpdf"),
+                NameObject("/Params"): DictionaryObject(
+                    {NameObject("/Size"): NumberObject(38)}
+                ),
+            }
+        )
+        filespec[NameObject("/EF")] = DictionaryObject(
+            {NameObject("/F"): writer._add_object(stream)}
+        )
+
+    annotation = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Annot"),
+            NameObject("/Subtype"): NameObject("/FileAttachment"),
+            NameObject("/Rect"): ArrayObject(
+                [NumberObject(value) for value in (540, 740, 560, 760)]
+            ),
+            NameObject("/FS"): writer._add_object(filespec),
+            NameObject("/Name"): NameObject("/Paperclip"),
+        }
+    )
+    writer.pages[0][NameObject("/Annots")] = ArrayObject(
+        [writer._add_object(annotation)]
+    )
+    _write_pdf(writer, path)
+
+
+def _external_attachment_reference(path: Path) -> None:
+    _attached_source_document(path, embedded=False)
+
+
 def _document_javascript_action_marker(path: Path) -> None:
     writer = PdfWriter()
     _add_basic_page(
@@ -926,6 +977,50 @@ CORPUS_CASES: tuple[CorpusCase, ...] = (
         },
     ),
     CorpusCase(
+        name="attached_source_document",
+        description=(
+            "FileAttachment annotation embedding a PDF document "
+            "(possible unredacted source)."
+        ),
+        builder=_attached_source_document,
+        expected_summary={
+            "text_overlay_overlaps": 0,
+        },
+        minimum_summary={"text_fragments": 1},
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+        expected_document_history={
+            "status": "document_history_signals_detected",
+            "file_attachment_count": 1,
+            "embedded_document_attachment_count": 1,
+            "external_file_reference_count": 0,
+        },
+    ),
+    CorpusCase(
+        name="external_attachment_reference",
+        description=(
+            "FileAttachment annotation that only references an "
+            "external file."
+        ),
+        builder=_external_attachment_reference,
+        expected_summary={
+            "text_overlay_overlaps": 0,
+        },
+        minimum_summary={"text_fragments": 1},
+        expected_recoverability={
+            "status": "no_recoverable_content_detected",
+            "fragment_count": 0,
+        },
+        expected_document_history={
+            "status": "document_history_signals_detected",
+            "file_attachment_count": 1,
+            "embedded_document_attachment_count": 0,
+            "external_file_reference_count": 1,
+        },
+    ),
+    CorpusCase(
         name="document_javascript_action_marker",
         description="Document-level JavaScript action marker.",
         builder=_document_javascript_action_marker,
@@ -1163,6 +1258,12 @@ def _case_document_history(
         ),
         "file_attachment_count": int(
             history.get("file_attachment_count", 0)
+        ),
+        "embedded_document_attachment_count": int(
+            history.get("embedded_document_attachment_count", 0)
+        ),
+        "external_file_reference_count": int(
+            history.get("external_file_reference_count", 0)
         ),
         "document_action_count": int(
             history.get("document_action_count", 0)

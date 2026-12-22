@@ -120,6 +120,21 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
 
+    def test_attachment_cases_are_evaluated_history_signals(self):
+        result = run_benchmark(
+            case_ids=[
+                "bench:history:attachment-annotation",
+                "bench:history:external-file-reference",
+            ],
+            repeat=2,
+        )
+        self.assertEqual(result["status_counts"]["unsupported"], 0)
+        self.assertTrue(all(row["passed"] and row["stable"] for row in result["cases"]))
+        self.assertEqual(
+            {row["observed_state"] for row in result["cases"]},
+            {"document_history_signals_detected"},
+        )
+
     def test_repeated_symbol_hard_negative_remains_negative(self):
         result = run_benchmark(case_ids=["bench:image-recovery:repeated-symbols"], repeat=1)
         self.assertEqual(result["hard_negative_false_positive_count"], 0)

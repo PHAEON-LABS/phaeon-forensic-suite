@@ -14,6 +14,9 @@ from forensic_suite.core.document_results import (
     FindingSeverity,
     PageAnalysisResult,
 )
+from forensic_suite.core.attachment_inventory import (
+    sanitized_attachment_inventory,
+)
 from forensic_suite.core.document_history import (
     sanitized_document_history,
 )
@@ -795,6 +798,17 @@ def build_document_results(
 
         if document_history is not None:
             document_metadata["document_history"] = document_history
+
+        attachment_inventory = sanitized_attachment_inventory(
+            structure_result.get("attachment_inventory")
+            if isinstance(structure_result, Mapping)
+            else None
+        )
+
+        if attachment_inventory is not None:
+            document_metadata["attachment_inventory"] = (
+                attachment_inventory
+            )
 
         if structure_error:
             document_metadata["pdf_structure_error"] = (

@@ -33,6 +33,8 @@ EXPECTED_CASES = {
     "clipping_path_marker",
     "clipping_hidden_overlay",
     "polygon_overlay_redaction",
+    "attached_source_document",
+    "external_attachment_reference",
     "object_stream_overlay",
     "damaged_xref_overlay",
     "soft_mask_image_mask_marker",

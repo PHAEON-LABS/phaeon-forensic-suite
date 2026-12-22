@@ -445,6 +445,7 @@ class ResultPresentationTests(unittest.TestCase):
                 "image_recoverability",
                 "image_manipulation",
                 "document_history",
+                "attachment_inventory",
                 "pdf_structure_risk",
                 "forensic_workspace",
                 "evidence_graph",

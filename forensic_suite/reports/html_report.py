@@ -498,6 +498,46 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
                         f"<p>{escape(str(notice))}</p>"
                     )
 
+            attachment_inventory = document.get("attachment_inventory")
+
+            if (
+                isinstance(attachment_inventory, dict)
+                and attachment_inventory.get("attachment_count")
+            ):
+                html.append(
+                    "<h4>PDF-Anhänge</h4>"
+                    "<p>"
+                    f"<span class='badge'>Anhänge: "
+                    f"{escape(str(attachment_inventory.get('attachment_count')))}"
+                    "</span>"
+                    f"<span class='badge'>Eingebettet: "
+                    f"{escape(str(attachment_inventory.get('embedded_count', 0)))}"
+                    "</span>"
+                    f"<span class='badge'>Eingebettete Dokumente: "
+                    f"{escape(str(attachment_inventory.get('embedded_document_count', 0)))}"
+                    "</span>"
+                    "</p>"
+                    "<table><tr><th>Quelle</th><th>Seite</th>"
+                    "<th>Eingebettet</th><th>Art</th>"
+                    "<th>Größe (Bytes)</th></tr>"
+                )
+
+                for item in attachment_inventory.get("items", []):
+                    html.append(
+                        "<tr>"
+                        f"<td>{escape(str(item.get('source')))}</td>"
+                        f"<td>{escape(str(item.get('page_number') or '-'))}</td>"
+                        f"<td>{'ja' if item.get('embedded') else 'nein'}</td>"
+                        f"<td>{escape(str(item.get('kind')))}</td>"
+                        f"<td>{escape(str(item.get('size_bytes') if item.get('size_bytes') is not None else '-'))}</td>"
+                        "</tr>"
+                    )
+
+                html.append("</table>")
+                html.append(
+                    f"<p>{escape(str(attachment_inventory.get('notice', '')))}</p>"
+                )
+
             evidence_graph = document.get("evidence_graph")
 
             if evidence_graph:

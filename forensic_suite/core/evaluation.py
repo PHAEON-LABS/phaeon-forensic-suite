@@ -119,7 +119,9 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
     _case("eval:pdf-recovery:layers-ocg", "pdf_recoverability", "optional_content_group_marker", "recoverable_text_present", True, expected_signal_types=("recoverable_text_confirmed",), expected_review_state="recoverable_text_confirmed"),
 
     _case("eval:pdf-history:incremental-update", "pdf_document_history", "synthetic_incremental_update", "document_history_signal", True, expected_signal_types=("incremental_update",)),
-    _case("eval:pdf-history:embedded-file", "pdf_document_history", "embedded_file_marker", "document_history_signal", True, expected_signal_types=("embedded_file",)),
+    _case("eval:pdf-history:embedded-file", "pdf_document_history", "embedded_file_marker", "document_history_signal", True, expected_signal_types=("embedded_file",), forbidden_signal_types=("embedded_document_attachment",)),
+    _case("eval:pdf-history:document-attachment", "pdf_document_history", "attached_source_document", "document_history_signal", True, expected_signal_types=("embedded_file", "embedded_document_attachment")),
+    _case("eval:pdf-history:external-file-reference", "pdf_document_history", "external_attachment_reference", "document_history_signal", True, expected_signal_types=("external_file_reference",), forbidden_signal_types=("embedded_document_attachment",)),
     _case("eval:pdf-history:javascript-action", "pdf_document_history", "document_javascript_action_marker", "document_history_signal", True, expected_signal_types=("active_content",)),
     _case("eval:pdf-history:metadata-inconsistency", "pdf_document_history", "metadata_timestamp_inconsistency", "document_history_signal", True, expected_signal_types=("timestamp_inconsistency",)),
     _case("eval:pdf-history:plain-control", "pdf_document_history", "rectangle_before_text", "document_history_signal", False, negative_control=True),
@@ -276,6 +278,10 @@ def _pdf_observation(case: EvaluationCase, root: Path) -> _Observation:
             signals.add("incremental_update")
         if int(history.get("embedded_file_count", 0)):
             signals.add("embedded_file")
+        if int(history.get("embedded_document_attachment_count", 0)):
+            signals.add("embedded_document_attachment")
+        if int(history.get("external_file_reference_count", 0)):
+            signals.add("external_file_reference")
         if int(history.get("document_javascript_action_count", 0)):
             signals.add("active_content")
         if int(history.get("timestamp_inconsistency_count", 0)):

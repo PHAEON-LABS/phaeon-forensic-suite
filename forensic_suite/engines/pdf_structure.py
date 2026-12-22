@@ -9,6 +9,11 @@ from typing import Any, Mapping
 
 import pikepdf
 from pypdf import PdfReader
+
+from forensic_suite.core.attachment_inventory import (
+    build_attachment_inventory,
+    empty_attachment_inventory,
+)
 from pypdf.generic import (
     ArrayObject,
     DecodedStreamObject,
@@ -2166,6 +2171,7 @@ def _pdf_document_history_signals(
     document_object_signals: Mapping[str, int],
     page_structures: list[Mapping[str, Any]],
     metadata_counts: Mapping[str, int],
+    attachment_inventory: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     file_attachment_count = sum(
         _non_negative_count(
@@ -2209,6 +2215,12 @@ def _pdf_document_history_signals(
             ),
         ),
         "file_attachment_count": file_attachment_count,
+        "embedded_document_attachment_count": _non_negative_count(
+            (attachment_inventory or {}).get("embedded_document_count")
+        ),
+        "external_file_reference_count": _non_negative_count(
+            (attachment_inventory or {}).get("external_reference_count")
+        ),
         "document_action_count": _non_negative_count(
             catalog_history_counts.get("document_action_count")
         ),
@@ -2485,6 +2497,7 @@ def analyze_pdf_structure(
         "document_action_count": 0,
         "document_javascript_action_count": 0,
     }
+    attachment_inventory = empty_attachment_inventory()
 
     xref_reconstructed = False
 
@@ -2517,6 +2530,12 @@ def analyze_pdf_structure(
         catalog_history_counts = _pdf_catalog_history_counts(
             pdf.Root
         )
+        try:
+            attachment_inventory = build_attachment_inventory(pdf)
+        except Exception:
+            pike_warnings.append(
+                "Anhang-Inventar konnte nicht vollständig erstellt werden."
+            )
         for index, page in enumerate(
             pdf.pages,
             start=1,
@@ -2563,6 +2582,7 @@ def analyze_pdf_structure(
         document_object_signals=document_object_signals,
         page_structures=pike_pages,
         metadata_counts=metadata_history_counts,
+        attachment_inventory=attachment_inventory,
     )
     pages: list[dict[str, Any]] = []
 
@@ -2827,6 +2847,7 @@ def analyze_pdf_structure(
         "document_history": document_history_payload(
             document_history_counts
         ),
+        "attachment_inventory": attachment_inventory,
         "pages": pages,
         "warnings": pike_warnings,
     }

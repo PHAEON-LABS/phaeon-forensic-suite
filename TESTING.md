@@ -22,15 +22,15 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.17-dev`:
 
 ```text
-361 Tests OK
+374 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
-- 21 deterministische PDF-Validierungskorpusfaelle
-- 48 Evaluationsfaelle in 10 Domaenen
-- 81 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 23 deterministische PDF-Validierungskorpusfaelle
+- 50 Evaluationsfaelle in 10 Domaenen
+- 82 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 - 48 Robustheitsfaelle: 32 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
@@ -437,6 +437,14 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_pdf_polygon_overlay -v
 ```
 
 Details: `docs/polygon-overlays.md`.
+
+Seit `2.18-dev` gibt es ein datenschutzsicheres Anhang-Inventar:
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_attachment_inventory -v
+```
+
+Details: `docs/attachment-inventory.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

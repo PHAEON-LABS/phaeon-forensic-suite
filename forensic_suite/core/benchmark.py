@@ -141,7 +141,8 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
     _case("bench:history:metadata-only", "document_history", "ambiguous", "metadata_timestamp_inconsistency", None, allowed_outcomes=("document_history_signals_detected",), ambiguity=True),
     _case("bench:history:embedded-benign", "document_history", "ambiguous", "embedded_file_marker", None, allowed_outcomes=("document_history_signals_detected",), ambiguity=True),
     _case("bench:history:javascript-inventory", "document_history", "ambiguous", "document_javascript_action_marker", None, allowed_outcomes=("document_history_signals_detected",), ambiguity=True),
-    _case("bench:history:attachment-annotation", "document_history", "adversarial", "attachment_annotation_contract_pending", None, allowed_outcomes=("unsupported",), unsupported_expected=True),
+    _case("bench:history:attachment-annotation", "document_history", "adversarial", "attached_source_document", True, allowed_outcomes=("document_history_signals_detected",)),
+    _case("bench:history:external-file-reference", "document_history", "hard", "external_attachment_reference", True, allowed_outcomes=("document_history_signals_detected",)),
 
     _case("bench:image-forensics:baseline-low-contrast", "image_forensics", "baseline", "low_contrast_text", True),
     _case("bench:image-forensics:texture", "image_forensics", "hard", "natural_texture", None, allowed_outcomes=("signal_present", "no_signal"), ambiguity=True),

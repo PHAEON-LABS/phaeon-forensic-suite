@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.18-dev
+
+- datenschutzsicheres Anhang-Inventar (`attachment_inventory`,
+  `pdf_attachment_inventory_v1`) aus FileAttachment-Annotationen und dem
+  EmbeddedFiles-Namensbaum: Quelle, Seite, eingebettet/extern, Art (pdf,
+  office_document, image, text, archive, executable_or_script, other,
+  unknown) und Groesse; keine Dateinamen, keine Inhalte, keine Dekodierung;
+  hoechstens 32 Eintraege, gleiche Streams werden einmal gezaehlt
+- neue Historiensignale `embedded_document_attachment` (eingebettetes PDF
+  oder Office-Dokument) und `external_file_reference`
+- Inventar in Aggregation, Praesentationsmodell, HTML-Bericht und
+  Textzusammenfassung
+- Benchmark: `attachment-annotation` ist kein Platzhalter mehr, neu ist
+  `external-file-reference`; 76 von 82 Faellen ausgewertet, 3 unsupported,
+  3 erwartete Fehler
+- Korpus und Evaluation: `attached_source_document`,
+  `external_attachment_reference`
+- Stand: 374 Unit-/Regressionstests, 3 Integrationstests, 23 PDF-Korpus-,
+  50 Evaluations-, 82 Benchmark- und 48 Robustheitsfaelle; Evaluation,
+  Benchmark und Robustheit jeweils Precision/Recall/F1 1.0 ohne
+  Hard-Negative-Fehlalarme
+
 ## 2.17-dev
 
 - gefuellte Rechteck-Polygone (`m l l l h f`) gelten als Overlay wie `re f`:
