@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from forensic_suite.core.cross_document import analyze_cross_document_set
 from forensic_suite.core.document_results import DocumentAnalysisResult, PageAnalysisResult
 from forensic_suite.core.evaluation_metrics import binary_metrics, multiclass_metrics, runtime_metrics
 from forensic_suite.core.forensic_confidence import generate_forensic_confidence
@@ -19,7 +20,7 @@ from forensic_suite.core.forensic_correlation import generate_forensic_correlati
 from forensic_suite.core.forensic_explanations import generate_forensic_explanations
 from forensic_suite.core.forensic_mode import forensic_mode_policy
 from forensic_suite.core.investigation_engine import generate_investigation_plan
-from forensic_suite.core.pdf_validation_corpus import CORPUS_CASES
+from forensic_suite.core.pdf_validation_corpus import CORPUS_CASES, build_document_version_pdf
 from forensic_suite.core.pipeline_competition import group_pipeline_candidates
 from forensic_suite.engines.image_forensics import analyze_image_forensics
 from forensic_suite.engines.image_manipulation import analyze_image_manipulation
@@ -148,7 +149,9 @@ EVALUATION_CASES: tuple[EvaluationCase, ...] = (
 
     _case("eval:correlation:pdf-overlay", "correlation", "pdf_overlay_document", "correlated_signal_present", True, expected_signal_types=("visual_redaction_correlation",)),
     _case("eval:correlation:rectangle-before", "correlation", "rectangle_before_document", "correlated_signal_present", False, forbidden_signal_types=("visual_redaction_correlation",), negative_control=True),
-    _case("eval:correlation:cross-document", "correlation", "cross_document_contract_pending", "correlated_signal_present", None, supported=False),
+    _case("eval:correlation:cross-document-disclosure", "correlation", "version_pair_disclosure", "correlated_signal_present", True, expected_signal_types=("version_disclosure",), expected_review_state="disclosure_detected"),
+    _case("eval:correlation:cross-document-consistent", "correlation", "version_pair_consistent", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
+    _case("eval:correlation:cross-document-unrelated", "correlation", "unrelated_pair_same_layout", "correlated_signal_present", False, forbidden_signal_types=("version_disclosure",), negative_control=True),
     _case("eval:confidence:pdf-overlay", "confidence", "pdf_overlay_document", "strong_review_priority", True, expected_review_state="high_review_priority"),
     _case("eval:confidence:rectangle-before", "confidence", "rectangle_before_document", "strong_review_priority", False, allowed_review_states=("insufficient_evidence", "low", "moderate"), negative_control=True),
     _case("eval:investigation:pdf-overlay", "investigation_priority", "pdf_overlay_document", "strong_review_priority", True, expected_signal_types=("inspect_recoverable_pdf_text",), allowed_review_states=("high", "urgent_review")),
@@ -316,7 +319,63 @@ def _document_fixture(positive: bool) -> tuple[DocumentAnalysisResult, Any]:
     return document, policy
 
 
+VERSION_FIXTURE_LINES = (
+    "Vereinbarung zwischen Auftraggeber und Auftragnehmer",
+    "Ansprechpartner Erika Beispiel",
+    "Durchwahl 0301 555 0199",
+    "Vergütung pauschal nach Anlage",
+)
+UNRELATED_FIXTURE_LINES = (
+    "Protokoll der Sitzung des Gartenvereins",
+    "Tagesordnung Wahl des Kassenwarts",
+    "Termin naechste Sitzung im Herbst",
+    "Anwesend sieben Mitglieder des Vorstands",
+)
+CROSS_DOCUMENT_FIXTURES = (
+    "version_pair_disclosure",
+    "version_pair_consistent",
+    "unrelated_pair_same_layout",
+)
+
+
+def cross_document_fixture_paths(name: str, root: Path) -> list[Path]:
+    first = root / f"{name}-first.pdf"
+    second = root / f"{name}-second.pdf"
+
+    if name == "version_pair_disclosure":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1, 2))
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES)
+    elif name == "version_pair_consistent":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1, 2))
+        build_document_version_pdf(second, VERSION_FIXTURE_LINES, removed=(1,), covered=(2,))
+    elif name == "unrelated_pair_same_layout":
+        build_document_version_pdf(first, VERSION_FIXTURE_LINES, removed=(1, 2))
+        build_document_version_pdf(second, UNRELATED_FIXTURE_LINES)
+    else:
+        raise KeyError(name)
+
+    return [first, second]
+
+
+def cross_document_observation(name: str, root: Path) -> tuple[bool, str, tuple[str, ...], int]:
+    payload = analyze_cross_document_set(cross_document_fixture_paths(name, root))
+    disclosed = payload["status"] == "disclosure_detected"
+    signals = {
+        code
+        for pair in payload["pairs"]
+        for code in pair["origin_evidence"]
+    }
+
+    if disclosed:
+        signals.add("version_disclosure")
+
+    return disclosed, str(payload["status"]), tuple(sorted(signals)), int(payload["disclosed_region_count"])
+
+
 def _observe(case: EvaluationCase, root: Path) -> _Observation:
+    if case.fixture_name in CROSS_DOCUMENT_FIXTURES:
+        observed, state, signals, regions = cross_document_observation(case.fixture_name, root)
+        return _Observation(observed, state, signals, _diagnostics(page_count=2, region_count=regions, preset="cross_document"))
     if case.domain.startswith("pdf_"):
         return _pdf_observation(case, root)
     if case.domain == "image_forensics":

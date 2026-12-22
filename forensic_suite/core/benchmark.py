@@ -15,6 +15,8 @@ from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
 
 from forensic_suite.core.evaluation import (
+    CROSS_DOCUMENT_FIXTURES,
+    cross_document_observation,
     _ScriptedOcr,
     _document_fixture,
     _pipeline,
@@ -180,7 +182,9 @@ BENCHMARK_CASES: tuple[BenchmarkCase, ...] = (
 
     _case("bench:correlation:baseline-overlay", "correlation", "baseline", "positive_document", True),
     _case("bench:correlation:negative-overlay-order", "correlation", "hard", "negative_document", False, hard_negative=True),
-    _case("bench:correlation:cross-document", "correlation", "adversarial", "cross_document_contract_pending", None, allowed_outcomes=("unsupported",), unsupported_expected=True),
+    _case("bench:correlation:cross-document", "correlation", "adversarial", "version_pair_disclosure", True, allowed_outcomes=("disclosure_detected",)),
+    _case("bench:correlation:cross-document-consistent", "correlation", "hard", "version_pair_consistent", False, hard_negative=True, forbidden_outcomes=("disclosure_detected",)),
+    _case("bench:correlation:cross-document-unrelated", "correlation", "hard", "unrelated_pair_same_layout", False, hard_negative=True, forbidden_outcomes=("disclosure_detected",)),
     _case("bench:confidence:baseline-overlay", "confidence", "baseline", "positive_document", True),
     _case("bench:confidence:negative-overlay-order", "confidence", "hard", "negative_document", False, hard_negative=True),
     _case("bench:confidence:boundary", "confidence", "ambiguous", "negative_document", None, allowed_outcomes=("insufficient_evidence", "low", "moderate", "substantial"), ambiguity=True),
@@ -486,6 +490,9 @@ def _observe(case: BenchmarkCase, root: Path) -> _Observation:
         state = str(groups[0].get("state", "no_candidate")) if groups else "no_candidate"
         label = state in {"cross_family_support", "strong_review_candidate"}
         return _Observation(label, state, (state,), _diagnostics(pipeline_count=len(pipelines), signal_count=len(groups)))
+    if name in CROSS_DOCUMENT_FIXTURES:
+        label, state, signals, regions = cross_document_observation(name, root)
+        return _Observation(label, state, signals, _diagnostics(page_count=2, region_count=regions, signal_count=len(signals)))
     if case.domain in {"correlation", "confidence", "investigation_priority"}:
         document, policy = _document_fixture(name == "positive_document")
         if case.domain == "correlation":

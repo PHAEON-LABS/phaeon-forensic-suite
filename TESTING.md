@@ -22,15 +22,15 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.19-dev`:
 
 ```text
-375 Tests OK
+396 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
 
 - 3 End-to-End-Integrationstests
 - 23 deterministische PDF-Validierungskorpusfaelle
-- 50 Evaluationsfaelle in 10 Domaenen
-- 82 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
+- 52 Evaluationsfaelle in 10 Domaenen
+- 84 Benchmarkfaelle in 12 Domaenen und 5 Schwierigkeitsstufen
 - 48 Robustheitsfaelle: 32 Holdouts, 8 metamorphe und 8 Mutationsfaelle
 
 ## Evaluation Framework
@@ -445,6 +445,15 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_attachment_inventory -v
 ```
 
 Details: `docs/attachment-inventory.md`.
+
+Seit `2.20-dev` werden alle PDFs eines Laufs miteinander abgeglichen
+(Herkunft und Versionsabgleich):
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_cross_document -v
+```
+
+Details: `docs/cross-document-correlation.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

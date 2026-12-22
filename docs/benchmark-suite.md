@@ -1,6 +1,6 @@
 # Benchmark Suite Phase 1
 
-The benchmark registers 82 deterministic synthetic boundary cases across 12
+The benchmark registers 84 deterministic synthetic boundary cases across 12
 domains. It is intentionally harder than the curated Evaluation Framework and
 is designed to expose false positives, false negatives, threshold boundaries,
 runtime regressions, and unsupported contracts honestly. Its metrics do not
@@ -21,11 +21,11 @@ runtime budget, repeat count, and deterministic fingerprint. Fixture-generator
 IDs map only to bounded local deterministic builders; generated PDFs and images
 are temporary and are never committed.
 
-The 82 cases are distributed as follows:
+The 84 cases are distributed as follows:
 
 - 7 `baseline`
 - 5 `moderate`
-- 28 `hard`
+- 30 `hard`
 - 24 `adversarial`
 - 18 `ambiguous`
 
@@ -96,7 +96,13 @@ PDF boundary failures remain covered as regression cases. This result applies
 only to this deterministic synthetic registry and does not estimate external
 real-world accuracy.
 
-The 2.18-dev two-repeat run evaluates 76 of 82 cases with 3 explicitly
+The 2.20-dev two-repeat run evaluates 79 of 84 cases with 2 explicitly
+unsupported and 3 expected errors (coverage 94.048%), precision/recall/F1 of
+1.0 and zero hard-negative false positives. Cross-document correlation is an
+evaluated contract now: `bench:correlation:cross-document` (a version shows
+text that the other version removed under a black box) plus the hard
+negatives `cross-document-consistent` and `cross-document-unrelated`
+(`docs/cross-document-correlation.md`). The 2.18-dev run evaluated 76 of 82 cases with 3 explicitly
 unsupported and 3 expected errors (coverage 92.683%); attachment annotations
 are evaluated cases now (`docs/attachment-inventory.md`). The 2.17-dev run
 evaluated 74 of 81 cases with 4 explicitly
@@ -121,8 +127,8 @@ three-level form chain with a scaled outer matrix, and
 `bench:pdf-recovery:nested-form-clipped` is a hard negative whose overlay only
 stays out of the text line because the inner form BBox clips it.
 
-The remaining expected unsupported contract is cross-document correlation,
-plus two malformed/image-mode inputs that are reported unsupported. Malformed PDFs may be reported as expected errors. This
+The remaining expected unsupported results are two malformed/image-mode
+inputs. Malformed PDFs may be reported as expected errors. This
 honest accounting is part of the benchmark result, not a negative label.
 
 ## Quality gates and limits
@@ -133,9 +139,8 @@ accounting, detection of known baseline positives, and allowed-set evaluation
 for ambiguous cases. A hard-negative positive signal makes the strict quality
 gate fail even when the runner itself completed correctly.
 
-The fixtures remain synthetic and generated. External real-world validation,
-cross-document correlation, and several complex PDF structure variants are
-still missing or unsupported. Scripted OCR makes aggregation repeatable but
+The fixtures remain synthetic and generated. External real-world validation
+and several complex PDF structure variants are still missing or unsupported. Scripted OCR makes aggregation repeatable but
 does not measure a locally installed OCR engine. OCR consensus is not confirmed
 recovery, manipulation-review signals are not proof of manipulation, and
 confidence or investigation priority remains a review aid rather than a legal

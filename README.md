@@ -24,6 +24,10 @@ Lokales Linux-Werkzeug fuer Dokumentenanalyse.
 - datenschutzsicheres Anhang-Inventar (Art, Groesse, eingebettet/extern,
   ohne Dateinamen und Inhalte); eingebettete PDF-/Office-Dokumente werden
   als Pruefsignal ausgewiesen
+- dokumentuebergreifender Abgleich aller PDFs eines Laufs: gleiche Herkunft
+  (Dokument-IDs, gemeinsame Bilder, Textueberdeckung) und Versionsabgleich,
+  der geschwaerzte Bereiche findet, die eine andere Fassung lesbar zeigt;
+  Klartext nur ueber `--export-cross-document-text`
 - Dokumenthistorie, Evidence Graph und erweiterte PDF-Struktursignale
 - Image Forensics, Image Recoverability, Pipeline Competition und
   Image Manipulation Phase 2 mit begrenzten Resampling-, Recompression-
@@ -110,7 +114,7 @@ Unabhaengige Robustheitspruefung (lokale, ignorierte Reports):
 ./forensic_robustness.py --repeat 2
 ```
 
-Der aktuelle Entwicklungsstand `2.19-dev` umfasst 375
+Der aktuelle Entwicklungsstand `2.19-dev` umfasst 396
 Unit-/Regressionstests und drei Integrationstests. Perfekte Metriken der drei synthetischen Suiten gelten nur
 fuer deren deterministische, kuratierte Faelle; eine externe Realweltvalidierung
 steht weiterhin aus.

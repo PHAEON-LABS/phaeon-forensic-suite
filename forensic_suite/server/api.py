@@ -26,6 +26,10 @@ from forensic_suite.config import (
 from forensic_suite.core.analysis_settings import (
     PRESET_LABELS,
 )
+from forensic_suite.core.cross_document import (
+    CROSS_DOCUMENT_RESULT_NAME,
+    load_cross_document_result,
+)
 from forensic_suite.core.document_results import (
     DocumentAnalysisResult,
 )
@@ -312,6 +316,20 @@ def document_results(
         "count": len(documents),
         "documents": documents,
     }
+
+
+@app.get("/api/cross-document")
+def cross_document(
+    _=Depends(require_auth),
+):
+    payload = load_cross_document_result(
+        REPORT_DIR / CROSS_DOCUMENT_RESULT_NAME
+    )
+
+    if payload is None or not recoverability_json_is_privacy_safe(payload):
+        return {"available": False}
+
+    return {"available": True, "result": payload}
 
 
 @app.get("/api/configuration")

@@ -19,11 +19,17 @@ from forensic_suite.core.runtime_tuning import (
 _configure_opencv(cv2)
 del _configure_opencv
 
-from forensic_suite.config import VERSION, WORK_DIR
+from forensic_suite.config import REPORT_DIR, VERSION, WORK_DIR
 from forensic_suite.core.analyzer import analyze_document
 from forensic_suite.core.job_store import JobStore
 from forensic_suite.core.resources import HardwareGovernor
 from forensic_suite.core.run_lock import analysis_lock
+from forensic_suite.core.cross_document import (
+    CROSS_DOCUMENT_RESULT_NAME,
+    analyze_cross_document_set,
+    pdf_source_paths,
+    write_cross_document_result,
+)
 from forensic_suite.core.analysis_settings import load_analysis_settings
 from forensic_suite.core.document_aggregation import (
     AnalysisRunResults,
@@ -644,10 +650,19 @@ def _analyze_all_unlocked(
         mode_policy=mode_policy,
     )
 
+    cross_document = analyze_cross_document_set(
+        pdf_source_paths(document_results)
+    )
+    write_cross_document_result(
+        cross_document,
+        REPORT_DIR / CROSS_DOCUMENT_RESULT_NAME,
+    )
+
     results = AnalysisRunResults(
         results,
         documents=document_results,
         document_paths=document_paths,
+        cross_document=cross_document,
     )
 
     if progress:

@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.20-dev
+
+- dokumentuebergreifender Abgleich (`cross_document_correlation_v1`) aller
+  PDFs eines Laufs: Herkunft (`same_lineage` ueber Trailer-/ID oder
+  XMP-DocumentID/OriginalDocumentID, `likely_related` ueber
+  Textueberdeckung oder gemeinsame Bild-Streams, `same_producer` nur als
+  Zusatzbeleg) und Herkunftsgruppen
+- Versionsabgleich: schwarze Balken einer Fassung, unter denen eine
+  verwandte Fassung lesbaren Text zeigt, werden als offengelegte Bereiche
+  gemeldet (Seiten, Anzahlen, Zeichen); Seitenzuordnung ueber gleiche
+  Seitengroesse und Wort-3-Gramme, voll geschwaerzte Seiten nur bei
+  gemeinsamer Dokument-ID
+- Vergleich nur ueber HMAC-Digests mit zufaelligem Schluessel pro Lauf;
+  Ausgaben ohne Text, IDs und Digests; Klartext nur ueber
+  `--export-cross-document-text FILE`
+- Ausgabe in CLI-Zusammenfassung, HTML-Bericht, `reports/cross_document.json`,
+  API `GET /api/cross-document` und Dashboard
+- Evaluation und Benchmark: der Platzhalter `cross-document` ist ein
+  ausgewerteter Fall, neu sind die harten Negativfaelle
+  `cross-document-consistent` und `cross-document-unrelated`
+- Stand: 396 Unit-/Regressionstests, 3 Integrationstests, 23 PDF-Korpus-,
+  52 Evaluations- (52 ausgewertet), 84 Benchmark- (79 ausgewertet,
+  2 unsupported, 3 erwartete Fehler) und 48 Robustheitsfaelle; jeweils
+  Precision/Recall/F1 1.0 ohne Hard-Negative-Fehlalarme
+
 ## 2.19-dev
 
 - Anhang-Inventar im Server-Dashboard: Abschnitt "PDF-Anhänge" mit Summen

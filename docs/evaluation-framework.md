@@ -11,7 +11,13 @@ The framework measures deterministic technical signals against synthetic
 fixture expectations. It does not establish proof, intent, legal conclusions,
 or forensic certainty. Production scoring is not adjusted to improve metrics.
 
-Current 2.18-dev result: 50 registered, 49 evaluated, one unsupported,
+Current 2.20-dev result: 52 registered, 52 evaluated, none unsupported,
+precision/recall/F1 of 1.0 and zero hard-negative false positives. The
+former cross-document placeholder is replaced by three evaluated cases: a
+disclosing version pair and two negative controls (consistent pair,
+unrelated document), see `docs/cross-document-correlation.md`.
+
+Previous 2.18-dev result: 50 registered, 49 evaluated, one unsupported,
 precision/recall/F1 of 1.0, zero hard-negative false positives, and
 deterministic normalized output. The two Form XObject overlay cases were
 corrected from negative controls to positives (their fixture paints the same
@@ -39,7 +45,8 @@ Image statistics and manipulation cases execute real deterministic analyzers.
 Recoverability and competition use scripted OCR observations to avoid local OCR
 version variance. Correlation, confidence, and investigation execute the real
 engines against privacy-safe synthetic document metadata. Cross-document
-correlation remains explicitly `unsupported`; it is coverage, not a negative.
+cases build two synthetic PDF versions and run the real cross-document
+analysis.
 
 The initial registry includes black and white overlays, rectangles before and
 after text, transparency, Form XObjects, layers/OCG, incremental-update,

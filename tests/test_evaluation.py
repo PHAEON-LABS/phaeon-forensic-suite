@@ -46,13 +46,14 @@ class EvaluationTests(unittest.TestCase):
         result = run_evaluation(domains=["pipeline_competition"])
         self.assertEqual([row["case_id"] for row in result["cases"]], sorted(row["case_id"] for row in result["cases"]))
 
-    def test_unsupported_excluded_and_negative_controls_remain_negative(self):
+    def test_cross_document_cases_evaluated_and_negative_controls_remain_negative(self):
         result = run_evaluation(domains=["correlation", "pipeline_competition"], repeat=2)
-        self.assertEqual(result["status_counts"]["unsupported"], 1)
+        self.assertEqual(result["status_counts"]["unsupported"], 0)
+        self.assertEqual(result["status_counts"]["evaluated"], 7)
         self.assertEqual(result["overall_metrics"]["evaluated"], result["status_counts"]["evaluated"])
         self.assertEqual(result["hard_negative_false_positive_count"], 0)
         self.assertTrue(result["determinism"]["stable"])
-        self.assertEqual(result["coverage_percentage"], 80.0)
+        self.assertEqual(result["coverage_percentage"], 100.0)
 
     def test_skipped_cases_are_not_confusion_matrix_negatives(self):
         result = run_evaluation(max_runtime_seconds=0.001)

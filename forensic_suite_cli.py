@@ -137,6 +137,16 @@ def build_parser():
         ),
     )
     parser.add_argument(
+        "--export-cross-document-text",
+        metavar="PATH",
+        default=None,
+        help=(
+            "Schreibt Text, den eine andere Fassung unter einem "
+            "schwarzen Balken lesbar zeigt, nur nach ausdrücklicher "
+            "Auswahl in diese Datei."
+        ),
+    )
+    parser.add_argument(
         "--export-image-recoverability",
         metavar="DIR",
         default=None,
@@ -609,6 +619,33 @@ def main(argv=None):
                     "   Ergebnisdatei:",
                     document_paths[index - 1],
                 )
+
+    cross_document = getattr(results, "cross_document", None)
+
+    if (
+        isinstance(cross_document, dict)
+        and cross_document.get("analyzed_document_count", 0) >= 2
+    ):
+        from forensic_suite.core.cross_document import (
+            format_cross_document_summary,
+        )
+
+        print()
+        print(format_cross_document_summary(cross_document))
+
+    if args.export_cross_document_text:
+        from forensic_suite.core.cross_document import (
+            write_cross_document_disclosures,
+        )
+
+        cross_export_path = write_cross_document_disclosures(
+            pdf_document_source_paths(documents),
+            Path(args.export_cross_document_text),
+        )
+        print(
+            "Cross-document-Export:",
+            cross_export_path,
+        )
 
     if args.export_recovered_text:
         from forensic_suite.core.pdf_recoverability import (

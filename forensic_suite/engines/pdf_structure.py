@@ -703,6 +703,7 @@ def _pypdf_page_inventory(
     *,
     page_number: int,
     include_recovered_text: bool = False,
+    collect_text_layer: bool = False,
 ) -> dict[str, Any]:
     media_box = page.mediabox
     page_width = float(media_box.width)
@@ -1615,7 +1616,40 @@ def _pypdf_page_inventory(
             all_later_rectangle_overlaps
         )
 
-    return {
+    text_layer = None
+
+    if collect_text_layer:
+        covered_indices = set(confirmed_fragments_by_index) | set(
+            possible_fragments_by_index
+        )
+        text_layer = {
+            "fragments": [
+                {
+                    "bbox": tuple(
+                        float(value)
+                        for value in fragment["bbox"]
+                    ),
+                    "order": int(fragment["operator_order"]),
+                    "characters": int(fragment["characters"]),
+                    "text": str(fragment.get("_text", "")),
+                    "covered": index in covered_indices,
+                }
+                for index, fragment in enumerate(
+                    text_fragments,
+                    start=1,
+                )
+            ],
+            "overlays": [
+                tuple(
+                    float(value)
+                    for value in rectangle["bbox"]
+                )
+                for rectangle in overlay_candidates
+                if rectangle.get("fill_color_class") == "black"
+            ],
+        }
+
+    inventory = {
         "page_number": page_number,
         "page_size": [
             page_width,
@@ -1661,6 +1695,12 @@ def _pypdf_page_inventory(
         },
         "analysis_skipped": False,
     }
+
+    if text_layer is not None:
+        # Private, raw text: only for in-memory cross-document matching.
+        inventory["_text_layer"] = text_layer
+
+    return inventory
 
 
 def _direct_form_xobjects(
@@ -2850,6 +2890,219 @@ def analyze_pdf_structure(
         "attachment_inventory": attachment_inventory,
         "pages": pages,
         "warnings": pike_warnings,
+    }
+
+
+
+MAX_TEXT_LAYER_IMAGE_DIGESTS = 64
+MIN_TEXT_LAYER_IMAGE_BYTES = 512
+_XMP_IDENTIFIER_NAMES = ("DocumentID", "OriginalDocumentID")
+
+
+def _identifier_text(value: Any) -> str | None:
+    value = _dereference(value)
+
+    if value is None:
+        return None
+
+    if isinstance(value, bytes):
+        text = value.hex()
+    else:
+        try:
+            original = getattr(value, "original_bytes", None)
+            text = (
+                original.hex()
+                if isinstance(original, bytes)
+                else str(value)
+            )
+        except Exception:
+            return None
+
+    text = text.strip()
+
+    if not text or len(text) > 512:
+        return None
+
+    return text
+
+
+def _origin_identifiers(reader: PdfReader) -> dict[str, Any]:
+    identifiers: dict[str, Any] = {
+        "trailer_id": None,
+        "xmp_ids": [],
+        "producer": None,
+    }
+
+    try:
+        trailer_id = _dereference(reader.trailer.get("/ID"))
+
+        if trailer_id is not None and len(trailer_id) >= 1:
+            identifiers["trailer_id"] = _identifier_text(trailer_id[0])
+    except Exception:
+        pass
+
+    try:
+        xmp = reader.xmp_metadata
+        raw = xmp.stream.get_data() if xmp is not None else b""
+    except Exception:
+        raw = b""
+
+    if raw:
+        import re
+
+        text = raw[:1_000_000].decode("utf-8", errors="ignore")
+        found: list[str] = []
+
+        for name in _XMP_IDENTIFIER_NAMES:
+            pattern = (
+                r"(?:xmpMM:)?" + name + r"\s*=\s*[\"']([^\"']{1,256})[\"']"
+                r"|<(?:xmpMM:)?" + name + r">\s*([^<]{1,256}?)\s*<"
+            )
+
+            for match in re.finditer(pattern, text):
+                value = (match.group(1) or match.group(2) or "").strip()
+
+                if value and value not in found:
+                    found.append(value)
+
+        identifiers["xmp_ids"] = found[:8]
+
+    try:
+        metadata = reader.metadata or {}
+        producer = "|".join(
+            str(metadata.get(key) or "")[:256]
+            for key in ("/Producer", "/Creator")
+        )
+        identifiers["producer"] = producer if producer.strip("|") else None
+    except Exception:
+        pass
+
+    return identifiers
+
+
+def _image_stream_digests(reader: PdfReader) -> list[str]:
+    digests: list[str] = []
+
+    for page in reader.pages:
+        try:
+            resources = _dereference(
+                page.get_inherited("/Resources", None)
+            )
+            xobjects = _dereference(_xobject_dictionary(resources))
+        except Exception:
+            continue
+
+        if not xobjects:
+            continue
+
+        for key in list(xobjects.keys())[:256]:
+            try:
+                xobject = _dereference(xobjects[key])
+
+                if _xobject_subtype(xobject) != "/Image":
+                    continue
+
+                data = getattr(xobject, "_data", None)
+
+                if not isinstance(data, (bytes, bytearray)):
+                    data = xobject.get_data()
+            except Exception:
+                continue
+
+            if len(data) < MIN_TEXT_LAYER_IMAGE_BYTES:
+                continue
+
+            digest = hashlib.sha256(bytes(data)).hexdigest()
+
+            if digest not in digests:
+                digests.append(digest)
+
+            if len(digests) >= MAX_TEXT_LAYER_IMAGE_DIGESTS:
+                return digests
+
+    return digests
+
+
+def extract_pdf_text_layers(path: Path) -> dict[str, Any]:
+    """Return page text fragments, black overlay boxes and origin identifiers.
+
+    The result contains raw text and raw identifiers. It is meant only for
+    in-memory comparison between documents and must never be serialized,
+    logged or attached to a presentation payload.
+    """
+
+    source = path.expanduser().resolve()
+
+    if not source.is_file():
+        raise FileNotFoundError(source)
+
+    if source.stat().st_size > MAX_PDF_FILE_BYTES:
+        raise PdfStructureError(
+            "PDF überschreitet die derzeitige Dateigrößengrenze."
+        )
+
+    if source.suffix.lower() != ".pdf":
+        raise PdfStructureError("Datei besitzt keine PDF-Endung.")
+
+    source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest()
+    reader = PdfReader(
+        source,
+        strict=False,
+        root_object_recovery_limit=10_000,
+    )
+
+    try:
+        if reader.is_encrypted:
+            raise PdfStructureError(
+                "Verschlüsselte PDF wird ohne Passwort "
+                "nicht strukturell analysiert."
+            )
+
+        page_count = len(reader.pages)
+
+        if page_count > MAX_PDF_PAGES:
+            raise PdfStructureError(
+                "PDF überschreitet die derzeitige Seitengrenze."
+            )
+
+        pages = []
+
+        for index, page in enumerate(reader.pages, start=1):
+            inventory = _pypdf_page_inventory(
+                page,
+                page_number=index,
+                collect_text_layer=True,
+            )
+            layer = inventory.get("_text_layer") or {
+                "fragments": [],
+                "overlays": [],
+            }
+            pages.append(
+                {
+                    "page_number": index,
+                    "page_size": tuple(
+                        float(value)
+                        for value in inventory["page_size"]
+                    ),
+                    "analysis_skipped": bool(
+                        inventory.get("analysis_skipped")
+                    ),
+                    "fragments": layer["fragments"],
+                    "overlays": layer["overlays"],
+                }
+            )
+
+        identifiers = _origin_identifiers(reader)
+        image_digests = _image_stream_digests(reader)
+    finally:
+        reader.close()
+
+    return {
+        "source_sha256": source_sha256,
+        "page_count": page_count,
+        "pages": pages,
+        "identifiers": identifiers,
+        "image_digests": image_digests,
     }
 
 

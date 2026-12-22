@@ -5,7 +5,59 @@ from forensic_suite.config import REPORT_DIR
 from forensic_suite.core.result_presentation import (
     documents_presentation,
 )
+from forensic_suite.core.cross_document import (
+    ORIGIN_LABELS_DE,
+    STATUS_LABELS_DE,
+    sanitized_cross_document_payload,
+)
 from forensic_suite.utils.files import ensure_dir, safe_name
+
+
+def cross_document_section(value) -> str:
+    payload = sanitized_cross_document_payload(value)
+
+    if not payload or payload["analyzed_document_count"] < 2:
+        return ""
+
+    names = {
+        item["id"]: item["document_name"]
+        for item in payload["documents"]
+    }
+    parts = [
+        "<section class='card'>"
+        "<h2>Dokumentübergreifender Abgleich</h2>"
+        "<p>"
+        f"<span class='badge'>Status: {escape(STATUS_LABELS_DE.get(payload['status'], payload['status']))}</span>"
+        f"<span class='badge'>PDFs: {payload['analyzed_document_count']}/{payload['document_count']}</span>"
+        f"<span class='badge'>Verwandte Paare: {payload['related_pair_count']}</span>"
+        f"<span class='badge'>Offengelegte Bereiche: {payload['disclosed_region_count']}</span>"
+        "</p>"
+    ]
+
+    if payload["pairs"]:
+        parts.append(
+            "<table><tr><th>Geschwärzt in</th><th>Verglichen mit</th>"
+            "<th>Herkunft</th><th>Belege</th><th>Textüberdeckung</th>"
+            "<th>Offengelegte Bereiche</th><th>Seiten</th></tr>"
+        )
+
+        for pair in payload["pairs"]:
+            parts.append(
+                "<tr>"
+                f"<td>{escape(names.get(pair['source_id'], pair['source_id']))}</td>"
+                f"<td>{escape(names.get(pair['other_id'], pair['other_id']))}</td>"
+                f"<td>{escape(ORIGIN_LABELS_DE.get(pair['origin_state'], pair['origin_state']))}</td>"
+                f"<td>{escape(', '.join(pair['origin_evidence']))}</td>"
+                f"<td>{pair['text_overlap']:.2f}</td>"
+                f"<td>{pair['disclosed_region_count']}</td>"
+                f"<td>{escape(', '.join(str(page) for page in pair['disclosed_pages']) or '-')}</td>"
+                "</tr>"
+            )
+
+        parts.append("</table>")
+
+    parts.append(f"<p>{escape(payload['notice'])}</p></section>")
+    return "".join(parts)
 
 
 def make_report(results):
@@ -115,6 +167,11 @@ oder korrekt geschwärzten Inhalte rekonstruieren.
 
     documents = tuple(
         getattr(results, "documents", ())
+    )
+    html.append(
+        cross_document_section(
+            getattr(results, "cross_document", None)
+        )
     )
 
     if documents:

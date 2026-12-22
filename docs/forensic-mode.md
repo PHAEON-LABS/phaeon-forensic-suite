@@ -146,8 +146,9 @@ Unified Forensic Workspace:
 - confidence and reason model: safe confidence strings and reason codes
 - standard-vs-forensic presentation policy: default graph is
   privacy-safe; forensic mode may add safe references, not raw content
-- cross-document correlation: explicitly unsupported pending a bounded,
-  privacy-safe contract
+- cross-document correlation: implemented in 2.20-dev with keyed digests,
+  count-only payloads and an explicit text export
+  (`docs/cross-document-correlation.md`)
 
 ## Safety Rules
 

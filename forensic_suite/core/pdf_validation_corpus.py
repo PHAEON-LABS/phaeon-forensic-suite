@@ -219,6 +219,72 @@ def _overlay_pdf(
     _write_pdf(writer, path)
 
 
+
+def _pdf_literal(text: str) -> bytes:
+    escaped = (
+        text.replace("\\", "\\\\")
+        .replace("(", "\\(")
+        .replace(")", "\\)")
+    )
+    return escaped.encode("latin-1")
+
+
+def build_document_version_pdf(
+    path: Path,
+    lines: list[str] | tuple[str, ...],
+    *,
+    removed: tuple[int, ...] = (),
+    covered: tuple[int, ...] = (),
+    document_id: bytes | None = None,
+) -> None:
+    """Synthetic single-page document version for cross-document tests.
+
+    ``removed`` lines are replaced by a black box without text (proper
+    redaction), ``covered`` lines keep their text under a later black box.
+    ``document_id`` sets the permanent part of the trailer /ID.
+    """
+
+    writer = PdfWriter()
+    parts = []
+    boxes = []
+
+    for index, line in enumerate(lines):
+        baseline = 700 - 24 * index
+        width = len(line) * 12 * 0.52 + 10
+
+        if index not in removed:
+            parts.append(
+                b"BT /F1 12 Tf 100 "
+                + str(baseline).encode()
+                + b" Td ("
+                + _pdf_literal(line)
+                + b") Tj ET\n"
+            )
+
+        if index in removed or index in covered:
+            boxes.append(
+                b"0 g 95 "
+                + str(baseline - 5).encode()
+                + b" "
+                + f"{width:.2f}".encode()
+                + b" 20 re f\n"
+            )
+
+    _add_basic_page(writer, b"".join(parts) + b"".join(boxes))
+
+    if document_id is not None:
+        from pypdf.generic import ByteStringObject
+
+        writer._ID = ArrayObject(
+            [
+                ByteStringObject(document_id),
+                ByteStringObject(hashlib.sha256(path.name.encode()).digest()[:16]),
+            ]
+        )
+
+    _write_pdf(writer, path)
+
+
 def _black_overlay(path: Path) -> None:
     _overlay_pdf(
         path,

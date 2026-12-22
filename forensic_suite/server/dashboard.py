@@ -190,6 +190,11 @@ API-Token:
 </div>
 
 <section class="card">
+<h2>Dokumentübergreifender Abgleich</h2>
+<div id="crossDocumentResults"></div>
+</section>
+
+<section class="card">
 <h2>Dokumentergebnisse</h2>
 <div id="documentResults"></div>
 </section>
@@ -1527,6 +1532,96 @@ async function refreshDocumentResults() {
     }
 }
 
+const CROSS_DOCUMENT_STATUS_LABELS = {
+    single_document: "weniger als zwei auswertbare PDFs",
+    no_related_documents: "keine zusammengehörigen Dokumente",
+    related_no_disclosure: "zusammengehörige Dokumente, keine Offenlegung",
+    disclosure_detected: "Offenlegung durch andere Fassung",
+    analysis_failed: "Abgleich fehlgeschlagen",
+};
+
+const CROSS_DOCUMENT_ORIGIN_LABELS = {
+    same_lineage: "gleiche Herkunft",
+    likely_related: "wahrscheinlich verwandt",
+    unrelated: "nicht verwandt",
+};
+
+function lookupLabel(labels, key) {
+    return Object.prototype.hasOwnProperty.call(labels, key)
+        ? labels[key]
+        : String(key);
+}
+
+function renderCrossDocument(result) {
+    if (!result || !result.analyzed_document_count || result.analyzed_document_count < 2) {
+        return "Noch kein Abgleich mit mindestens zwei PDFs vorhanden.";
+    }
+
+    const names = {};
+
+    for (const item of Array.isArray(result.documents) ? result.documents : []) {
+        names[item.id] = item.document_name;
+    }
+
+    const nameOf = (id) => Object.prototype.hasOwnProperty.call(names, id) ? names[id] : id;
+    let html = "<p><b>"
+        + escapeHtml(lookupLabel(CROSS_DOCUMENT_STATUS_LABELS, result.status))
+        + "</b> | PDFs "
+        + escapeHtml(result.analyzed_document_count)
+        + "/"
+        + escapeHtml(result.document_count)
+        + " | verwandte Paare "
+        + escapeHtml(result.related_pair_count || 0)
+        + " | offengelegte Bereiche "
+        + escapeHtml(result.disclosed_region_count || 0)
+        + "</p>";
+    const pairs = Array.isArray(result.pairs) ? result.pairs : [];
+
+    if (pairs.length) {
+        html += "<table><tr><th>Geschwärzt in</th><th>Verglichen mit</th>"
+            + "<th>Herkunft</th><th>Belege</th><th>Offengelegte Bereiche</th>"
+            + "<th>Seiten</th></tr>";
+
+        for (const pair of pairs) {
+            const evidence = Array.isArray(pair.origin_evidence) ? pair.origin_evidence : [];
+            html += "<tr>"
+                + "<td>" + escapeHtml(nameOf(pair.source_id)) + "</td>"
+                + "<td>" + escapeHtml(nameOf(pair.other_id)) + "</td>"
+                + "<td>" + escapeHtml(lookupLabel(CROSS_DOCUMENT_ORIGIN_LABELS, pair.origin_state)) + "</td>"
+                + "<td>" + escapeHtml(evidence.join(", ")) + "</td>"
+                + "<td>" + escapeHtml(pair.disclosed_region_count || 0) + "</td>"
+                + "<td>" + escapeHtml(pageList(pair.disclosed_pages || []) || "-") + "</td>"
+                + "</tr>";
+        }
+
+        html += "</table>";
+    }
+
+    if (result.notice) {
+        html += "<p class='small'>" + escapeHtml(result.notice) + "</p>";
+    }
+
+    return html;
+}
+
+async function refreshCrossDocument() {
+    const target = document.getElementById("crossDocumentResults");
+
+    try {
+        const response = await api("/api/cross-document");
+        const data = await response.json();
+        const html = renderCrossDocument(data.available ? data.result : null);
+
+        if (html.startsWith("<")) {
+            target.innerHTML = html;
+        } else {
+            target.textContent = html;
+        }
+    } catch (error) {
+        target.textContent = error.message;
+    }
+}
+
 async function startAnalysis() {
     try {
         const profile =
@@ -1596,7 +1691,8 @@ async function refreshAll() {
         refreshHardware(),
         refreshInputs(),
         refreshJobs(),
-        refreshDocumentResults()
+        refreshDocumentResults(),
+        refreshCrossDocument()
     ]);
 }
 
@@ -1604,6 +1700,7 @@ refreshAll();
 setInterval(refreshStatus, 2000);
 setInterval(refreshJobs, 8000);
 setInterval(refreshDocumentResults, 10000);
+setInterval(refreshCrossDocument, 10000);
 setInterval(refreshHardware, 12000);
 </script>
 </body>
