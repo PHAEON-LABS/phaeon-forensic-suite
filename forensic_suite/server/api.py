@@ -26,6 +26,13 @@ from forensic_suite.config import (
 from forensic_suite.core.analysis_settings import (
     PRESET_LABELS,
 )
+from forensic_suite.core.plaintext_results import (
+    PLAINTEXT_DIR_NAME,
+    load_all_plaintext,
+    plaintext_image_path,
+    plaintext_mode_enabled,
+    set_plaintext_mode,
+)
 from forensic_suite.core.cross_document import (
     CROSS_DOCUMENT_RESULT_NAME,
     load_cross_document_result,
@@ -65,6 +72,10 @@ app = FastAPI(
         "Jobsteuerung und Reports."
     ),
 )
+
+
+class PlaintextModeRequest(BaseModel):
+    enabled: bool
 
 
 class StartRequest(BaseModel):
@@ -332,6 +343,71 @@ def cross_document(
     return {"available": True, "result": payload}
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def require_plaintext_access(
+    request: Request,
+    _=Depends(require_auth),
+):
+    """Klartext only for local clients unless an API token protects it."""
+
+    token = os.getenv("FORENSIC_API_TOKEN", "").strip()
+    host = request.client.host if request.client else ""
+
+    if not token and host not in LOOPBACK_HOSTS:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Klartext wird im Netzwerk nur mit gesetztem "
+                "FORENSIC_API_TOKEN ausgeliefert."
+            ),
+        )
+
+    return True
+
+
+@app.get("/api/klartext")
+def plaintext_results(
+    _=Depends(require_plaintext_access),
+):
+    enabled = plaintext_mode_enabled()
+
+    if not enabled:
+        return {"enabled": False, "documents": []}
+
+    return {
+        "enabled": True,
+        "documents": load_all_plaintext(REPORT_DIR / PLAINTEXT_DIR_NAME),
+    }
+
+
+@app.get("/api/klartext/image/{file_name}")
+def plaintext_image(
+    file_name: str,
+    _=Depends(require_plaintext_access),
+):
+    path = (
+        plaintext_image_path(REPORT_DIR / PLAINTEXT_DIR_NAME, file_name)
+        if plaintext_mode_enabled()
+        else None
+    )
+
+    if path is None:
+        raise HTTPException(status_code=404, detail="Bild nicht vorhanden.")
+
+    return FileResponse(path, media_type="image/png")
+
+
+@app.post("/api/klartext/mode")
+def plaintext_mode(
+    request: PlaintextModeRequest,
+    _=Depends(require_plaintext_access),
+):
+    set_plaintext_mode(request.enabled)
+    return {"enabled": plaintext_mode_enabled()}
+
+
 @app.get("/api/configuration")
 def configuration(
     _=Depends(require_auth),
@@ -344,6 +420,7 @@ def configuration(
             "performance",
         ],
         "presets": PRESET_LABELS,
+        "plaintext_mode": plaintext_mode_enabled(),
         "token_required": bool(
             os.getenv(
                 "FORENSIC_API_TOKEN",

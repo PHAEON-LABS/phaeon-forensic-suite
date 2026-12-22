@@ -1,0 +1,325 @@
+"""Klartext-Modus: readable findings for display in the applications.
+
+When the mode is enabled, every analysis run writes the content that the
+privacy-safe payloads only count: text still present under PDF overlays,
+text that a related version discloses, and enhanced crops of scanned
+redaction boxes. The store lives in ``reports/klartext`` and is rebuilt on
+every run; with the mode disabled it is removed. Reports, JSON results and
+logs stay privacy-safe either way.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+from forensic_suite.core.analysis_settings import read_raw_settings, write_raw_settings
+
+PLAINTEXT_SCHEMA = "plaintext_results_v1"
+PLAINTEXT_DIR_NAME = "klartext"
+PLAINTEXT_SETTING = "plaintext_mode"
+INDEX_NAME = "index.json"
+MAX_TEXT_SAMPLES_PER_PAGE = 200
+MAX_TEXT_CHARACTERS = 20_000
+MAX_SCAN_BOXES_PER_DOCUMENT = 64
+_KEY = re.compile(r"[0-9a-f]{16}")
+_IMAGE = re.compile(r"[A-Za-z0-9_-]{1,120}\.png")
+
+
+def plaintext_mode_enabled(override: bool | None = None) -> bool:
+    if override is not None:
+        return bool(override)
+
+    return bool(read_raw_settings().get(PLAINTEXT_SETTING, False))
+
+
+def set_plaintext_mode(enabled: bool) -> None:
+    raw = read_raw_settings()
+    raw[PLAINTEXT_SETTING] = bool(enabled)
+    write_raw_settings(raw)
+
+
+def document_key(document_name: str) -> str:
+    return hashlib.sha256(str(document_name).encode("utf-8")).hexdigest()[:16]
+
+
+def _document_name(source_name: str) -> str:
+    return Path(str(source_name or "")).name.strip() or "unbekanntes-dokument"
+
+
+def _bounded_text(value: Any) -> str:
+    return str(value or "")[:MAX_TEXT_CHARACTERS]
+
+
+def clear_plaintext_results(base_dir: Path) -> None:
+    shutil.rmtree(base_dir, ignore_errors=True)
+
+
+def _recovered_pdf_text(source_path: Path) -> list[dict[str, Any]]:
+    from forensic_suite.engines.pdf_structure import analyze_pdf_structure
+
+    try:
+        result = analyze_pdf_structure(source_path, include_recovered_text=True)
+    except Exception:
+        return []
+
+    pages = []
+
+    for page in result.get("pages", []):
+        if not isinstance(page, Mapping):
+            continue
+
+        recoverability = page.get("pdf_recoverability")
+        samples = recoverability.get("samples") if isinstance(recoverability, Mapping) else None
+
+        if not isinstance(samples, list):
+            continue
+
+        lines = [
+            _bounded_text(sample.get("raw_text"))
+            for sample in samples[:MAX_TEXT_SAMPLES_PER_PAGE]
+            if isinstance(sample, Mapping) and str(sample.get("raw_text") or "").strip()
+        ]
+
+        if lines:
+            pages.append(
+                {
+                    "page_number": int(page.get("page_number") or 0),
+                    "status": str(recoverability.get("status", "")),
+                    "lines": lines,
+                }
+            )
+
+    return pages
+
+
+def _cross_document_disclosures(source_paths: tuple[Path, ...]) -> dict[str, list[dict[str, Any]]]:
+    from forensic_suite.core.cross_document import cross_document_disclosure_texts
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+
+    if len(source_paths) < 2:
+        return grouped
+
+    try:
+        disclosures = cross_document_disclosure_texts(source_paths)
+    except Exception:
+        return grouped
+
+    for item in disclosures:
+        grouped.setdefault(item["source_path"], []).append(
+            {
+                "page_number": item["page_number"],
+                "other_document_name": item["other_document_name"],
+                "other_page_number": item["other_page_number"],
+                "also_recoverable_in_source": item["also_recoverable_in_source"],
+                "lines": [_bounded_text(line) for line in item["lines"]],
+            }
+        )
+
+    return grouped
+
+
+def _scan_boxes(document: Any, target: Path, key: str) -> list[dict[str, Any]]:
+    import cv2
+
+    from forensic_suite.core.scan_redaction import BOX_STRUCTURE, BOX_WEAK, sanitized_scan_redaction
+    from forensic_suite.engines.scan_redaction import enhanced_box_views
+
+    entries: list[dict[str, Any]] = []
+
+    for page in getattr(document, "pages", ()):
+        metadata = getattr(page, "metadata", {}) or {}
+        payload = sanitized_scan_redaction(metadata.get("scan_redaction"))
+        raw = metadata.get("raw_result") if isinstance(metadata.get("raw_result"), Mapping) else {}
+        paths = raw.get("paths") if isinstance(raw.get("paths"), Mapping) else {}
+
+        if not payload or "00_original" not in paths:
+            continue
+
+        boxes = [box for box in payload["boxes"] if box["status"] in (BOX_STRUCTURE, BOX_WEAK)]
+
+        if not boxes:
+            continue
+
+        image = cv2.imread(str(paths["00_original"]), cv2.IMREAD_COLOR)
+
+        if image is None or not image.size:
+            continue
+
+        for box in boxes:
+            if len(entries) >= MAX_SCAN_BOXES_PER_DOCUMENT:
+                return entries
+
+            views = enhanced_box_views(image, tuple(box["bbox"]))
+            names = ["original"]
+
+            if box["best_channel"]:
+                names += [box["best_channel"] + "_clahe", box["best_channel"]]
+
+            images = []
+            prefix = f"{key}_p{page.page_number:04d}_{box['box_id']}"
+
+            for name in names:
+                file_name = f"{prefix}_{name}.png"
+                cv2.imwrite(str(target / file_name), views[name])
+                images.append({"label": name, "file": file_name})
+
+            if box["best_channel"]:
+                file_name = f"{prefix}_{box['best_channel']}_mirrored.png"
+                cv2.imwrite(str(target / file_name), cv2.flip(views[box["best_channel"] + "_clahe"], 1))
+                images.append({"label": box["best_channel"] + "_mirrored", "file": file_name})
+
+            entries.append(
+                {
+                    "page_number": int(page.page_number),
+                    "box_id": box["box_id"],
+                    "status": box["status"],
+                    "best_channel": box["best_channel"],
+                    "images": images,
+                }
+            )
+
+    return entries
+
+
+def write_plaintext_results(documents: Iterable[Any], base_dir: Path) -> dict[str, Any]:
+    """Rebuild the Klartext store for one run and return its index."""
+
+    from forensic_suite.core.cross_document import pdf_source_paths
+
+    documents = tuple(documents)
+    base_dir = Path(base_dir)
+    base_dir.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=f".{base_dir.name}.tmp-", dir=base_dir.parent))
+    disclosures = _cross_document_disclosures(pdf_source_paths(documents))
+    index: dict[str, Any] = {"schema": PLAINTEXT_SCHEMA, "documents": []}
+
+    try:
+        for document in documents:
+            name = _document_name(getattr(document, "source_name", ""))
+            key = document_key(name)
+            metadata = getattr(document, "metadata", {}) or {}
+            source_path = str(metadata.get("source_path") or "")
+            entry = {
+                "schema": PLAINTEXT_SCHEMA,
+                "document_name": name,
+                "key": key,
+                "recovered_text": (
+                    _recovered_pdf_text(Path(source_path))
+                    if metadata.get("source_kind") == "pdf" and source_path
+                    else []
+                ),
+                "cross_document": disclosures.get(str(Path(source_path).expanduser().resolve()), []) if source_path else [],
+                "scan_boxes": _scan_boxes(document, temporary, key),
+            }
+            entry["has_content"] = bool(
+                entry["recovered_text"] or entry["cross_document"] or entry["scan_boxes"]
+            )
+            (temporary / f"{key}.json").write_text(
+                json.dumps(entry, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            index["documents"].append(
+                {"document_name": name, "key": key, "has_content": entry["has_content"]}
+            )
+
+        (temporary / INDEX_NAME).write_text(
+            json.dumps(index, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        clear_plaintext_results(base_dir)
+        os.replace(temporary, base_dir)
+    except Exception:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
+
+    return index
+
+
+def load_plaintext_index(base_dir: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads((Path(base_dir) / INDEX_NAME).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    return data if isinstance(data, dict) and data.get("schema") == PLAINTEXT_SCHEMA else None
+
+
+def load_plaintext_document(base_dir: Path, key: str) -> dict[str, Any] | None:
+    if not _KEY.fullmatch(str(key)):
+        return None
+
+    try:
+        data = json.loads((Path(base_dir) / f"{key}.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    return data if isinstance(data, dict) and data.get("schema") == PLAINTEXT_SCHEMA else None
+
+
+def load_all_plaintext(base_dir: Path) -> list[dict[str, Any]]:
+    index = load_plaintext_index(base_dir)
+
+    if not index:
+        return []
+
+    documents = []
+
+    for item in index.get("documents", []):
+        if isinstance(item, Mapping):
+            document = load_plaintext_document(base_dir, str(item.get("key", "")))
+
+            if document is not None:
+                documents.append(document)
+
+    return documents
+
+
+def plaintext_image_path(base_dir: Path, file_name: str) -> Path | None:
+    """Resolve an image of the store, refusing anything outside it."""
+
+    if not _IMAGE.fullmatch(str(file_name)) or not _KEY.fullmatch(str(file_name)[:16]):
+        return None
+
+    base = Path(base_dir).resolve()
+    candidate = (base / file_name).resolve()
+
+    if candidate.parent != base or not candidate.is_file():
+        return None
+
+    return candidate
+
+
+def format_plaintext_document(document: Mapping[str, Any]) -> str:
+    """Plain text rendering for terminals and the desktop application."""
+
+    lines = [f"Dokument: {document.get('document_name', '')}"]
+
+    for page in document.get("recovered_text", []):
+        lines.append(f"  Seite {page.get('page_number')}: Text unter Abdeckung")
+        lines.extend(f"    {line}" for line in page.get("lines", []))
+
+    for item in document.get("cross_document", []):
+        lines.append(
+            f"  Seite {item.get('page_number')}: lesbar in "
+            f"{item.get('other_document_name')} (Seite {item.get('other_page_number')})"
+        )
+        lines.extend(f"    {line}" for line in item.get("lines", []))
+
+    boxes = document.get("scan_boxes", [])
+
+    if boxes:
+        lines.append(f"  Scan-Balken mit Ausschnitten: {len(boxes)}")
+
+    if len(lines) == 1:
+        lines.append("  Kein freigelegter Inhalt.")
+
+    return "\n".join(lines)

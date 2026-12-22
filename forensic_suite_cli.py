@@ -119,6 +119,21 @@ def build_parser():
         help="Erstellt nach der Analyse keinen HTML-Report.",
     )
     parser.add_argument(
+        "--klartext",
+        action="store_true",
+        help=(
+            "Klartext-Modus für diesen Lauf: freigelegter Text und "
+            "verstärkte Scan-Ausschnitte werden für Desktop-App, "
+            "Dashboard und diese Ausgabe bereitgestellt."
+        ),
+    )
+    parser.add_argument(
+        "--klartext-modus",
+        choices=("an", "aus"),
+        default=None,
+        help="Klartext-Modus dauerhaft ein- oder ausschalten.",
+    )
+    parser.add_argument(
         "--forensic-mode",
         action="store_true",
         help=(
@@ -515,6 +530,17 @@ def main(argv=None):
     from forensic_suite.core.analysis_settings import (
         load_analysis_settings,
     )
+    from forensic_suite.core.plaintext_results import (
+        plaintext_mode_enabled,
+        set_plaintext_mode,
+    )
+
+    if args.klartext_modus is not None:
+        set_plaintext_mode(args.klartext_modus == "an")
+        print(f"Klartext-Modus dauerhaft: {args.klartext_modus}")
+
+    plaintext_active = plaintext_mode_enabled(True if args.klartext else None)
+
     from forensic_suite.core.pipeline import (
         analyze_all,
         plan_analysis,
@@ -560,6 +586,7 @@ def main(argv=None):
             ),
             item_limit=args.item_limit,
             forensic_mode=args.forensic_mode,
+            plaintext=plaintext_active,
         )
     except KeyboardInterrupt:
         print(
@@ -641,6 +668,23 @@ def main(argv=None):
                     "   Ergebnisdatei:",
                     document_paths[index - 1],
                 )
+
+    if plaintext_active:
+        from forensic_suite.config import REPORT_DIR
+        from forensic_suite.core.plaintext_results import (
+            PLAINTEXT_DIR_NAME,
+            format_plaintext_document,
+            load_all_plaintext,
+        )
+
+        print()
+        print("KLARTEXT")
+
+        for plaintext_document in load_all_plaintext(REPORT_DIR / PLAINTEXT_DIR_NAME):
+            if plaintext_document.get("has_content"):
+                print(format_plaintext_document(plaintext_document))
+
+        print(f"Scan-Ausschnitte: {REPORT_DIR / PLAINTEXT_DIR_NAME}")
 
     cross_document = getattr(results, "cross_document", None)
 

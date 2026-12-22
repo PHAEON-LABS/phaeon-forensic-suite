@@ -24,6 +24,12 @@ from forensic_suite.core.analyzer import analyze_document
 from forensic_suite.core.job_store import JobStore
 from forensic_suite.core.resources import HardwareGovernor
 from forensic_suite.core.run_lock import analysis_lock
+from forensic_suite.core.plaintext_results import (
+    PLAINTEXT_DIR_NAME,
+    clear_plaintext_results,
+    plaintext_mode_enabled,
+    write_plaintext_results,
+)
 from forensic_suite.core.cross_document import (
     CROSS_DOCUMENT_RESULT_NAME,
     analyze_cross_document_set,
@@ -383,6 +389,7 @@ def _analyze_all_unlocked(
     input_selector=None,
     item_limit=None,
     forensic_mode=False,
+    plaintext=None,
 ):
     governor = HardwareGovernor(
         requested_profile=profile
@@ -665,6 +672,19 @@ def _analyze_all_unlocked(
         REPORT_DIR / CROSS_DOCUMENT_RESULT_NAME,
     )
 
+    plaintext_dir = REPORT_DIR / PLAINTEXT_DIR_NAME
+
+    if plaintext_mode_enabled(plaintext):
+        try:
+            write_plaintext_results(document_results, plaintext_dir)
+        except Exception as exc:
+            clear_plaintext_results(plaintext_dir)
+
+            if progress:
+                progress(f"Klartext konnte nicht geschrieben werden: {type(exc).__name__}")
+    else:
+        clear_plaintext_results(plaintext_dir)
+
     results = AnalysisRunResults(
         results,
         documents=document_results,
@@ -695,6 +715,7 @@ def analyze_all(
     input_selector=None,
     item_limit=None,
     forensic_mode=False,
+    plaintext=None,
 ):
     """
     Öffentliche Pipeline mit prozessübergreifender Sperre.
@@ -711,4 +732,5 @@ def analyze_all(
             input_selector=input_selector,
             item_limit=item_limit,
             forensic_mode=forensic_mode,
+            plaintext=plaintext,
         )

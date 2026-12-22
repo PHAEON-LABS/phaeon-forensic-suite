@@ -22,7 +22,7 @@ keine Eingabedokumente, Analyseergebnisse oder bestehende Jobdatenbank.
 Aktueller Stand fuer `2.21-dev`:
 
 ```text
-412 Tests OK
+424 Tests OK
 ```
 
 Zusaetzliche validierte Mengen:
@@ -463,6 +463,15 @@ PYTHONPATH="$PWD" python3 -m unittest tests.test_scan_redaction -v
 ```
 
 Details: `docs/scan-redaction-analysis.md`.
+
+Seit `2.22-dev` gibt es den Klartext-Modus fuer Desktop-App, Dashboard und
+CLI (der Widget-Test wird ohne PySide6 uebersprungen):
+
+```bash
+PYTHONPATH="$PWD" python3 -m unittest tests.test_plaintext_results -v
+```
+
+Details: `docs/plaintext-mode.md`.
 
 ## PDF-Validierungskorpus und Risikoscoring
 

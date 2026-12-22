@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -43,6 +45,13 @@ from forensic_suite.core.pipeline import (
     analyze_all,
 )
 from forensic_suite.core.preview_cache import ByteLimitedLRU
+from forensic_suite.core.plaintext_results import (
+    PLAINTEXT_DIR_NAME,
+    load_all_plaintext,
+    plaintext_mode_enabled,
+    set_plaintext_mode,
+)
+from forensic_suite.gui.plaintext_view import build_plaintext_widget
 from forensic_suite.core.result_presentation import (
     format_documents_presentation,
 )
@@ -216,12 +225,20 @@ class MainWindow(QMainWindow):
 
         self.btn_cancel.setEnabled(False)
 
+        self.plaintext_checkbox = QCheckBox("Klartext-Modus")
+        self.plaintext_checkbox.setToolTip(
+            "Zeigt freigelegten Text und verstärkte Scan-Ausschnitte "
+            "nach der Analyse im Reiter Klartext."
+        )
+        self.plaintext_checkbox.setChecked(plaintext_mode_enabled())
+
         button_row.addWidget(self.btn_input)
         button_row.addWidget(self.btn_refresh)
         button_row.addWidget(
             QLabel("Analysemodus:")
         )
         button_row.addWidget(self.preset_combo)
+        button_row.addWidget(self.plaintext_checkbox)
         button_row.addWidget(self.btn_analysis)
         button_row.addWidget(self.btn_cancel)
         button_row.addWidget(self.btn_report)
@@ -284,11 +301,17 @@ class MainWindow(QMainWindow):
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
 
-        right_layout.addWidget(QLabel("<b>Analyseprotokoll</b>"))
+        self.right_tabs = QTabWidget()
 
         self.log = QTextEdit()
         self.log.setReadOnly(True)
-        right_layout.addWidget(self.log)
+        self.right_tabs.addTab(self.log, "Analyseprotokoll")
+
+        self.plaintext_scroll = QScrollArea()
+        self.plaintext_scroll.setWidgetResizable(True)
+        self.right_tabs.addTab(self.plaintext_scroll, "Klartext")
+
+        right_layout.addWidget(self.right_tabs)
 
         main_splitter.addWidget(left_panel)
         main_splitter.addWidget(center_panel)
@@ -314,6 +337,9 @@ class MainWindow(QMainWindow):
         self.preset_combo.currentIndexChanged.connect(
             self.analysis_preset_changed
         )
+        self.plaintext_checkbox.toggled.connect(
+            self.plaintext_mode_changed
+        )
 
         self.file_list.currentRowChanged.connect(
             self.document_changed
@@ -327,6 +353,33 @@ class MainWindow(QMainWindow):
         self.btn_zoom_in.clicked.connect(self.zoom_in)
 
         self.refresh_files()
+        self.show_plaintext()
+
+    def show_plaintext(self, *, focus=False):
+        enabled = plaintext_mode_enabled()
+        documents = (
+            load_all_plaintext(REPORT_DIR / PLAINTEXT_DIR_NAME)
+            if enabled
+            else []
+        )
+        self.plaintext_scroll.setWidget(
+            build_plaintext_widget(
+                documents,
+                REPORT_DIR / PLAINTEXT_DIR_NAME,
+                enabled=enabled,
+            )
+        )
+
+        if focus and any(document.get("has_content") for document in documents):
+            self.right_tabs.setCurrentWidget(self.plaintext_scroll)
+
+    def plaintext_mode_changed(self, checked):
+        set_plaintext_mode(bool(checked))
+        self.write(
+            "Klartext-Modus: "
+            + ("an – wirkt ab der nächsten Analyse." if checked else "aus.")
+        )
+        self.show_plaintext()
 
     def write(self, text):
         self.log.append(text)
@@ -612,6 +665,7 @@ class MainWindow(QMainWindow):
         self.write("")
         self.write(f"FERTIG: {report}")
         self.reset_analysis_buttons()
+        self.show_plaintext(focus=True)
         subprocess.Popen(["xdg-open", report])
 
     def analysis_cancelled(self):

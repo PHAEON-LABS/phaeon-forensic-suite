@@ -112,6 +112,24 @@ th, td {
     stroke: #ffc107;
     stroke-width: 3;
 }
+
+pre.plaintext {
+    white-space: pre-wrap;
+    background: rgba(255, 200, 0, 0.08);
+    border-left: 3px solid #c90;
+    padding: 6px;
+}
+
+.plaintext-images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.plaintext-images img {
+    max-width: 480px;
+    image-rendering: pixelated;
+}
 </style>
 </head>
 <body>
@@ -146,6 +164,11 @@ API-Token:
 <option value="balanced">Ausgewogen</option>
 <option value="performance">Leistung</option>
 </select>
+</label>
+
+<label title="Zeigt freigelegten Text und verstärkte Scan-Ausschnitte direkt bei den Dokumentergebnissen.">
+<input id="plaintextMode" type="checkbox" onchange="setPlaintextMode(this.checked)">
+Klartext-Modus
 </label>
 
 <label>Analysemodus:
@@ -1504,8 +1527,124 @@ function renderPages(pages) {
     return html;
 }
 
+let PLAINTEXT_STATE = {enabled: false, error: "", documents: {}};
+const PLAINTEXT_IMAGE_URLS = new Map();
+
+async function refreshPlaintext() {
+    try {
+        const response = await api("/api/klartext");
+        const data = await response.json();
+        const documents = {};
+
+        for (const item of Array.isArray(data.documents) ? data.documents : []) {
+            documents[item.document_name] = item;
+        }
+
+        PLAINTEXT_STATE = {enabled: Boolean(data.enabled), error: "", documents};
+    } catch (error) {
+        PLAINTEXT_STATE = {enabled: false, error: error.message, documents: {}};
+    }
+
+    const checkbox = document.getElementById("plaintextMode");
+
+    if (checkbox) {
+        checkbox.checked = PLAINTEXT_STATE.enabled;
+    }
+}
+
+async function setPlaintextMode(enabled) {
+    try {
+        await api("/api/klartext/mode", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({enabled: Boolean(enabled)}),
+        });
+    } catch (error) {
+        alert(error.message);
+    }
+
+    await refreshDocumentResults();
+}
+
+function renderPlaintextLines(lines) {
+    return "<pre class='plaintext'>"
+        + (Array.isArray(lines) ? lines : []).map((line) => escapeHtml(line)).join("\n")
+        + "</pre>";
+}
+
+function renderPlaintext(documentName) {
+    if (!PLAINTEXT_STATE.enabled) {
+        return "";
+    }
+
+    const data = Object.prototype.hasOwnProperty.call(PLAINTEXT_STATE.documents, documentName)
+        ? PLAINTEXT_STATE.documents[documentName]
+        : null;
+
+    if (!data) {
+        return "<h4>Klartext</h4><p class='small'>Für dieses Dokument liegt noch kein Klartext vor. "
+            + "Er entsteht bei der nächsten Analyse mit eingeschaltetem Klartext-Modus.</p>";
+    }
+
+    let html = "<h4>Klartext</h4>";
+
+    for (const page of Array.isArray(data.recovered_text) ? data.recovered_text : []) {
+        html += "<p><b>Seite " + escapeHtml(page.page_number)
+            + ":</b> Text unter Abdeckung</p>"
+            + renderPlaintextLines(page.lines);
+    }
+
+    for (const item of Array.isArray(data.cross_document) ? data.cross_document : []) {
+        html += "<p><b>Seite " + escapeHtml(item.page_number)
+            + ":</b> lesbar in " + escapeHtml(item.other_document_name)
+            + " (Seite " + escapeHtml(item.other_page_number) + ")</p>"
+            + renderPlaintextLines(item.lines);
+    }
+
+    for (const box of Array.isArray(data.scan_boxes) ? data.scan_boxes : []) {
+        html += "<p><b>Seite " + escapeHtml(box.page_number) + ", "
+            + escapeHtml(box.box_id) + ":</b> " + escapeHtml(box.status)
+            + " (Kanal " + escapeHtml(box.best_channel || "-") + ")</p><div class='plaintext-images'>";
+
+        for (const image of Array.isArray(box.images) ? box.images : []) {
+            html += "<figure><img alt='' data-plaintext-image='" + escapeHtml(image.file)
+                + "'><figcaption>" + escapeHtml(image.label) + "</figcaption></figure>";
+        }
+
+        html += "</div>";
+    }
+
+    if (!data.has_content) {
+        html += "<p class='small'>Kein freigelegter Inhalt.</p>";
+    }
+
+    return html;
+}
+
+async function loadPlaintextImages(root) {
+    for (const image of root.querySelectorAll("img[data-plaintext-image]")) {
+        const file = image.getAttribute("data-plaintext-image");
+
+        if (!/^[0-9a-f]{16}[A-Za-z0-9_-]*\.png$/.test(file)) {
+            continue;
+        }
+
+        try {
+            if (!PLAINTEXT_IMAGE_URLS.has(file)) {
+                const response = await api("/api/klartext/image/" + encodeURIComponent(file));
+                PLAINTEXT_IMAGE_URLS.set(file, URL.createObjectURL(await response.blob()));
+            }
+
+            image.src = PLAINTEXT_IMAGE_URLS.get(file);
+        } catch (error) {
+            image.alt = error.message;
+        }
+    }
+}
+
 async function refreshDocumentResults() {
     try {
+        await refreshPlaintext();
         const response = await api(
             "/api/document-results"
         );
@@ -1575,14 +1714,15 @@ async function refreshDocumentResults() {
                 + "<p class='small'>"
                 + escapeHtml(documentResult.pdf_candidate_notice || "")
                 + "</p>"
+                + renderPlaintext(documentResult.document_name)
                 + renderFindings(documentResult.cross_page_findings)
                 + renderPages(documentResult.pages)
                 + "</section>";
         }
 
-        document.getElementById(
-            "documentResults"
-        ).innerHTML = html;
+        const target = document.getElementById("documentResults");
+        target.innerHTML = html;
+        await loadPlaintextImages(target);
 
     } catch (error) {
         document.getElementById(

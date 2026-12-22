@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.22-dev
+
+- Klartext-Modus: freigelegter Text unter PDF-Abdeckungen, in verwandten
+  Fassungen lesbare Stellen und verstaerkte Ausschnitte von
+  Scan-Schwaerzungsbalken (Original, bester Kanal, CLAHE, gespiegelt)
+  werden direkt beim Ergebnis angezeigt
+- Desktop-App: Schalter "Klartext-Modus" und Reiter "Klartext" neben dem
+  Analyseprotokoll; Text wird als reiner Text gesetzt
+- Dashboard: Schalter in der Analysekarte und Abschnitt "Klartext" je
+  Dokument; neue Endpunkte `GET /api/klartext`,
+  `GET /api/klartext/image/{datei}` und `POST /api/klartext/mode`;
+  ohne `FORENSIC_API_TOKEN` nur fuer lokale Clients
+- CLI: `--klartext` (Lauf, mit Textausgabe) und `--klartext-modus an|aus`
+- Speicher `reports/klartext/` wird je Lauf neu aufgebaut und bei
+  ausgeschaltetem Modus entfernt; Berichte, JSON-Ergebnisse und Logs
+  bleiben ohne Klartext
+- Stand: 424 Unit-/Regressionstests (1 ohne PySide6 uebersprungen),
+  3 Integrationstests; Korpus, Evaluation, Benchmark und Robustheit
+  unveraendert
+
 ## 2.21-dev
 
 - Analyse von Scan-Schwaerzungen (`scan_redaction_analysis_v1`) fuer jedes

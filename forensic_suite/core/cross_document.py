@@ -583,6 +583,29 @@ def analyze_cross_document_set(source_paths: Sequence[Path]) -> dict[str, Any]:
     return payload
 
 
+def cross_document_disclosure_texts(source_paths: Sequence[Path]) -> list[dict[str, Any]]:
+    """Readable disclosures for the Klartext mode (never for payloads)."""
+
+    unique = sorted(
+        {Path(path).expanduser().resolve() for path in source_paths},
+        key=lambda item: str(item),
+    )
+    by_id = {f"doc-{index}": str(path) for index, path in enumerate(unique, start=1)}
+    _, findings = _analyze(unique, keep_text=True)
+
+    return [
+        {
+            "source_path": by_id.get(item["source"]["id"], ""),
+            "page_number": item["page_number"],
+            "other_document_name": item["other"]["document_name"],
+            "other_page_number": item["other_page_number"],
+            "also_recoverable_in_source": bool(item["also_recoverable_in_source"]),
+            "lines": [str(fragment.get("text", "")) for fragment in item["_fragments"]],
+        }
+        for item in findings
+    ]
+
+
 def pdf_source_paths(documents: Iterable[Any]) -> tuple[Path, ...]:
     paths = set()
 
